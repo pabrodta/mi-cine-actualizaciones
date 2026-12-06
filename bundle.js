@@ -1,0 +1,3626 @@
+(() => {
+  var __async = (__this, __arguments, generator) => {
+    return new Promise((resolve, reject) => {
+      var fulfilled = (value) => {
+        try {
+          step(generator.next(value));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      var rejected = (value) => {
+        try {
+          step(generator.throw(value));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      var step = (x) => x.done ? resolve(x.value) : Promise.resolve(x.value).then(fulfilled, rejected);
+      step((generator = generator.apply(__this, __arguments)).next());
+    });
+  };
+
+  // src/util.js
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    if (attrs) {
+      for (const k in attrs) {
+        const v = attrs[k];
+        if (v == null || v === false) continue;
+        if (k === "class") el.className = v;
+        else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+        else if (k === "html") el.innerHTML = v;
+        else if (k === "f") {
+          el.setAttribute("data-f", "");
+          el.tabIndex = -1;
+          if (v !== true) el.setAttribute("data-fid", v);
+        } else if (k.indexOf("on") === 0) el.addEventListener(k.slice(2), v);
+        else el.setAttribute(k, v === true ? "" : v);
+      }
+    }
+    append(el, kids);
+    return el;
+  }
+  function append(el, kids) {
+    for (const c of kids) {
+      if (c == null || c === false) continue;
+      if (Array.isArray(c)) append(el, c);
+      else el.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+    }
+  }
+  var P = {
+    play: '<path d="M8 5v14l11-7z"/>',
+    plus: '<path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/>',
+    check: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
+    search: '<path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/>',
+    gear: '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.7 7.7 0 0 0 1.7 1L11 21h4l.4-2.7a7.7 7.7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/>',
+    lock: '<path d="M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3.1-9H8.9V6a3.1 3.1 0 0 1 6.2 0z"/>',
+    eye: '<path d="M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>',
+    eyeOff: '<path d="M12 7a5 5 0 0 1 5 5c0 .6-.1 1.3-.4 1.8l2.9 2.9c1.5-1.3 2.7-2.9 3.5-4.7-1.7-4.4-6-7.5-11-7.5-1.4 0-2.7.3-4 .7l2.2 2.2c.6-.3 1.2-.4 1.8-.4zM2 4.3l2.3 2.3.4.4A11.8 11.8 0 0 0 1 12c1.7 4.4 6 7.5 11 7.5 1.5 0 3-.3 4.4-.8l.4.4 2.9 2.9 1.3-1.3L3.3 3zm5.5 5.5 1.6 1.6-.1.6a3 3 0 0 0 3 3l.6-.1 1.6 1.6c-.7.3-1.4.5-2.2.5a5 5 0 0 1-5-5c0-.8.2-1.5.5-2.2z"/>',
+    back: '<path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/>',
+    restart: '<path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/>',
+    sliders: '<path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>',
+    next: '<path d="M6 18l8.5-6L6 6zm9-12v12h2V6z"/>'
+  };
+  function icon(name, cls) {
+    return h("span", { class: "ico " + (cls || ""), html: '<svg viewBox="0 0 24 24" fill="currentColor">' + P[name] + "</svg>" });
+  }
+  function debounce(fn, ms) {
+    let t;
+    return function() {
+      const args = arguments;
+      clearTimeout(t);
+      t = setTimeout(() => fn.apply(null, args), ms);
+    };
+  }
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    const hh = Math.floor(sec / 3600), mm = Math.floor(sec % 3600 / 60), ss = sec % 60;
+    const p = (n) => (n < 10 ? "0" : "") + n;
+    return (hh ? hh + ":" + p(mm) : mm) + ":" + p(ss);
+  }
+  function fmtMin(sec) {
+    const m = Math.round((sec || 0) / 60);
+    if (m < 60) return m + " min";
+    return Math.floor(m / 60) + " h " + m % 60 + " min";
+  }
+  function cleanName(name) {
+    let s = String(name || "");
+    s = s.replace(/^\s*[[|(]\s*[A-Z]{2,4}(?:-[A-Z]{2})?\s*[\]|)]\s*[-:]?\s*/, "");
+    s = s.replace(/^\s*[A-Z]{2,4}\s*[-:|]\s+/, "");
+    let year = null;
+    const m = s.match(/[([]\s*((?:19|20)\d{2})\s*[)\]]/) || s.match(/\s((?:19|20)\d{2})\s*$/);
+    if (m) {
+      year = +m[1];
+      s = s.replace(m[0], " ");
+    }
+    s = s.replace(/\b(4K|UHD|FHD|HDR|HD|SD|MULTI|DUAL|LAT|CAST|SUB|VOSE|ESP)\b/g, "").replace(/\b(1080p|720p|2160p|HEVC|x265|x264|H\.?26[45])\b/gi, "").replace(/[[(]\s*[\])]/g, "").replace(/\s*[-|:]\s*$/, "").replace(/\s{2,}/g, " ").trim();
+    return { title: s || String(name || ""), year };
+  }
+  function yearOf(v) {
+    const m = String(v || "").match(/(19|20)\d{2}/);
+    return m ? +m[0] : null;
+  }
+  function initials(t) {
+    return String(t || "?").trim().charAt(0).toUpperCase();
+  }
+  function uid() {
+    return Math.random().toString(36).slice(2, 9);
+  }
+
+  // src/store.js
+  var LS = window.localStorage;
+  function load(k, d) {
+    try {
+      const v = LS.getItem(k);
+      return v ? JSON.parse(v) : d;
+    } catch (e) {
+      return d;
+    }
+  }
+  function save(k, v) {
+    try {
+      LS.setItem(k, JSON.stringify(v));
+    } catch (e) {
+      console.warn("No se pudo guardar", k, e);
+    }
+  }
+  var S = {
+    cfg: () => load("mc.cfg", null),
+    setCfg: (c) => save("mc.cfg", c),
+    clearCfg: () => LS.removeItem("mc.cfg"),
+    profiles: () => load("mc.profiles", []),
+    setProfiles: (p) => save("mc.profiles", p),
+    profile: (id) => load("mc.profiles", []).filter((p) => p.id === id)[0] || null,
+    saveProfile(p) {
+      const all = load("mc.profiles", []);
+      const i = all.findIndex((x) => x.id === p.id);
+      if (i >= 0) all[i] = p;
+      else all.push(p);
+      save("mc.profiles", all);
+    },
+    deleteProfile(id) {
+      save("mc.profiles", load("mc.profiles", []).filter((p) => p.id !== id));
+      LS.removeItem("mc.prog." + id);
+      LS.removeItem("mc.list." + id);
+    },
+    // Tema visual: 'pastel' o 'glass'
+    theme: () => load("mc.theme", "pastel") === "glass" ? "glass" : "pastel",
+    setTheme: (t) => save("mc.theme", t),
+    // PIN de padres (protege perfiles de adultos y ajustes)
+    pin: () => load("mc.pin", ""),
+    setPin: (p) => save("mc.pin", p),
+    // Progreso de reproducción por perfil
+    progress: (pid) => load("mc.prog." + pid, {}),
+    setProgress(pid, key, entry) {
+      const all = load("mc.prog." + pid, {});
+      if (entry) all[key] = entry;
+      else delete all[key];
+      const keys = Object.keys(all).sort((a, b) => all[b].ts - all[a].ts);
+      keys.slice(60).forEach((k) => delete all[k]);
+      save("mc.prog." + pid, all);
+    },
+    // "Mi lista" por perfil
+    list: (pid) => load("mc.list." + pid, {}),
+    toggleList(pid, item) {
+      const all = load("mc.list." + pid, {});
+      if (all[item.key]) delete all[item.key];
+      else all[item.key] = Object.assign({}, item, { ts: Date.now() });
+      save("mc.list." + pid, all);
+      return !!all[item.key];
+    }
+  };
+
+  // src/api.js
+  var C = null;
+  var mem = {};
+  var USE_PROXY = location.protocol.indexOf("http") === 0;
+  function setConfig(c) {
+    C = c;
+    for (const k in mem) delete mem[k];
+  }
+  function serverBase(server) {
+    let s = String(server || C && C.server || "").trim();
+    if (!/^https?:\/\//i.test(s)) s = "http://" + s;
+    return s.replace(/\/+$/, "");
+  }
+  var enc = encodeURIComponent;
+  function fetchJson(url, opts, ms) {
+    const real = USE_PROXY && !/^\//.test(url) ? "/proxy?u=" + enc(url) : url;
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("El servidor tarda demasiado en responder")), ms || 3e4);
+      fetch(real, opts).then((r) => {
+        if (!r.ok) {
+          const err = new Error("Error del servidor (" + r.status + ")");
+          err.status = r.status;
+          throw err;
+        }
+        return r.text();
+      }).then((txt) => {
+        clearTimeout(t);
+        try {
+          resolve(txt ? JSON.parse(txt) : null);
+        } catch (e) {
+          reject(new Error("Respuesta no v\xE1lida del servidor"));
+        }
+      }).catch((e) => {
+        clearTimeout(t);
+        reject(e && e.message === "Failed to fetch" ? new Error("No se pudo conectar con el servidor") : e);
+      });
+    });
+  }
+  function call(params, cfg) {
+    const c = cfg || C;
+    const url = serverBase(c.server) + "/player_api.php?username=" + enc(c.user) + "&password=" + enc(c.pass) + (params ? "&" + params : "");
+    return fetchJson(url);
+  }
+  function cached(key, fn) {
+    if (!mem[key]) mem[key] = fn().catch((e) => {
+      delete mem[key];
+      throw e;
+    });
+    return mem[key];
+  }
+  function xLogin(cfg) {
+    return __async(this, null, function* () {
+      const d = yield call("", cfg);
+      if (!d || !d.user_info) throw new Error("El servidor no respondi\xF3 como se esperaba. Revisa la direcci\xF3n.");
+      if (String(d.user_info.auth) === "0") throw new Error("Usuario o contrase\xF1a incorrectos");
+      if (d.user_info.status && d.user_info.status !== "Active") throw new Error("La cuenta no est\xE1 activa (" + d.user_info.status + ")");
+      return d;
+    });
+  }
+  var arr = (v) => Array.isArray(v) ? v : v && typeof v === "object" ? Object.keys(v).map((k) => v[k]) : [];
+  function normMovie(s) {
+    const n = cleanName(s.name);
+    return {
+      kind: "movie",
+      id: s.stream_id,
+      key: "m" + s.stream_id,
+      title: n.title,
+      year: n.year || yearOf(s.year || s.releasedate),
+      poster: s.stream_icon || "",
+      cat: String(s.category_id),
+      ext: s.container_extension || "mp4",
+      rating: parseFloat(s.rating) || 0,
+      tmdb: s.tmdb || s.tmdb_id || null,
+      added: +s.added || 0
+    };
+  }
+  function normSeries(s) {
+    const n = cleanName(s.name);
+    return {
+      kind: "series",
+      id: s.series_id,
+      key: "s" + s.series_id,
+      title: n.title,
+      year: n.year || yearOf(s.releaseDate || s.release_date || s.year),
+      poster: s.cover || "",
+      cat: String(s.category_id),
+      rating: parseFloat(s.rating) || 0,
+      tmdb: s.tmdb || s.tmdb_id || null,
+      added: +s.last_modified || 0
+    };
+  }
+  var xVodCats = () => cached("vc", () => call("action=get_vod_categories").then(arr));
+  var xSeriesCats = () => cached("sc", () => call("action=get_series_categories").then(arr));
+  function xItems(kind, catId) {
+    const all = mem["all" + kind];
+    if (catId != null && all) return all.then((list) => list.filter((i) => i.cat === String(catId)));
+    const action = kind === "movie" ? "get_vod_streams" : "get_series";
+    const norm = kind === "movie" ? normMovie : normSeries;
+    return cached(
+      kind + ":" + (catId == null ? "*" : catId),
+      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm))
+    ).then((l) => catId == null ? (mem["all" + kind] = Promise.resolve(l), l) : l);
+  }
+  var xMovieInfo = (id) => cached("vi" + id, () => call("action=get_vod_info&vod_id=" + enc(id)));
+  function xSeriesInfo(id) {
+    return cached(
+      "si" + id,
+      () => call("action=get_series_info&series_id=" + enc(id)).then((d) => {
+        const seasons = {};
+        const eps = d && d.episodes;
+        if (Array.isArray(eps)) {
+          eps.forEach((list, i) => arr(list).forEach((e) => {
+            const s = String(e.season || i + 1);
+            (seasons[s] = seasons[s] || []).push(e);
+          }));
+        } else if (eps) {
+          Object.keys(eps).forEach((s) => seasons[s] = arr(eps[s]));
+        }
+        Object.keys(seasons).forEach((s) => seasons[s].sort((a, b) => (+a.episode_num || 0) - (+b.episode_num || 0)));
+        return { info: d && d.info || {}, seasons };
+      })
+    );
+  }
+  function xMovieUrl(item) {
+    return serverBase() + "/movie/" + enc(C.user) + "/" + enc(C.pass) + "/" + item.id + "." + (item.ext || "mp4");
+  }
+  function xEpisodeUrl(ep) {
+    return serverBase() + "/series/" + enc(C.user) + "/" + enc(C.pass) + "/" + ep.id + "." + (ep.container_extension || "mp4");
+  }
+  var TICKS = 1e7;
+  function deviceId() {
+    let d = load("mc.devid", null);
+    if (!d) {
+      d = "micine-" + uid() + uid();
+      save("mc.devid", d);
+    }
+    return d;
+  }
+  function deviceName() {
+    const A = window.AndroidApp;
+    if (A && A.isTV && A.isTV()) return "Mi Cine (Android TV)";
+    if (A) return "Mi Cine (Android)";
+    if (window.webOS || window.PalmSystem) return "Mi Cine (LG)";
+    return "Mi Cine (navegador)";
+  }
+  function clientQuery() {
+    return "X-Emby-Client=" + enc("Mi Cine") + "&X-Emby-Device-Name=" + enc(deviceName()) + "&X-Emby-Device-Id=" + enc(deviceId()) + "&X-Emby-Client-Version=1.0.0";
+  }
+  function eUrl(path, params, cfg) {
+    const c = cfg || C;
+    return serverBase(c.server) + "/emby" + path + (path.indexOf("?") >= 0 ? "&" : "?") + (params ? params + "&" : "") + (c.token ? "X-Emby-Token=" + enc(c.token) + "&" : "") + clientQuery();
+  }
+  function relogin() {
+    return __async(this, null, function* () {
+      const r = yield eLogin(C);
+      C.token = r.token;
+      C.userId = r.userId;
+      const saved = S.cfg();
+      if (saved) S.setCfg(Object.assign(saved, { token: r.token, userId: r.userId }));
+    });
+  }
+  function eGet(path, params) {
+    return fetchJson(eUrl(path, params)).catch((e) => {
+      if (e.status !== 401 || !C.pass) throw e;
+      return relogin().then(() => fetchJson(eUrl(path, params)));
+    });
+  }
+  function ePost(path, params, body, json) {
+    return fetchJson(eUrl(path, params), {
+      method: "POST",
+      headers: { "Content-Type": json ? "application/json" : "application/x-www-form-urlencoded" },
+      body: body || ""
+    });
+  }
+  function isEmby(server) {
+    return __async(this, null, function* () {
+      try {
+        const d = yield fetchJson(serverBase(server) + "/emby/System/Info/Public", null, 1e4);
+        return !!(d && (d.ServerName || d.Version || d.Id));
+      } catch (e) {
+        return false;
+      }
+    });
+  }
+  function eLogin(cfg) {
+    return __async(this, null, function* () {
+      let d;
+      try {
+        d = yield fetchJson(eUrl("/Users/AuthenticateByName", "", { server: cfg.server }), {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "Username=" + enc(cfg.user) + "&Pw=" + enc(cfg.pass) + "&Password=" + enc(cfg.pass)
+        }, 2e4);
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) throw new Error("Usuario o contrase\xF1a incorrectos");
+        throw e;
+      }
+      if (!d || !d.AccessToken || !d.User) throw new Error("El servidor Emby no respondi\xF3 como se esperaba");
+      return { type: "emby", token: d.AccessToken, userId: d.User.Id, userName: d.User.Name };
+    });
+  }
+  var img = (id, tag, type, size) => tag ? serverBase() + "/emby/Items/" + id + "/Images/" + (type || "Primary") + "?" + (size || "maxHeight=450") + "&quality=90&tag=" + enc(tag) : "";
+  var ticksToSec = (t) => t ? Math.round(t / TICKS) : 0;
+  function eNorm(it, kind, libId) {
+    const n = cleanName(it.Name);
+    const genres = it.Genres || [];
+    return {
+      kind,
+      id: it.Id,
+      key: (kind === "movie" ? "m" : "s") + it.Id,
+      title: n.title,
+      year: it.ProductionYear || n.year,
+      poster: img(it.Id, it.ImageTags && it.ImageTags.Primary),
+      cat: "L" + libId,
+      cats: ["L" + libId].concat(genres.map((g) => "G" + g)),
+      genres,
+      cert: it.OfficialRating || "",
+      rating: +it.CommunityRating || 0,
+      tmdb: it.ProviderIds && (it.ProviderIds.Tmdb || it.ProviderIds.tmdb) || null,
+      added: it.DateCreated ? Math.floor(Date.parse(it.DateCreated) / 1e3) || 0 : 0
+    };
+  }
+  var eViews = () => cached("ev", () => eGet("/Users/" + C.userId + "/Views").then((d) => d && d.Items || []));
+  function eLibs(kind) {
+    return eViews().then((v) => {
+      const want = kind === "movie" ? "movies" : "tvshows";
+      const libs = v.filter((x) => x.CollectionType === want);
+      return libs.concat(v.filter((x) => !x.CollectionType || x.CollectionType === "mixed"));
+    });
+  }
+  function eAll(kind) {
+    return cached("ea" + kind, () => __async(null, null, function* () {
+      const libs = yield eLibs(kind);
+      const type = kind === "movie" ? "Movie" : "Series";
+      const seen = {};
+      const out = [];
+      yield Promise.all(libs.map((lib) => __async(null, null, function* () {
+        const d = yield eGet(
+          "/Users/" + C.userId + "/Items",
+          "ParentId=" + enc(lib.Id) + "&Recursive=true&IncludeItemTypes=" + type + "&Fields=" + enc("ProductionYear,Genres,OfficialRating,ProviderIds,DateCreated,CommunityRating") + "&EnableImageTypes=Primary&ImageTypeLimit=1&EnableUserData=false&SortBy=SortName"
+        );
+        (d && d.Items || []).forEach((it) => {
+          if (seen[it.Id]) return;
+          seen[it.Id] = 1;
+          out.push(eNorm(it, kind, lib.Id));
+        });
+      })));
+      return out;
+    }));
+  }
+  var KID_GENRE = /anima|famil|infantil|kids|child|niñ/i;
+  function eCats(kind) {
+    return cached("ec" + kind, () => __async(null, null, function* () {
+      const [libs, all] = yield Promise.all([eLibs(kind), eAll(kind)]);
+      const used = {};
+      all.forEach((i) => used[i.cat] = (used[i.cat] || 0) + 1);
+      const out = libs.filter((l) => used["L" + l.Id]).map((l) => ({ category_id: "L" + l.Id, category_name: l.Name }));
+      if (out.length <= 3) {
+        const count = {};
+        all.forEach((i) => i.genres.forEach((g) => count[g] = (count[g] || 0) + 1));
+        Object.keys(count).filter((g) => count[g] >= 3 || KID_GENRE.test(g)).sort((a, b) => count[b] - count[a]).forEach((g) => out.push({ category_id: "G" + g, category_name: g }));
+      }
+      return out;
+    }));
+  }
+  function eItems(kind, catId) {
+    return eAll(kind).then((l) => catId == null ? l : l.filter((i) => inCat(i, catId)));
+  }
+  function eDetails(id) {
+    return cached("ed" + id, () => eGet("/Users/" + C.userId + "/Items/" + id, "Fields=" + enc("Overview,Genres,People,ProviderIds,OfficialRating")));
+  }
+  function eInfo(d) {
+    const bdTag = d.BackdropImageTags && d.BackdropImageTags[0];
+    return {
+      plot: d.Overview || "",
+      genre: (d.Genres || []).slice(0, 3).join(", "),
+      duration_secs: ticksToSec(d.RunTimeTicks) || null,
+      cast: (d.People || []).filter((p) => p.Type === "Actor").slice(0, 5).map((p) => p.Name).join(", "),
+      backdrop_path: bdTag ? [img(d.Id, bdTag, "Backdrop/0", "maxWidth=1920")] : []
+    };
+  }
+  var eMovieInfo = (id) => eDetails(id).then((d) => ({ info: eInfo(d || {}) }));
+  function eSeriesInfo(id) {
+    return cached("es" + id, () => __async(null, null, function* () {
+      const [d, eps] = yield Promise.all([
+        eDetails(id),
+        eGet("/Shows/" + id + "/Episodes", "UserId=" + enc(C.userId) + "&Fields=Overview&EnableImageTypes=Primary,Thumb&EnableUserData=false")
+      ]);
+      const seasons = {};
+      (eps && eps.Items || []).forEach((e) => {
+        const s = String(e.ParentIndexNumber != null ? e.ParentIndexNumber : 1);
+        const secs = ticksToSec(e.RunTimeTicks);
+        (seasons[s] = seasons[s] || []).push({
+          id: e.Id,
+          season: +s,
+          episode_num: e.IndexNumber || seasons[s].length + 1,
+          title: e.Name || "",
+          info: {
+            plot: e.Overview || "",
+            movie_image: img(e.Id, e.ImageTags && (e.ImageTags.Primary || e.ImageTags.Thumb), e.ImageTags && e.ImageTags.Primary ? "Primary" : "Thumb", "maxWidth=400"),
+            duration: secs ? Math.round(secs / 60) + " min" : ""
+          }
+        });
+      });
+      Object.keys(seasons).forEach((s) => seasons[s].sort((a, b) => a.episode_num - b.episode_num));
+      if (seasons["0"] && Object.keys(seasons).length > 1) {
+        const sp = seasons["0"];
+        delete seasons["0"];
+        seasons["0"] = sp;
+      }
+      return { info: eInfo(d || {}), seasons };
+    }));
+  }
+  var WEB_PROFILE = {
+    MaxStreamingBitrate: 12e7,
+    MaxStaticBitrate: 12e7,
+    MusicStreamingTranscodingBitrate: 192e3,
+    DirectPlayProfiles: [
+      { Container: "mp4,m4v,mov", Type: "Video", VideoCodec: "h264,hevc,vp9,av1", AudioCodec: "aac,mp3,ac3,eac3,opus,flac" },
+      { Container: "mkv,webm", Type: "Video", VideoCodec: "h264,hevc,vp8,vp9,av1", AudioCodec: "aac,mp3,ac3,eac3,opus,vorbis,flac" },
+      { Container: "ts,mpegts", Type: "Video", VideoCodec: "h264,hevc", AudioCodec: "aac,mp3,ac3,eac3" }
+    ],
+    TranscodingProfiles: [
+      { Container: "ts", Type: "Video", AudioCodec: "aac,ac3", VideoCodec: "h264", Context: "Streaming", Protocol: "hls", MaxAudioChannels: "6", MinSegments: "1", BreakOnNonKeyFrames: true }
+    ],
+    ContainerProfiles: [],
+    CodecProfiles: [],
+    SubtitleProfiles: [{ Format: "vtt", Method: "External" }, { Format: "srt", Method: "External" }]
+  };
+  var lastPlay = null;
+  function staticUrl(id, src, playSession) {
+    return serverBase() + "/emby/Videos/" + id + "/stream" + (src && src.Container ? "." + src.Container.split(",")[0] : "") + "?Static=true" + (src ? "&MediaSourceId=" + enc(src.Id) : "") + "&X-Emby-Token=" + enc(C.token) + "&DeviceId=" + enc(deviceId()) + (playSession ? "&PlaySessionId=" + enc(playSession) : "");
+  }
+  function ePlayUrl(id, startSec, native) {
+    return __async(this, null, function* () {
+      let src = null;
+      let session = null;
+      try {
+        const d = yield ePost(
+          "/Items/" + id + "/PlaybackInfo",
+          "UserId=" + enc(C.userId) + "&StartTimeTicks=" + (native ? Math.floor((startSec || 0) * TICKS) : 0) + "&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=120000000",
+          JSON.stringify({ DeviceProfile: WEB_PROFILE }),
+          true
+        );
+        src = d && d.MediaSources && d.MediaSources[0];
+        session = d && d.PlaySessionId;
+      } catch (e) {
+        console.warn("PlaybackInfo", e && e.message);
+      }
+      let url;
+      let transcoding = false;
+      if (native || !src || src.SupportsDirectPlay || src.SupportsDirectStream || !src.TranscodingUrl) {
+        url = staticUrl(id, src, session);
+      } else {
+        url = serverBase() + "/emby" + (src.TranscodingUrl.charAt(0) === "/" ? "" : "/") + src.TranscodingUrl.replace(/^\/emby/i, "");
+        transcoding = true;
+      }
+      lastPlay = { id, src: src && src.Id, session, transcoding };
+      const body = { ItemId: id, MediaSourceId: src && src.Id, PlaySessionId: session, PositionTicks: Math.floor((startSec || 0) * TICKS), PlayMethod: transcoding ? "Transcode" : "DirectPlay", CanSeek: true };
+      ePost("/Sessions/Playing", "", JSON.stringify(body), true).catch(() => {
+      });
+      return url;
+    });
+  }
+  function eStopped(posSec) {
+    const p = lastPlay;
+    if (!p) return;
+    lastPlay = null;
+    ePost("/Sessions/Playing/Stopped", "", JSON.stringify({ ItemId: p.id, MediaSourceId: p.src, PlaySessionId: p.session, PositionTicks: Math.floor((posSec || 0) * TICKS) }), true).catch(() => {
+    });
+    if (p.transcoding) {
+      fetchJson(eUrl("/Videos/ActiveEncodings", "DeviceId=" + enc(deviceId()) + (p.session ? "&PlaySessionId=" + enc(p.session) : "")), { method: "DELETE" }).catch(() => {
+      });
+    }
+  }
+  var isE = () => C && C.type === "emby";
+  function inCat(i, id) {
+    return i.cat === id || !!(i.cats && i.cats.indexOf(id) >= 0);
+  }
+  function login(cfg) {
+    return __async(this, null, function* () {
+      if (yield isEmby(cfg.server)) return eLogin(cfg);
+      try {
+        yield xLogin(cfg);
+        return { type: "xtream" };
+      } catch (e) {
+        if (e.status === 404) throw new Error("En esa direcci\xF3n no hay un servidor Emby ni Xtream. Revisa el servidor y el puerto.");
+        throw e;
+      }
+    });
+  }
+  var vodCategories = () => isE() ? eCats("movie") : xVodCats();
+  var seriesCategories = () => isE() ? eCats("series") : xSeriesCats();
+  var categories = (kind) => kind === "movie" ? vodCategories() : seriesCategories();
+  var items = (kind, catId) => isE() ? eItems(kind, catId) : xItems(kind, catId);
+  var movieInfo = (id) => isE() ? eMovieInfo(id) : xMovieInfo(id);
+  var seriesInfo = (id) => isE() ? eSeriesInfo(id) : xSeriesInfo(id);
+  function playUrl(item, ep, startSec, native) {
+    if (isE()) return ePlayUrl(ep ? ep.id : item.id, startSec, native);
+    return Promise.resolve(ep ? xEpisodeUrl(ep) : xMovieUrl(item));
+  }
+  function stopped(posSec) {
+    if (isE()) eStopped(posSec);
+  }
+
+  // src/nav.js
+  var root = () => document.getElementById("app");
+  var stack = [];
+  var KEY = {
+    LEFT: 37,
+    UP: 38,
+    RIGHT: 39,
+    DOWN: 40,
+    ENTER: 13,
+    BACK: 461,
+    ESC: 27,
+    BACKSPACE: 8,
+    PLAY: 415,
+    PAUSE: 19,
+    PLAYPAUSE: 10252,
+    STOP: 413,
+    FF: 417,
+    RW: 412
+  };
+  function current() {
+    return stack[stack.length - 1];
+  }
+  function rememberFocus() {
+    const s = current();
+    if (!s) return;
+    const a = document.activeElement;
+    s._fid = a && a.getAttribute && a.getAttribute("data-fid");
+  }
+  function mount(s, restoring) {
+    const r = root();
+    closeModal();
+    r.innerHTML = "";
+    if (!s.el || s.rerender || !restoring) s.el = s.render();
+    r.appendChild(s.el);
+    applyTheme(s.theme);
+    let target = null;
+    if (restoring && s._fid) target = r.querySelector('[data-fid="' + cssEsc(s._fid) + '"]');
+    if (!target && s.focusFirst) target = r.querySelector(s.focusFirst);
+    if (!target) target = r.querySelector("[data-f]");
+    if (target) focusEl(target);
+    if (s.onShow) s.onShow(restoring);
+  }
+  function cssEsc(v) {
+    return String(v).replace(/["\\]/g, "\\$&");
+  }
+  var lastTheme = "adult";
+  function applyTheme(t) {
+    if (t) lastTheme = t;
+    document.body.className = lastTheme + " theme-" + S.theme();
+  }
+  function push(s) {
+    rememberFocus();
+    stack.push(s);
+    mount(s, false);
+  }
+  function replace(s) {
+    const old = stack.pop();
+    if (old && old.destroy) old.destroy();
+    stack.push(s);
+    mount(s, false);
+  }
+  function reset(s) {
+    while (stack.length) {
+      const o = stack.pop();
+      if (o.destroy) o.destroy();
+    }
+    stack.push(s);
+    mount(s, false);
+  }
+  function back() {
+    if (modalEl) {
+      const cb = modalEl._onClose;
+      closeModal();
+      if (cb) cb();
+      return;
+    }
+    const s = current();
+    if (s && s.onBack && s.onBack() === true) return;
+    if (stack.length <= 1) {
+      exitApp();
+      return;
+    }
+    const old = stack.pop();
+    if (old.destroy) old.destroy();
+    mount(current(), true);
+  }
+  function exitApp() {
+    confirmBox("\xBFSalir de la app?", "Salir", () => {
+      try {
+        if (window.AndroidApp && window.AndroidApp.exit) window.AndroidApp.exit();
+        else if (window.webOS && window.webOS.platformBack) window.webOS.platformBack();
+        else window.close();
+      } catch (e) {
+        window.close();
+      }
+    });
+  }
+  function focusEl(el) {
+    if (!el) return;
+    try {
+      el.focus({ preventScroll: true });
+    } catch (e) {
+      el.focus();
+    }
+    ensureVisible(el);
+  }
+  function ensureVisible(el) {
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      const cs = p.classList;
+      if (cs.contains("hscroll") || cs.contains("vscroll")) {
+        const er = el.getBoundingClientRect();
+        const pr = p.getBoundingClientRect();
+        if (cs.contains("hscroll")) {
+          const pad = 60;
+          const left = er.left - pr.left + p.scrollLeft;
+          if (left - pad < p.scrollLeft) p.scrollLeft = Math.max(0, left - pad);
+          else if (left + er.width + pad > p.scrollLeft + p.clientWidth) p.scrollLeft = left + er.width + pad - p.clientWidth;
+        }
+        if (cs.contains("vscroll")) {
+          const top = er.top - pr.top + p.scrollTop;
+          const pad = 90;
+          if (top - pad < p.scrollTop) p.scrollTop = Math.max(0, top - pad);
+          else if (top + er.height + pad > p.scrollTop + p.clientHeight) p.scrollTop = top + er.height + pad - p.clientHeight;
+        }
+      }
+      p = p.parentElement;
+    }
+  }
+  function scope() {
+    return modalEl || root();
+  }
+  function focusables() {
+    return Array.prototype.filter.call(scope().querySelectorAll("[data-f]"), (e) => e.offsetParent !== null && !e.disabled);
+  }
+  function move(dir) {
+    const list = focusables();
+    const cur = document.activeElement;
+    if (!cur || list.indexOf(cur) < 0) {
+      if (list[0]) focusEl(list[0]);
+      return;
+    }
+    const r = cur.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    let best = null;
+    let bestScore = Infinity;
+    const horiz = dir === "left" || dir === "right";
+    const cands = [];
+    for (const e of list) {
+      if (e === cur) continue;
+      const q = e.getBoundingClientRect();
+      let main;
+      if (dir === "left") main = r.left - q.right;
+      else if (dir === "right") main = q.left - r.right;
+      else if (dir === "up") main = r.top - q.bottom;
+      else main = q.top - r.bottom;
+      const qx = q.left + q.width / 2;
+      const qy = q.top + q.height / 2;
+      if (dir === "left" && qx >= cx - 1) continue;
+      if (dir === "right" && qx <= cx + 1) continue;
+      if (dir === "up" && qy >= cy - 1) continue;
+      if (dir === "down" && qy <= cy + 1) continue;
+      main = Math.max(0, main);
+      const overlap = horiz ? q.top < r.bottom - 2 && q.bottom > r.top + 2 : q.left < r.right - 2 && q.right > r.left + 2;
+      const cross = horiz ? Math.abs(qy - cy) : Math.abs(qx - cx);
+      cands.push({ e, main, cross, overlap });
+    }
+    if (!cands.length) return;
+    if (horiz) {
+      const aligned = cands.filter((c) => c.overlap);
+      const pool = aligned.length ? aligned : cands;
+      for (const c of pool) {
+        const s = c.main + c.cross * (aligned.length ? 0.2 : 2);
+        if (s < bestScore) {
+          bestScore = s;
+          best = c.e;
+        }
+      }
+    } else {
+      const minMain = Math.min.apply(null, cands.map((c) => c.main));
+      const near = cands.filter((c) => c.main <= minMain + 40);
+      const pref = near.filter((c) => c.e.hasAttribute("data-prefer"))[0];
+      if (pref && !cur.closest(".hero")) {
+        focusEl(pref.e);
+        return;
+      }
+      for (const c of cands) {
+        if (c.main > minMain + 40) continue;
+        const s = c.cross;
+        if (s < bestScore) {
+          bestScore = s;
+          best = c.e;
+        }
+      }
+    }
+    if (best) focusEl(best);
+  }
+  function initKeys() {
+    document.addEventListener("keydown", (e) => {
+      const k = e.keyCode;
+      const s = current();
+      const a = document.activeElement;
+      const inInput = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
+      if (!modalEl && s && s.onKey && s.onKey(e) === true) {
+        e.preventDefault();
+        return;
+      }
+      if (modalEl && modalEl._onKey && modalEl._onKey(e) === true) {
+        e.preventDefault();
+        return;
+      }
+      if (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE && !inInput) {
+        e.preventDefault();
+        back();
+        return;
+      }
+      if (inInput && (k === KEY.LEFT || k === KEY.RIGHT)) return;
+      const dir = { 37: "left", 38: "up", 39: "right", 40: "down" }[k];
+      if (dir) {
+        e.preventDefault();
+        move(dir);
+        return;
+      }
+      if (k === KEY.ENTER && a && a.hasAttribute && a.hasAttribute("data-f") && !inInput) {
+        e.preventDefault();
+        a.click();
+      }
+    });
+    document.addEventListener("mouseover", (e) => {
+      const t = e.target.closest && e.target.closest("[data-f]");
+      if (t && t !== document.activeElement && scope().contains(t)) {
+        try {
+          t.focus({ preventScroll: true });
+        } catch (err) {
+          t.focus();
+        }
+      }
+    });
+  }
+  var modalEl = null;
+  function openModal(content, opts) {
+    closeModal();
+    modalEl = h("div", { class: "modal-bg" }, h("div", { class: "modal" }, content));
+    modalEl._onClose = opts && opts.onClose;
+    modalEl._onKey = opts && opts.onKey;
+    modalEl._prev = document.activeElement;
+    document.body.appendChild(modalEl);
+    const first = modalEl.querySelector(opts && opts.focus ? opts.focus : "[data-f]");
+    if (first) focusEl(first);
+    return modalEl;
+  }
+  function closeModal() {
+    if (!modalEl) return;
+    const prev = modalEl._prev;
+    modalEl.remove();
+    modalEl = null;
+    if (prev && document.body.contains(prev)) focusEl(prev);
+  }
+  function confirmBox(text, okLabel, onOk) {
+    openModal([
+      h("p", { class: "modal-text" }, text),
+      h(
+        "div",
+        { class: "btns" },
+        h("button", { class: "btn", f: true, onclick: () => closeModal() }, "Cancelar"),
+        h("button", { class: "btn primary", f: true, onclick: () => {
+          closeModal();
+          onOk();
+        } }, okLabel)
+      )
+    ], { focus: ".btn" });
+  }
+  var toastT;
+  function toast(msg) {
+    let t = document.getElementById("toast");
+    if (!t) {
+      t = h("div", { id: "toast" });
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.className = "show";
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.className = "", 3e3);
+  }
+  function pressKey(code) {
+    const s = current();
+    if (s && s.onKey) s.onKey({ keyCode: code, preventDefault() {
+    } });
+  }
+  function nativeDone(pos, dur, ended) {
+    const s = current();
+    if (s && s.onNativeDone) s.onNativeDone(pos, dur, ended);
+  }
+
+  // src/update.js
+  var UPDATE_BASE = "https://raw.githubusercontent.com/pabrodta/mi-cine-actualizaciones/main/";
+  var base = () => window.MICINE_UPDATE_BASE || UPDATE_BASE;
+  var KEY2 = "mc.upd";
+  var LAST = "mc.upd.last";
+  var SEEN_APK = "mc.upd.apkseen";
+  var CHECK_EVERY = 6 * 3600 * 1e3;
+  var built = true ? 1796594164 : 0;
+  function webVersion() {
+    return window.MICINE_RUNNING_WEB || built || 0;
+  }
+  function nativeVersion() {
+    const A = window.AndroidApp;
+    try {
+      return A && A.nativeVersion ? +A.nativeVersion() : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+  var isAndroid = () => !!window.AndroidApp;
+  function fmtVersion(v) {
+    if (!v) return "de desarrollo";
+    const d = new Date(v * 1e3);
+    const p = (n) => (n < 10 ? "0" : "") + n;
+    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  var state = { ready: null, apk: null, checking: false, error: null, remote: null };
+  var listeners = [];
+  var getState = () => state;
+  function onChange(fn) {
+    listeners.push(fn);
+    return () => listeners.splice(listeners.indexOf(fn), 1);
+  }
+  function set(p) {
+    state = Object.assign({}, state, p);
+    listeners.slice().forEach((fn) => {
+      try {
+        fn(state);
+      } catch (e) {
+      }
+    });
+  }
+  function stored() {
+    try {
+      const u = JSON.parse(localStorage.getItem(KEY2) || "null");
+      return u && u.v > webVersion() ? u : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function get(url, asText) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open("GET", url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now());
+      x.timeout = 6e4;
+      x.onload = () => {
+        if (x.status >= 200 && x.status < 300) {
+          if (asText) return resolve(x.responseText);
+          try {
+            resolve(JSON.parse(x.responseText));
+          } catch (e) {
+            reject(new Error("Respuesta no v\xE1lida"));
+          }
+        } else {
+          const e = new Error(x.status === 404 ? "Todav\xEDa no hay actualizaciones publicadas" : "Error " + x.status);
+          e.status = x.status;
+          reject(e);
+        }
+      };
+      x.onerror = () => reject(new Error("Sin conexi\xF3n con el servidor de actualizaciones"));
+      x.ontimeout = () => reject(new Error("El servidor de actualizaciones no responde"));
+      x.send();
+    });
+  }
+  function check(manual) {
+    return __async(this, null, function* () {
+      if (state.checking) return state;
+      set({ checking: true, error: null });
+      try {
+        const v = yield get(base() + "version.json");
+        localStorage.setItem(LAST, String(Date.now()));
+        const patch = { remote: v, apk: null };
+        if (isAndroid() && v.android && v.android > nativeVersion()) patch.apk = v;
+        const okNative = !isAndroid() || !v.minAndroid || nativeVersion() >= v.minAndroid;
+        const have = stored();
+        const bad = +localStorage.getItem("mc.upd.bad") || 0;
+        if (v.web > webVersion() && v.web !== bad && okNative && !(have && have.v >= v.web)) {
+          const [js, css] = yield Promise.all([get(base() + "bundle.js", true), get(base() + "style.css", true)]);
+          if (js.length < 2e4 || js.indexOf("MiCine") < 0 || css.length < 2e3) throw new Error("La descarga lleg\xF3 incompleta");
+          try {
+            localStorage.setItem(KEY2, JSON.stringify({ v: v.web, js, css, notes: v.notes || "" }));
+          } catch (e) {
+            throw new Error("No hay espacio para guardar la actualizaci\xF3n");
+          }
+        }
+        patch.ready = stored();
+        set(Object.assign(patch, { checking: false }));
+      } catch (e) {
+        set({ checking: false, error: e.message, ready: stored() });
+        if (manual) throw e;
+      }
+      return state;
+    });
+  }
+  function applyNow() {
+    if (!stored()) return false;
+    location.reload();
+    return true;
+  }
+  function applyIfReady() {
+    return stored() ? applyNow() : false;
+  }
+  function installApk() {
+    const v = state.apk || state.remote;
+    if (!isAndroid() || !v) return false;
+    const A = window.AndroidApp;
+    if (!A.installUpdate) return false;
+    A.installUpdate(base() + (v.apk || "MiCine.apk"));
+    return true;
+  }
+  function shouldNagApk() {
+    const v = state.apk;
+    if (!v) return false;
+    if (+localStorage.getItem(SEEN_APK) === v.android) return false;
+    localStorage.setItem(SEEN_APK, String(v.android));
+    return true;
+  }
+  function startAuto(onFound) {
+    const run = () => {
+      const last = +localStorage.getItem(LAST) || 0;
+      if (Date.now() - last < CHECK_EVERY) {
+        set({ ready: stored() });
+        return;
+      }
+      check(false).then((s) => {
+        if (onFound && (s.ready || s.apk)) onFound(s);
+      });
+    };
+    setTimeout(run, 8e3);
+    setInterval(run, 30 * 60 * 1e3);
+  }
+  function bootOk() {
+    try {
+      localStorage.removeItem("mc.upd.boot");
+    } catch (e) {
+    }
+  }
+  window.MiCineUpdate = function(msg) {
+    set({ apkMsg: msg });
+  };
+
+  // src/kids.js
+  var KID_CAT = /infantil|niñ[oa]s?|kids?\b|child|anima(ci[oó]n|cion|da|do|tion)|disney|pixar|dreamworks|famil|dibujo|cartoon|peque|junior|nick|baby|beb[eé]|toons?\b/i;
+  var NO_KIDS = /adult|xxx|\+ ?18|18 ?\+|er[oó]tic|terror|horror|anime/i;
+  function suggestKidCats(cats) {
+    return cats.filter((c) => KID_CAT.test(c.category_name) && !NO_KIDS.test(c.category_name)).map((c) => String(c.category_id));
+  }
+  var CERT_AGE = {
+    TP: 0,
+    A: 0,
+    APTA: 0,
+    AL: 0,
+    L: 0,
+    U: 0,
+    G: 0,
+    "TV-Y": 0,
+    "TV-G": 0,
+    "0": 0,
+    "TV-Y7": 7,
+    "TV-Y7-FV": 7,
+    PG: 8,
+    "TV-PG": 10,
+    "PG-13": 13,
+    "TV-14": 14,
+    R: 17,
+    "TV-MA": 17,
+    "NC-17": 18,
+    X: 18
+  };
+  function certToAge(c) {
+    if (c == null) return null;
+    c = String(c).trim().toUpperCase();
+    if (!c) return null;
+    if (c in CERT_AGE) return CERT_AGE[c];
+    c = c.replace(/^[A-Z]{2}[-/ ]/, "");
+    if (c === "APTA" || c === "TP" || c === "ER") return 0;
+    if (c === "NR" || c === "UNRATED" || c === "NOT RATED") return null;
+    if (c in CERT_AGE) return CERT_AGE[c];
+    const m = c.match(/(\d{1,2})/);
+    return m ? +m[1] : null;
+  }
+  var KID_GENRES = [16, 10751, 10762];
+  var meta = load("mc.meta", {});
+  var dirty = 0;
+  function saveMeta(force) {
+    if (++dirty >= 25 || force) {
+      dirty = 0;
+      save("mc.meta", meta);
+    }
+  }
+  function clearMeta() {
+    meta = {};
+    save("mc.meta", meta);
+  }
+  function hasTmdb() {
+    const c = S.cfg();
+    return !!(c && c.tmdbKey);
+  }
+  function passes(p, m) {
+    if (m.a == null) return !!m.kg;
+    if (m.a > p.age) return false;
+    if (p.age <= 7 && !m.kg) return false;
+    return true;
+  }
+  var KID_GENRE_NAMES = /anima|famil|infantil|kids|child|niñ/i;
+  function serverMeta(item) {
+    if (!item.cert && !(item.genres && item.genres.length)) return null;
+    const a = certToAge(item.cert);
+    const kg = (item.genres || []).some((g) => KID_GENRE_NAMES.test(g));
+    if (a == null && !item.cert) return null;
+    return { a, kg };
+  }
+  function isAllowed(p, item) {
+    if (!p || !p.kids) return true;
+    const k = item.key;
+    if (p.block && p.block[k]) return false;
+    if (p.allow && p.allow[k]) return true;
+    const cats = p.cats && p.cats[item.kind === "movie" ? "vod" : "series"] || [];
+    if (!cats.some((c) => inCat(item, c))) return false;
+    const m = serverMeta(item) || meta[k];
+    if (m) return passes(p, m);
+    return !hasTmdb();
+  }
+  function needsCheck(item) {
+    return hasTmdb() && !meta[item.key] && !serverMeta(item);
+  }
+  function tmdb(path, params) {
+    const key = S.cfg().tmdbKey.trim();
+    const bearer = key.length > 40;
+    const base2 = window.MICINE_TMDB_BASE || "https://api.themoviedb.org/3";
+    const url = base2 + path + "?" + (params || "") + (bearer ? "" : "&api_key=" + encodeURIComponent(key));
+    return fetchJson(url, bearer ? { headers: { Authorization: "Bearer " + key } } : void 0, 15e3);
+  }
+  function testTmdb(key) {
+    const c = S.cfg() || {};
+    const prev = c.tmdbKey;
+    c.tmdbKey = key;
+    S.setCfg(c);
+    return tmdb("/configuration", "").then(
+      () => true,
+      (e) => {
+        c.tmdbKey = prev;
+        S.setCfg(c);
+        throw e;
+      }
+    );
+  }
+  function classify(item) {
+    return __async(this, null, function* () {
+      const tv = item.kind !== "movie";
+      let id = item.tmdb;
+      if (!id) {
+        const n = cleanName(item.title);
+        const q = "query=" + encodeURIComponent(n.title) + "&language=es-ES&include_adult=false";
+        const y = item.year || n.year;
+        let r = y ? yield tmdb("/search/" + (tv ? "tv" : "movie"), q + (tv ? "&first_air_date_year=" : "&year=") + y) : null;
+        if (!r || !r.results || !r.results.length) r = yield tmdb("/search/" + (tv ? "tv" : "movie"), q);
+        const best = r && r.results && r.results[0];
+        if (!best) return { a: null, kg: false, nf: 1 };
+        if (best.adult) return { a: 18, kg: false };
+        id = best.id;
+      }
+      const d = yield tmdb("/" + (tv ? "tv" : "movie") + "/" + id, "append_to_response=" + (tv ? "content_ratings" : "release_dates"));
+      const genres = (d.genres || []).map((g) => g.id);
+      const kg = genres.some((g) => KID_GENRES.indexOf(g) >= 0);
+      const certs = {};
+      if (tv) {
+        (d.content_ratings && d.content_ratings.results || []).forEach((r) => certs[r.iso_3166_1] = r.rating);
+      } else {
+        (d.release_dates && d.release_dates.results || []).forEach((r) => {
+          const c = (r.release_dates || []).map((x) => x.certification).filter(Boolean)[0];
+          if (c) certs[r.iso_3166_1] = c;
+        });
+      }
+      let a = certToAge(certs.ES);
+      if (a == null) a = certToAge(certs.US);
+      if (a == null) a = certToAge(certs.MX);
+      if (a == null) a = certToAge(certs.GB);
+      if (d.adult) a = 18;
+      return { a, kg };
+    });
+  }
+  function checkAll(list, onProgress, isCancelled) {
+    return __async(this, null, function* () {
+      const todo = list.filter(needsCheck);
+      let done = 0;
+      let i = 0;
+      const worker = () => __async(null, null, function* () {
+        while (i < todo.length && !(isCancelled && isCancelled())) {
+          const it = todo[i++];
+          try {
+            meta[it.key] = yield classify(it);
+            saveMeta();
+          } catch (e) {
+            console.warn("TMDB", it.title, e && e.message);
+          }
+          done++;
+          if (onProgress) onProgress(done, todo.length);
+        }
+      });
+      yield Promise.all([worker(), worker(), worker(), worker()]);
+      saveMeta(true);
+      return todo.length;
+    });
+  }
+  function kidsCatalog(p) {
+    return __async(this, null, function* () {
+      const out = { movie: [], series: [] };
+      const jobs = [];
+      (p.cats.vod || []).forEach((c) => jobs.push(items("movie", c).then((l) => out.movie = out.movie.concat(l), () => {
+      })));
+      (p.cats.series || []).forEach((c) => jobs.push(items("series", c).then((l) => out.series = out.series.concat(l), () => {
+      })));
+      yield Promise.all(jobs);
+      ["movie", "series"].forEach((kind) => {
+        const seen = {};
+        out[kind] = out[kind].filter((i) => !seen[i.key] && (seen[i.key] = 1));
+      });
+      const snaps = p.allowSnap || {};
+      Object.keys(snaps).forEach((k) => {
+        const it = snaps[k];
+        const l = out[it.kind];
+        if (!l.some((x) => x.key === k)) l.push(it);
+      });
+      return out;
+    });
+  }
+  function setKidAccess(p, item, visible) {
+    p.allow = p.allow || {};
+    p.block = p.block || {};
+    p.allowSnap = p.allowSnap || {};
+    delete p.allow[item.key];
+    delete p.block[item.key];
+    delete p.allowSnap[item.key];
+    p.block[item.key] = 1;
+    if (visible) {
+      delete p.block[item.key];
+      p.allow[item.key] = 1;
+      p.allowSnap[item.key] = item;
+    }
+    S.saveProfile(p);
+  }
+
+  // src/components.js
+  var COLORS = ["#a8e6cf", "#a0c4ff", "#ffc6d9", "#ffe8a3", "#9fe3e6", "#c9e4a6", "#b8d4f0", "#ffb5b0"];
+  var OLD_COLORS = ["#ff7a45", "#36cfc9", "#9254de", "#f759ab", "#ffc53d", "#73d13d", "#40a9ff", "#ff4d4f"];
+  function avatar(p, big) {
+    return h(
+      "div",
+      { class: "avatar" + (big ? " big" : ""), style: { background: p.color } },
+      h("span", null, initials(p.name)),
+      p.kids ? h("span", { class: "avatar-badge" }, p.age + " a\xF1os") : null
+    );
+  }
+  function poster(src, title, cls) {
+    const ph = h("div", { class: "ph" }, h("span", null, title));
+    const wrap = h("div", { class: "poster " + (cls || "") }, ph);
+    if (src) {
+      const img2 = h("img", { alt: "", decoding: "async" });
+      img2.onload = () => wrap.classList.add("loaded");
+      img2.onerror = () => img2.remove();
+      img2.src = src;
+      wrap.appendChild(img2);
+    }
+    return wrap;
+  }
+  function card(item, onClick, opts) {
+    opts = opts || {};
+    const el = h(
+      "div",
+      { class: "card" + (opts.wide ? " wide" : ""), f: opts.fid || item.key, onclick: () => onClick(item) },
+      poster(item.poster, item.title),
+      opts.progress != null ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(opts.progress * 100) + "%" } })) : null,
+      h("div", { class: "card-title" }, item.title),
+      opts.sub ? h("div", { class: "card-sub" }, opts.sub) : null
+    );
+    return el;
+  }
+  function askPin(title, onOk, opts) {
+    opts = opts || {};
+    let val = "";
+    const dots = h("div", { class: "pin-dots" });
+    const msg = h("div", { class: "pin-msg" }, opts.hint || "");
+    const draw = () => {
+      dots.innerHTML = "";
+      for (let i = 0; i < 4; i++) dots.appendChild(h("i", { class: i < val.length ? "on" : "" }));
+    };
+    const press = (d) => {
+      if (d === "del") val = val.slice(0, -1);
+      else if (val.length < 4) val += d;
+      draw();
+      if (val.length === 4) {
+        const v = val;
+        setTimeout(() => {
+          if (opts.check === false || v === S.pin()) {
+            closeModal();
+            onOk(v);
+          } else {
+            val = "";
+            draw();
+            msg.textContent = "PIN incorrecto";
+            msg.className = "pin-msg err";
+          }
+        }, 150);
+      }
+    };
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "ok"];
+    const pad = h(
+      "div",
+      { class: "keypad" },
+      keys.map(
+        (k) => k === "ok" ? h("button", { class: "key", f: true, onclick: () => closeModal() }, "Cancelar") : h("button", { class: "key", f: "pin" + k, onclick: () => press(k) }, k === "del" ? "\u232B" : k)
+      )
+    );
+    draw();
+    openModal([h("div", { class: "pin-head" }, icon("lock"), h("h2", null, title)), dots, msg, pad], {
+      focus: '[data-fid="pin1"]',
+      onKey: (e) => {
+        if (e.keyCode >= 48 && e.keyCode <= 57) {
+          press(String(e.keyCode - 48));
+          return true;
+        }
+        if (e.keyCode >= 96 && e.keyCode <= 105) {
+          press(String(e.keyCode - 96));
+          return true;
+        }
+        if (e.keyCode === KEY.BACKSPACE) {
+          press("del");
+          return true;
+        }
+        return false;
+      }
+    });
+  }
+  function guard(onOk) {
+    if (!S.pin()) onOk();
+    else askPin("PIN de padres", onOk);
+  }
+  function spinner(text) {
+    return h("div", { class: "loading" }, h("div", { class: "spin" }), text ? h("div", null, text) : null);
+  }
+  function errorBox(msg, retry) {
+    return h(
+      "div",
+      { class: "error-box" },
+      h("p", null, msg),
+      retry ? h("button", { class: "btn", f: true, onclick: retry }, "Reintentar") : null
+    );
+  }
+
+  // src/screens/login.js
+  var DEFAULT_SERVER = "http://tuemby11.ddns.net:8097";
+  var OLD_SERVERS = /tuemby13\.ddns\.net/i;
+  var sameServer = (a, b) => String(a || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase() === String(b || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase();
+  function forgetOldServer() {
+    const ls = window.localStorage;
+    const keys = [];
+    for (let i = 0; i < ls.length; i++) keys.push(ls.key(i));
+    keys.filter((k) => /^mc\.(prog|list)\./.test(k)).forEach((k) => ls.removeItem(k));
+  }
+  function LoginScreen(onDone) {
+    const old = S.cfg() || {};
+    return {
+      theme: "adult",
+      focusFirst: "#f-user",
+      render() {
+        const server = h("input", { id: "f-server", f: true, type: "url", value: old.server || DEFAULT_SERVER, placeholder: "http://servidor:puerto" });
+        const user = h("input", { id: "f-user", f: true, type: "text", value: old.user || "", placeholder: "Usuario o email", autocapitalize: "off", autocomplete: "off" });
+        const pass = h("input", { id: "f-pass", f: true, type: "password", value: old.pass || "", placeholder: "Contrase\xF1a" });
+        const msg = h("div", { class: "form-msg" });
+        const btn = h("button", { class: "btn primary", f: true, onclick: go }, "Entrar");
+        function go() {
+          return __async(this, null, function* () {
+            const cfg = Object.assign({}, old, { server: server.value.trim(), user: user.value.trim(), pass: pass.value });
+            if (!cfg.server || !cfg.user || !cfg.pass) {
+              msg.textContent = "Completa los tres campos";
+              return;
+            }
+            msg.textContent = "Conectando\u2026";
+            msg.className = "form-msg";
+            btn.disabled = true;
+            try {
+              Object.assign(cfg, yield login(cfg));
+              if (old.oldServer || old.server && old.user && !sameServer(old.server, cfg.server)) forgetOldServer();
+              delete cfg.oldServer;
+              S.setCfg(cfg);
+              setConfig(cfg);
+              onDone();
+            } catch (e) {
+              msg.textContent = e.message;
+              msg.className = "form-msg err";
+            } finally {
+              btn.disabled = false;
+            }
+          });
+        }
+        [server, user, pass].forEach((i) => i.addEventListener("keydown", (e) => {
+          if (e.keyCode === 13 && i === pass) go();
+        }));
+        return h(
+          "div",
+          { class: "screen center" },
+          h(
+            "div",
+            { class: "login-box" },
+            h("div", { class: "logo" }, "Mi ", h("b", null, "Cine")),
+            h("p", { class: "muted" }, "Escribe los datos de tu servicio. Solo se guardan en esta tele."),
+            h("label", null, "Servidor"),
+            server,
+            h("label", null, "Usuario o email"),
+            user,
+            h("label", null, "Contrase\xF1a"),
+            pass,
+            msg,
+            btn
+          )
+        );
+      }
+    };
+  }
+
+  // src/layout.js
+  var SECTIONS = {
+    cont: "Seguir viendo",
+    new: "Estrenos",
+    rec: "Recomendado (Trakt)",
+    mine: "Mi lista",
+    cats: "Categor\xEDas del servicio",
+    hero: "Portada destacada"
+  };
+  var DEFAULT = [
+    { id: "cont", on: true },
+    { id: "new", on: true },
+    { id: "rec", on: true },
+    { id: "mine", on: true },
+    { id: "cats", on: true },
+    { id: "hero", on: false }
+  ];
+  function getLayout(p) {
+    const saved = ((S.profile(p.id) || p).home || []).filter((s) => SECTIONS[s.id]);
+    const out = saved.map((s) => ({ id: s.id, on: !!s.on }));
+    DEFAULT.forEach((d) => {
+      if (!out.some((s) => s.id === d.id)) out.push({ id: d.id, on: d.on });
+    });
+    return out;
+  }
+  function saveLayout(p, layout) {
+    const fresh = S.profile(p.id) || p;
+    fresh.home = layout.map((s) => ({ id: s.id, on: !!s.on }));
+    fresh.homeTs = Date.now();
+    S.saveProfile(fresh);
+    p.home = fresh.home;
+    p.homeTs = fresh.homeTs;
+  }
+  var layoutStamp = (p) => (S.profile(p.id) || p).homeTs || 0;
+
+  // src/trakt.js
+  var BASE = () => window.MICINE_TRAKT_BASE || "https://api.trakt.tv";
+  var OOB = "urn:ietf:wg:oauth:2.0:oob";
+  var enc2 = encodeURIComponent;
+  function creds() {
+    const c = S.cfg() || {};
+    return { id: (c.traktId || "").trim(), secret: (c.traktSecret || "").trim() };
+  }
+  var traktReady = () => !!(creds().id && creds().secret);
+  var mode = () => (S.cfg() || {}).traktMode === "shared" ? "shared" : "each";
+  function setMode(m) {
+    const c = S.cfg();
+    c.traktMode = m;
+    S.setCfg(c);
+  }
+  var sharedAccount = () => load("mc.trakt.shared", null);
+  function acct(p) {
+    if (!p || mode() === "shared") {
+      return { get: sharedAccount, set: (t) => save("mc.trakt.shared", t) };
+    }
+    return {
+      get: () => (S.profile(p.id) || p).trakt || null,
+      set: (t) => {
+        const fresh = S.profile(p.id) || p;
+        if (t) fresh.trakt = t;
+        else delete fresh.trakt;
+        p.trakt = fresh.trakt;
+        S.saveProfile(fresh);
+      }
+    };
+  }
+  function account(p) {
+    const t = acct(p).get();
+    return t && t.access_token ? t : null;
+  }
+  function targets(p) {
+    if (mode() === "shared") {
+      return account(null) && !(S.profile(p.id) || p).traktOff ? [acct(null)] : [];
+    }
+    const fresh = S.profile(p.id) || p;
+    const out = [];
+    if (fresh.trakt && fresh.trakt.access_token) out.push(acct(fresh));
+    (fresh.traktUse || []).forEach((id) => {
+      const o = S.profile(id);
+      if (o && o.id !== fresh.id && o.trakt && o.trakt.access_token) out.push(acct(o));
+    });
+    return out;
+  }
+  function linked(p) {
+    if (!p) return !!account(null);
+    return targets(p).length > 0;
+  }
+  var targetCount = (p) => p ? targets(p).length : 0;
+  function toggleUse(p, otherId) {
+    const fresh = S.profile(p.id) || p;
+    const l = (fresh.traktUse || []).slice();
+    const i = l.indexOf(otherId);
+    if (i >= 0) l.splice(i, 1);
+    else l.push(otherId);
+    fresh.traktUse = l;
+    S.saveProfile(fresh);
+  }
+  function setProfileOff(p, off) {
+    const fresh = S.profile(p.id) || p;
+    fresh.traktOff = !!off;
+    S.saveProfile(fresh);
+  }
+  function req(method, path, body, token2) {
+    const headers = { "Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": creds().id };
+    if (token2) headers.Authorization = "Bearer " + token2;
+    return fetchJson(BASE() + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
+  }
+  function deviceCode() {
+    return req("POST", "/oauth/device/code", { client_id: creds().id });
+  }
+  function pollToken(code) {
+    return __async(this, null, function* () {
+      try {
+        return yield req("POST", "/oauth/device/token", { code, client_id: creds().id, client_secret: creds().secret });
+      } catch (e) {
+        if (e.status === 400 || e.status === 429) return null;
+        if (e.status === 410) throw new Error("El c\xF3digo caduc\xF3. Int\xE9ntalo de nuevo.");
+        if (e.status === 418) throw new Error("Se rechaz\xF3 la conexi\xF3n en Trakt.");
+        if (e.status === 404) throw new Error("C\xF3digo no v\xE1lido. Revisa el Client ID y el Client Secret.");
+        throw e;
+      }
+    });
+  }
+  function tokenData(t) {
+    return {
+      access_token: t.access_token,
+      refresh_token: t.refresh_token,
+      expires_at: ((t.created_at || Date.now() / 1e3) + (t.expires_in || 7776e3)) * 1e3
+    };
+  }
+  function finishLink(p, tok) {
+    return __async(this, null, function* () {
+      const t = tokenData(tok);
+      try {
+        const me = yield req("GET", "/users/settings", null, tok.access_token);
+        t.user = me && me.user && (me.user.username || me.user.name) || "";
+      } catch (e) {
+      }
+      acct(p).set(t);
+    });
+  }
+  function unlink(p) {
+    return __async(this, null, function* () {
+      const a = acct(p);
+      const t = a.get();
+      a.set(null);
+      if (t && t.access_token) {
+        try {
+          yield req("POST", "/oauth/revoke", { token: t.access_token, client_id: creds().id, client_secret: creds().secret });
+        } catch (e) {
+        }
+      }
+    });
+  }
+  function token(a) {
+    return __async(this, null, function* () {
+      const t = a.get();
+      if (!t || !t.access_token) return null;
+      if (t.expires_at - Date.now() < 24 * 3600 * 1e3 && t.refresh_token) {
+        try {
+          const r = yield req("POST", "/oauth/token", {
+            refresh_token: t.refresh_token,
+            client_id: creds().id,
+            client_secret: creds().secret,
+            redirect_uri: OOB,
+            grant_type: "refresh_token"
+          });
+          const nt = Object.assign(tokenData(r), { user: t.user });
+          a.set(nt);
+          return nt.access_token;
+        } catch (e) {
+          console.warn("Trakt: no se pudo renovar la sesi\xF3n", e.message);
+        }
+      }
+      return t.access_token;
+    });
+  }
+  function lookup(item) {
+    return __async(this, null, function* () {
+      const cache = load("mc.traktids", {});
+      if (cache[item.key] !== void 0) return cache[item.key];
+      const type = item.kind === "movie" ? "movie" : "show";
+      const q = "/search/" + type + "?query=" + enc2(item.title) + "&fields=title";
+      let r = item.year ? yield req("GET", q + "&years=" + item.year) : null;
+      if (!r || !r.length) r = yield req("GET", q);
+      const ids = r && r[0] && r[0][type] && r[0][type].ids ? { trakt: r[0][type].ids.trakt } : null;
+      cache[item.key] = ids;
+      save("mc.traktids", cache);
+      return ids;
+    });
+  }
+  function mediaBody(item, ep) {
+    return __async(this, null, function* () {
+      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
+      if (!ids) return null;
+      const base2 = { title: item.title, ids };
+      if (item.year) base2.year = item.year;
+      if (item.kind === "movie") return { movie: base2 };
+      return { show: base2, episode: { season: ep.season, number: ep.num } };
+    });
+  }
+  function scrobbler(profile, item, ep) {
+    if (!traktReady() || !linked(profile)) return null;
+    let bodyP = null;
+    let last = null;
+    let stopped2 = false;
+    let queue = Promise.resolve();
+    const send = (action, pct) => {
+      last = action;
+      queue = queue.then(() => __async(null, null, function* () {
+        try {
+          if (!bodyP) bodyP = mediaBody(item, ep).catch(() => null);
+          const b = yield bodyP;
+          if (!b) return;
+          const payload = Object.assign({ progress: Math.max(0, Math.min(100, +pct.toFixed(2))) }, b);
+          yield Promise.all(targets(profile).map((a) => __async(null, null, function* () {
+            try {
+              const tok = yield token(a);
+              if (tok) yield req("POST", "/scrobble/" + action, payload, tok);
+            } catch (e) {
+              if (e.status !== 409) console.warn("Trakt", action, e.message);
+            }
+          })));
+        } catch (e) {
+          console.warn("Trakt", action, e.message);
+        }
+      }));
+      return queue;
+    };
+    return {
+      start(pct) {
+        if (!stopped2 && last !== "start") send("start", pct);
+      },
+      pause(pct) {
+        if (!stopped2 && last === "start") send("pause", pct);
+      },
+      stop(pct) {
+        if (stopped2) return queue;
+        stopped2 = true;
+        return send("stop", pct);
+      }
+    };
+  }
+  var recMem = {};
+  function recommendations(p) {
+    const key = (S.profile(p.id) || p).id + ":" + mode();
+    if (!recMem[key]) {
+      recMem[key] = loadRecs(p).catch((e) => {
+        delete recMem[key];
+        throw e;
+      });
+    }
+    return recMem[key];
+  }
+  function loadRecs(p) {
+    return __async(this, null, function* () {
+      const out = { movie: [], series: [] };
+      const lists = yield Promise.all(targets(p).map((a) => __async(null, null, function* () {
+        const tok = yield token(a);
+        if (!tok) return { m: [], s: [] };
+        const [m, s] = yield Promise.all([
+          req("GET", "/recommendations/movies?limit=60&ignore_collected=true", null, tok).catch(() => []),
+          req("GET", "/recommendations/shows?limit=60&ignore_collected=true", null, tok).catch(() => [])
+        ]);
+        return { m: m || [], s: s || [] };
+      })));
+      const mix = (arrs, kind) => {
+        const seen = {};
+        const max = Math.max.apply(null, [0].concat(arrs.map((a) => a.length)));
+        for (let i = 0; i < max; i++) {
+          arrs.forEach((a) => {
+            const r = a[i];
+            if (!r || !r.ids || seen[r.ids.trakt]) return;
+            seen[r.ids.trakt] = 1;
+            out[kind].push({ title: r.title, year: r.year, tmdb: r.ids.tmdb, trakt: r.ids.trakt });
+          });
+        }
+      };
+      mix(lists.map((l) => l.m), "movie");
+      mix(lists.map((l) => l.s), "series");
+      return out;
+    });
+  }
+  function spanishTitles(recs, kind) {
+    return __async(this, null, function* () {
+      const cache = load("mc.trakt.es", {});
+      const type = kind === "movie" ? "movies" : "shows";
+      const todo = recs.filter((r) => cache[kind + r.trakt] === void 0);
+      let i = 0;
+      const worker = () => __async(null, null, function* () {
+        while (i < todo.length) {
+          const r = todo[i++];
+          try {
+            const t = yield req("GET", "/" + type + "/" + r.trakt + "/translations/es");
+            cache[kind + r.trakt] = (t || []).filter((x) => x.title).map((x) => x.title);
+          } catch (e) {
+            cache[kind + r.trakt] = [];
+          }
+        }
+      });
+      yield Promise.all([worker(), worker(), worker(), worker()]);
+      save("mc.trakt.es", cache);
+      recs.forEach((r) => r.titlesEs = cache[kind + r.trakt] || []);
+      return recs;
+    });
+  }
+
+  // src/screens/homeLayout.js
+  function HomeLayoutScreen(profile) {
+    let layout = getLayout(profile);
+    let list;
+    const s = {
+      theme: profile.kids ? "kids" : "adult",
+      focusFirst: ".layout-row [data-f]:not([disabled])",
+      render() {
+        list = h("div", { class: "layout-list" });
+        draw();
+        return h(
+          "div",
+          { class: "screen vscroll" },
+          h(
+            "div",
+            { class: "form" },
+            h("h1", { class: "title" }, "Ordenar inicio" + (profile.kids ? " de " + profile.name : "")),
+            h("p", { class: "muted" }, "Con \u25B2 y \u25BC cambias el orden de las filas. Con el bot\xF3n de la derecha las muestras u ocultas. Los cambios se guardan solos."),
+            list,
+            h("div", { class: "btns" }, h("button", { class: "btn primary", f: "lay-done", onclick: () => back() }, "Listo"))
+          )
+        );
+      }
+    };
+    function draw(focusFid) {
+      list.innerHTML = "";
+      layout.forEach((sec, i) => {
+        let note = null;
+        if (sec.id === "rec" && !(traktReady() && linked(profile))) note = "Necesita Trakt conectado";
+        if (sec.id === "cats") note = "Todas las categor\xEDas, una fila por cada una";
+        list.appendChild(h(
+          "div",
+          { class: "layout-row" + (sec.on ? "" : " off") },
+          h("div", { class: "layout-pos" }, String(i + 1)),
+          h("div", { class: "layout-name" }, SECTIONS[sec.id], note ? h("div", { class: "muted small" }, note) : null),
+          h("button", { class: "chip icon-btn", f: "lay-up-" + i, disabled: i === 0, onclick: () => move2(i, -1) }, "\u25B2"),
+          h("button", { class: "chip icon-btn", f: "lay-down-" + i, disabled: i === layout.length - 1, onclick: () => move2(i, 1) }, "\u25BC"),
+          h(
+            "button",
+            { class: "chip" + (sec.on ? " on" : ""), f: "lay-on-" + i, onclick: () => toggle(i) },
+            icon(sec.on ? "eye" : "eyeOff"),
+            sec.on ? "Visible" : "Oculta"
+          )
+        ));
+      });
+      if (focusFid) {
+        const t = list.querySelector('[data-fid="' + focusFid + '"]:not([disabled])') || list.querySelector("[data-f]:not([disabled])");
+        if (t) focusEl(t);
+      }
+    }
+    function move2(i, d) {
+      const j = i + d;
+      if (j < 0 || j >= layout.length) return;
+      const tmp = layout[i];
+      layout[i] = layout[j];
+      layout[j] = tmp;
+      saveLayout(profile, layout);
+      draw("lay-" + (d < 0 ? "up-" : "down-") + j);
+    }
+    function toggle(i) {
+      layout[i].on = !layout[i].on;
+      saveLayout(profile, layout);
+      draw("lay-on-" + i);
+    }
+    return s;
+  }
+
+  // src/screens/profileEdit.js
+  function ProfileEditScreen(orig) {
+    const p = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), name: "", color: COLORS[S.profiles().length % COLORS.length], kids: false, age: 5, cats: null };
+    return {
+      theme: "adult",
+      focusFirst: "#f-name",
+      render() {
+        const preview = h("div", { class: "edit-avatar" }, avatar(p, true));
+        const redrawAvatar = () => {
+          preview.innerHTML = "";
+          preview.appendChild(avatar(p, true));
+        };
+        const name = h("input", { id: "f-name", f: true, type: "text", value: p.name, placeholder: "Nombre", maxlength: 14 });
+        name.addEventListener("input", () => {
+          p.name = name.value;
+          redrawAvatar();
+        });
+        const colors = h(
+          "div",
+          { class: "chips" },
+          COLORS.map((c) => h("button", { class: "swatch" + (c === p.color ? " on" : ""), style: { background: c }, f: true, onclick: (e) => {
+            p.color = c;
+            Array.prototype.forEach.call(colors.children, (b) => b.classList.remove("on"));
+            e.currentTarget.classList.add("on");
+            redrawAvatar();
+          } }))
+        );
+        const kidsBox = h("div", { class: "kids-box" });
+        const typeBtns = h(
+          "div",
+          { class: "chips" },
+          h("button", { class: "chip" + (!p.kids ? " on" : ""), f: "t-adult", onclick: () => setKids(false) }, "Adulto"),
+          h("button", { class: "chip" + (p.kids ? " on" : ""), f: "t-kids", onclick: () => setKids(true) }, "Ni\xF1o o ni\xF1a")
+        );
+        function setKids(v) {
+          p.kids = v;
+          typeBtns.children[0].classList.toggle("on", !v);
+          typeBtns.children[1].classList.toggle("on", v);
+          redrawAvatar();
+          drawKids();
+        }
+        function drawKids() {
+          kidsBox.innerHTML = "";
+          if (!p.kids) return;
+          const ages = h(
+            "div",
+            { class: "chips" },
+            [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(
+              (a) => h("button", { class: "chip small" + (a === p.age ? " on" : ""), f: "age" + a, onclick: (e) => {
+                p.age = a;
+                Array.prototype.forEach.call(ages.children, (b) => b.classList.remove("on"));
+                e.currentTarget.classList.add("on");
+                redrawAvatar();
+              } }, String(a))
+            )
+          );
+          const catsBox = h("div", null, spinner("Cargando categor\xEDas\u2026"));
+          kidsBox.appendChild(h("label", null, "Edad"));
+          kidsBox.appendChild(ages);
+          kidsBox.appendChild(h("p", { class: "muted small" }, "Solo ver\xE1 t\xEDtulos clasificados para su edad. Con 7 a\xF1os o menos, adem\xE1s, solo dibujos animados y cine familiar."));
+          kidsBox.appendChild(catsBox);
+          Promise.all([vodCategories(), seriesCategories()]).then(([vc, sc]) => {
+            if (!p.cats) p.cats = { vod: suggestKidCats(vc), series: suggestKidCats(sc) };
+            catsBox.innerHTML = "";
+            catsBox.appendChild(catPicker("Categor\xEDas de pel\xEDculas permitidas", vc, p.cats.vod, "cv"));
+            catsBox.appendChild(catPicker("Categor\xEDas de series permitidas", sc, p.cats.series, "cs"));
+          }, (e) => {
+            catsBox.innerHTML = "";
+            catsBox.appendChild(h("p", { class: "err" }, "No se pudieron cargar las categor\xEDas: " + e.message));
+          });
+        }
+        function catPicker(label, cats, selected, pre) {
+          const sorted = cats.slice().sort((a, b) => (selected.indexOf(String(b.category_id)) >= 0) - (selected.indexOf(String(a.category_id)) >= 0));
+          return h(
+            "div",
+            null,
+            h("label", null, label, h("span", { class: "muted small" }, "  (marcadas en color)")),
+            h(
+              "div",
+              { class: "chips wrap" },
+              sorted.map((c) => {
+                const id = String(c.category_id);
+                return h("button", { class: "chip small" + (selected.indexOf(id) >= 0 ? " on" : ""), f: pre + id, onclick: (e) => {
+                  const i = selected.indexOf(id);
+                  if (i >= 0) selected.splice(i, 1);
+                  else selected.push(id);
+                  e.currentTarget.classList.toggle("on", i < 0);
+                } }, c.category_name);
+              })
+            )
+          );
+        }
+        function saveIt() {
+          p.name = name.value.trim();
+          if (!p.name) return toast("Escribe un nombre");
+          if (p.kids && !p.cats) p.cats = { vod: [], series: [] };
+          S.saveProfile(p);
+          back();
+        }
+        function del() {
+          confirmBox("\xBFEliminar el perfil de " + p.name + "?", "Eliminar", () => {
+            S.deleteProfile(p.id);
+            back();
+          });
+        }
+        drawKids();
+        return h(
+          "div",
+          { class: "screen vscroll" },
+          h(
+            "div",
+            { class: "form" },
+            h("h1", { class: "title" }, orig ? "Editar perfil" : "Nuevo perfil"),
+            preview,
+            h("label", null, "Nombre"),
+            name,
+            h("label", null, "Color"),
+            colors,
+            h("label", null, "Tipo de perfil"),
+            typeBtns,
+            kidsBox,
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "save", onclick: saveIt }, "Guardar"),
+              h("button", { class: "btn", f: "cancel", onclick: () => back() }, "Cancelar"),
+              orig ? h("button", { class: "btn", f: "layout", onclick: () => push(HomeLayoutScreen(orig)) }, "Ordenar su inicio") : null,
+              orig ? h("button", { class: "btn danger", f: "del", onclick: del }, "Eliminar perfil") : null
+            )
+          )
+        );
+      }
+    };
+  }
+
+  // src/screens/profiles.js
+  function ProfilesScreen() {
+    let editing = false;
+    const s = {
+      theme: "adult",
+      rerender: true,
+      isProfiles: true,
+      // Al volver aquí, si hay una versión nueva descargada, se estrena
+      onShow() {
+        applyIfReady();
+      },
+      render() {
+        const list = S.profiles();
+        const grid = h(
+          "div",
+          { class: "profiles-grid" },
+          list.map(
+            (p) => h(
+              "div",
+              { class: "profile" + (editing ? " editing" : ""), f: "p-" + p.id, onclick: () => pick(p) },
+              avatar(p, true),
+              h("div", { class: "profile-name" }, p.name, !p.kids && S.pin() && !editing ? icon("lock", "small") : null)
+            )
+          ),
+          editing ? h(
+            "div",
+            { class: "profile add", f: "p-add", onclick: () => push(ProfileEditScreen(null)) },
+            h("div", { class: "avatar big add" }, h("span", null, "+")),
+            h("div", { class: "profile-name" }, "A\xF1adir perfil")
+          ) : null
+        );
+        return h(
+          "div",
+          { class: "screen center" },
+          h("h1", { class: "title" }, editing ? "Administrar perfiles" : "\xBFQui\xE9n va a ver?"),
+          grid,
+          h("button", { class: "btn ghost", f: "manage", onclick: toggle }, editing ? "Listo" : "Administrar perfiles")
+        );
+      }
+    };
+    function rerender(fid) {
+      const r = document.getElementById("app");
+      r.innerHTML = "";
+      s.el = s.render();
+      r.appendChild(s.el);
+      const t = r.querySelector('[data-fid="' + fid + '"]') || r.querySelector("[data-f]");
+      if (t) t.focus();
+    }
+    function toggle() {
+      if (editing) {
+        editing = false;
+        rerender("manage");
+      } else {
+        guard(() => {
+          editing = true;
+          rerender("manage");
+        });
+      }
+    }
+    function pick(p) {
+      if (editing) return push(ProfileEditScreen(p));
+      if (!p.kids) guard(() => openProfile(p));
+      else openProfile(p);
+    }
+    s.onBack = () => {
+      if (editing) {
+        editing = false;
+        rerender("manage");
+        return true;
+      }
+      return false;
+    };
+    return s;
+  }
+
+  // src/screens/player.js
+  function PlayerScreen(profile, item, ep, startAt) {
+    if (window.AndroidApp && window.AndroidApp.nativePlayer && window.AndroidApp.nativePlayer()) {
+      return NativePlayer(profile, item, ep, startAt);
+    }
+    return HtmlPlayer(profile, item, ep, startAt);
+  }
+  function nextEpisodeOf(item, ep) {
+    return seriesInfo(item.id).then((d) => {
+      const keys = Object.keys(d.seasons).sort((a, b) => +a - +b);
+      const flat = [];
+      keys.forEach((k) => d.seasons[k].forEach((e) => flat.push({ e, k })));
+      const i = flat.findIndex((x) => String(x.e.id) === String(ep.id));
+      const n = i >= 0 ? flat[i + 1] : null;
+      return n ? { id: n.e.id, ext: n.e.container_extension, season: +(n.e.season || n.k), num: +n.e.episode_num || 0, title: n.e.title || "" } : null;
+    }).catch(() => null);
+  }
+  function NativePlayer(profile, item, ep, startAt) {
+    const trakt = scrobbler(profile, item, ep);
+    let nextEp = null;
+    let launched = false;
+    let gone = false;
+    let msg;
+    function save2(t, d, ended) {
+      const prev = S.progress(profile.id)[item.key] || {};
+      const seen = prev.seen || {};
+      if (ended || d && t / d > 0.93) {
+        if (ep) seen[ep.id] = 1;
+        if (ep && nextEp) S.setProgress(profile.id, item.key, { item, ep: nextEp, t: 0, d: 0, ts: Date.now(), seen });
+        else S.setProgress(profile.id, item.key, null);
+        return true;
+      }
+      if (d && t >= 15) S.setProgress(profile.id, item.key, { item, ep: ep || null, t, d, ts: Date.now(), seen });
+      return false;
+    }
+    const s = {
+      theme: "player",
+      render() {
+        msg = h("div", { class: "p-msg show" }, "Abriendo el reproductor\u2026");
+        return h("div", { class: "player" }, msg);
+      },
+      onShow() {
+        if (launched) return;
+        launched = true;
+        if (ep) nextEpisodeOf(item, ep).then((n) => nextEp = n);
+        const prev = S.progress(profile.id)[item.key];
+        if (trakt) trakt.start(prev && prev.d && startAt ? startAt / prev.d * 100 : 0);
+        const sub = ep ? "Temporada " + ep.season + " \xB7 Episodio " + ep.num + (ep.title ? " \xB7 " + ep.title : "") : "";
+        playUrl(item, ep, startAt || 0, true).then(
+          (url) => {
+            if (!gone) window.AndroidApp.play(url, startAt || 0, item.title, sub);
+          },
+          (e) => {
+            msg.textContent = "No se pudo abrir el v\xEDdeo: " + e.message;
+            setTimeout(() => {
+              if (!gone) back();
+            }, 2500);
+          }
+        );
+      },
+      onNativeDone(pos, dur, ended) {
+        if (gone) return;
+        stopped(pos);
+        const finished = save2(pos, dur, ended);
+        if (trakt) trakt.stop(finished ? 100 : dur ? pos / dur * 100 : 0);
+        if (ended && nextEp) {
+          msg.textContent = "Siguiente episodio\u2026";
+          setTimeout(() => {
+            if (!gone) replace(PlayerScreen(profile, item, nextEp, 0));
+          }, 1200);
+        } else back();
+      },
+      onKey(e) {
+        if (e.keyCode === KEY.BACK || e.keyCode === KEY.ESC) back();
+        return true;
+      },
+      destroy() {
+        gone = true;
+      }
+    };
+    return s;
+  }
+  function HtmlPlayer(profile, item, ep, startAt) {
+    let video, overlay, bar, track, thumb, seekLbl, timeEl, durEl, stateEl, msgEl, hideT, saveT, seekT;
+    let dragging = false;
+    let onWinMove = null;
+    let onWinUp = null;
+    let lastKey = 0;
+    let lastKeyAt = 0;
+    let streak = 0;
+    let pendingSeek = null;
+    let ended = false;
+    let gone = false;
+    let nextEp = null;
+    const trakt = scrobbler(profile, item, ep);
+    const pct = () => video && video.duration && isFinite(video.duration) ? video.currentTime / video.duration * 100 : 0;
+    const s = {
+      theme: "player",
+      render() {
+        video = h("video", { autoplay: true, preload: "auto" });
+        playUrl(item, ep, startAt || 0, false).then(
+          (url) => {
+            if (!gone) video.src = url;
+          },
+          (e) => {
+            msgEl.textContent = "No se pudo abrir el v\xEDdeo: " + e.message;
+            msgEl.classList.add("show");
+          }
+        );
+        bar = h("i");
+        thumb = h("b", { class: "p-thumb" });
+        seekLbl = h("div", { class: "p-seek" });
+        track = h("div", { class: "p-bar" }, bar, thumb);
+        bindScrub(track);
+        timeEl = h("span", null, "0:00");
+        durEl = h("span", null, "");
+        stateEl = h("div", { class: "p-state" });
+        msgEl = h("div", { class: "p-msg" });
+        overlay = h(
+          "div",
+          { class: "p-overlay show" },
+          h(
+            "div",
+            { class: "p-top" },
+            h("div", { class: "p-title" }, item.title),
+            ep ? h("div", { class: "p-sub" }, "Temporada " + ep.season + " \xB7 Episodio " + ep.num + (ep.title ? " \xB7 " + ep.title : "")) : null
+          ),
+          h(
+            "div",
+            { class: "p-bottom" },
+            track,
+            h("div", { class: "p-times" }, timeEl, durEl),
+            h("div", { class: "p-help" }, "OK: pausa   \u25C0 \u221210 s   \u25B6 +30 s (mant\xE9n pulsado para ir m\xE1s r\xE1pido)   Atr\xE1s: salir")
+          )
+        );
+        const spin = h("div", { class: "p-spin" }, h("div", { class: "spin" }));
+        video.addEventListener("loadedmetadata", () => {
+          if (startAt && startAt > 5 && startAt < video.duration - 10) video.currentTime = startAt;
+        });
+        video.addEventListener("timeupdate", draw);
+        video.addEventListener("waiting", () => spin.classList.add("show"));
+        video.addEventListener("playing", () => {
+          spin.classList.remove("show");
+          stateEl.innerHTML = "";
+          flash();
+          if (trakt) trakt.start(pct());
+        });
+        video.addEventListener("canplay", () => spin.classList.remove("show"));
+        video.addEventListener("pause", () => {
+          if (trakt && !gone) trakt.pause(pct());
+          stateEl.innerHTML = "";
+          stateEl.appendChild(icon("play", "big"));
+          showOverlay(true);
+        });
+        video.addEventListener("ended", onEnded);
+        video.addEventListener("error", () => {
+          spin.classList.remove("show");
+          msgEl.textContent = "No se pudo reproducir este t\xEDtulo. Puede que el servidor no responda o que el formato no sea compatible con esta tele.";
+          msgEl.classList.add("show");
+        });
+        video.addEventListener("click", () => {
+          if (!overlay.classList.contains("show")) flash();
+          else togglePlay();
+        });
+        spin.classList.add("show");
+        saveT = setInterval(saveProgress, 1e4);
+        if (ep) findNext();
+        const root2 = h("div", { class: "player" }, video, spin, stateEl, seekLbl, overlay, msgEl);
+        let lastMove = 0;
+        root2.addEventListener("mousemove", () => {
+          const now = Date.now();
+          if (now - lastMove > 250) {
+            lastMove = now;
+            if (!dragging) flash();
+          }
+        });
+        return root2;
+      },
+      onKey(e) {
+        const k = e.keyCode;
+        if (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE || k === KEY.STOP) {
+          exit();
+          return true;
+        }
+        if (k === KEY.ENTER || k === KEY.PLAYPAUSE) {
+          togglePlay();
+          return true;
+        }
+        if (k === KEY.PLAY) {
+          video.play();
+          return true;
+        }
+        if (k === KEY.PAUSE) {
+          video.pause();
+          return true;
+        }
+        if (k === KEY.LEFT || k === KEY.RW) {
+          seekBy(accel(k, -10));
+          return true;
+        }
+        if (k === KEY.RIGHT || k === KEY.FF) {
+          seekBy(accel(k, 30));
+          return true;
+        }
+        if (k === KEY.UP || k === KEY.DOWN) {
+          flash();
+          return true;
+        }
+        return true;
+      },
+      destroy() {
+        saveProgress();
+        if (trakt && !ended) trakt.stop(pct());
+        stopped(video ? video.currentTime : 0);
+        gone = true;
+        if (onWinMove) window.removeEventListener("mousemove", onWinMove);
+        if (onWinUp) window.removeEventListener("mouseup", onWinUp);
+        clearInterval(saveT);
+        clearTimeout(hideT);
+        clearTimeout(seekT);
+        try {
+          video.pause();
+          video.removeAttribute("src");
+          video.load();
+        } catch (e) {
+        }
+      }
+    };
+    function exit() {
+      back();
+    }
+    function togglePlay() {
+      if (video.paused) video.play();
+      else video.pause();
+    }
+    function draw() {
+      const d = video.duration || 0;
+      const t = pendingSeek != null ? pendingSeek : video.currentTime;
+      if (d && isFinite(d)) {
+        const w = Math.min(100, t / d * 100) + "%";
+        bar.style.width = w;
+        thumb.style.left = w;
+        durEl.textContent = "-" + fmtTime(d - t);
+      }
+      timeEl.textContent = fmtTime(t);
+    }
+    function showOverlay(stay) {
+      overlay.classList.add("show");
+      clearTimeout(hideT);
+      if (!stay) hideT = setTimeout(() => {
+        if (!video.paused) overlay.classList.remove("show");
+      }, 3500);
+    }
+    function flash() {
+      showOverlay(false);
+    }
+    function seekBy(sec) {
+      const d = video.duration || 0;
+      const base2 = pendingSeek != null ? pendingSeek : video.currentTime;
+      pendingSeek = Math.max(0, d ? Math.min(d - 2, base2 + sec) : base2 + sec);
+      draw();
+      showSeekLabel();
+      flash();
+      clearTimeout(seekT);
+      seekT = setTimeout(() => {
+        video.currentTime = pendingSeek;
+        pendingSeek = null;
+        seekLbl.classList.remove("show");
+      }, 700);
+    }
+    function accel(k, base2) {
+      const now = Date.now();
+      if (k === lastKey && now - lastKeyAt < 450) streak++;
+      else streak = 0;
+      lastKey = k;
+      lastKeyAt = now;
+      if (!streak) return base2;
+      const step = 10 * Math.min(30, 1 + Math.floor(streak / 2));
+      return Math.max(Math.abs(base2), step) * (base2 < 0 ? -1 : 1);
+    }
+    function showSeekLabel() {
+      const d = video.duration || 0;
+      const t = pendingSeek != null ? pendingSeek : video.currentTime;
+      const diff = t - video.currentTime;
+      seekLbl.innerHTML = "";
+      seekLbl.appendChild(h("div", null, fmtTime(t) + (d && isFinite(d) ? "  /  " + fmtTime(d) : "")));
+      seekLbl.appendChild(h("small", null, (diff >= 0 ? "+" : "\u2212") + fmtTime(Math.abs(diff))));
+      seekLbl.classList.add("show");
+    }
+    function bindScrub(el) {
+      const at = (x) => {
+        const r = el.getBoundingClientRect();
+        const d = video.duration || 0;
+        if (!d || !isFinite(d) || !r.width) return null;
+        return Math.max(0, Math.min(d - 2, (x - r.left) / r.width * d));
+      };
+      const move2 = (x) => {
+        const t = at(x);
+        if (t == null) return;
+        pendingSeek = t;
+        draw();
+        showSeekLabel();
+      };
+      const end = () => {
+        if (!dragging) return;
+        dragging = false;
+        el.classList.remove("drag");
+        clearTimeout(seekT);
+        if (pendingSeek != null) video.currentTime = pendingSeek;
+        pendingSeek = null;
+        seekLbl.classList.remove("show");
+        flash();
+      };
+      const start = (x) => {
+        dragging = true;
+        el.classList.add("drag");
+        clearTimeout(seekT);
+        showOverlay(true);
+        move2(x);
+      };
+      el.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        start(e.clientX);
+      });
+      onWinMove = (e) => {
+        if (dragging) move2(e.clientX);
+      };
+      onWinUp = end;
+      window.addEventListener("mousemove", onWinMove);
+      window.addEventListener("mouseup", onWinUp);
+      el.addEventListener("touchstart", (e) => {
+        e.stopPropagation();
+        start(e.touches[0].clientX);
+      }, { passive: true });
+      el.addEventListener("touchmove", (e) => {
+        if (dragging) {
+          e.preventDefault();
+          move2(e.touches[0].clientX);
+        }
+      }, { passive: false });
+      el.addEventListener("touchend", end);
+      el.addEventListener("click", (e) => e.stopPropagation());
+    }
+    function saveProgress() {
+      if (!video || ended) return;
+      const t = video.currentTime;
+      const d = video.duration;
+      if (!d || !isFinite(d) || t < 15) return;
+      const prev = S.progress(profile.id)[item.key] || {};
+      if (t / d > 0.93) {
+        markSeen(prev);
+        return;
+      }
+      S.setProgress(profile.id, item.key, {
+        item,
+        ep: ep || null,
+        t,
+        d,
+        ts: Date.now(),
+        seen: prev.seen || {}
+      });
+    }
+    function markSeen(prev) {
+      const seen = prev.seen || {};
+      if (ep) seen[ep.id] = 1;
+      if (ep && nextEp) {
+        S.setProgress(profile.id, item.key, { item, ep: nextEp, t: 0, d: 0, ts: Date.now(), seen });
+      } else if (ep) {
+        S.setProgress(profile.id, item.key, null);
+      } else {
+        S.setProgress(profile.id, item.key, null);
+      }
+    }
+    function findNext() {
+      return __async(this, null, function* () {
+        try {
+          const d = yield seriesInfo(item.id);
+          const keys = Object.keys(d.seasons).sort((a, b) => +a - +b);
+          const flat = [];
+          keys.forEach((k) => d.seasons[k].forEach((e) => flat.push({ e, k })));
+          const i = flat.findIndex((x) => String(x.e.id) === String(ep.id));
+          const n = i >= 0 ? flat[i + 1] : null;
+          if (n) nextEp = { id: n.e.id, ext: n.e.container_extension, season: +(n.e.season || n.k), num: +n.e.episode_num || 0, title: n.e.title || "" };
+        } catch (e) {
+        }
+      });
+    }
+    function onEnded() {
+      if (trakt) trakt.stop(100);
+      const prev = S.progress(profile.id)[item.key] || {};
+      markSeen(prev);
+      ended = true;
+      if (nextEp) {
+        msgEl.textContent = "Siguiente episodio\u2026";
+        msgEl.classList.add("show");
+        setTimeout(() => {
+          if (!gone) replace(PlayerScreen(profile, item, nextEp, 0));
+        }, 2500);
+      } else {
+        setTimeout(() => {
+          if (!gone) back();
+        }, 1500);
+      }
+    }
+    return s;
+  }
+
+  // src/screens/detail.js
+  function DetailScreen(profile, item) {
+    let info = null;
+    let seasons = null;
+    let season = null;
+    let epBox, seasonBox, actions, plotEl, metaEl, bg;
+    const s = {
+      theme: profile.kids ? "kids" : "adult",
+      focusFirst: '[data-fid="play"]',
+      render() {
+        bg = h("div", { class: "detail-bg" });
+        plotEl = h("p", { class: "plot" }, spinner());
+        metaEl = h("div", { class: "meta" }, item.year ? h("span", null, item.year) : null, item.rating ? h("span", { class: "star" }, "\u2605 " + item.rating.toFixed(1)) : null);
+        actions = h("div", { class: "actions" });
+        epBox = h("div", { class: "episodes" });
+        seasonBox = h("div", { class: "chips seasons" });
+        drawActions();
+        load2();
+        return h(
+          "div",
+          { class: "screen detail vscroll" },
+          bg,
+          h(
+            "div",
+            { class: "detail-main" },
+            poster(item.poster, item.title, "detail-poster"),
+            h(
+              "div",
+              { class: "detail-info" },
+              h("h1", null, item.title),
+              metaEl,
+              plotEl,
+              actions
+            )
+          ),
+          item.kind === "series" ? h("div", { class: "series-box" }, seasonBox, epBox) : null
+        );
+      },
+      onShow(restoring) {
+        if (restoring) {
+          const a = document.activeElement;
+          const fid = a && a.getAttribute("data-fid");
+          drawActions();
+          if (seasons) drawEpisodes();
+          const t = fid && s.el.querySelector('[data-fid="' + fid + '"]') || s.el.querySelector('[data-fid="play"]');
+          if (t) focusEl(t);
+        }
+      }
+    };
+    function load2() {
+      return __async(this, null, function* () {
+        try {
+          if (item.kind === "movie") {
+            const d = yield movieInfo(item.id);
+            info = d && d.info || {};
+          } else {
+            const d = yield seriesInfo(item.id);
+            info = d.info;
+            seasons = d.seasons;
+            const keys = Object.keys(seasons).sort((a, b) => +a - +b);
+            const prog = S.progress(profile.id)[item.key];
+            season = prog && prog.ep && seasons[prog.ep.season] ? String(prog.ep.season) : keys[0];
+            drawSeasons(keys);
+            drawEpisodes();
+          }
+        } catch (e) {
+          info = {};
+          plotEl.textContent = "No se pudo cargar la informaci\xF3n (" + e.message + ").";
+          return;
+        }
+        plotEl.textContent = info.plot || info.description || "";
+        const extra = [];
+        if (info.genre) extra.push(info.genre);
+        if (info.duration_secs) extra.push(fmtMin(+info.duration_secs));
+        else if (info.duration) extra.push(info.duration);
+        extra.forEach((t) => metaEl.appendChild(h("span", null, t)));
+        if (info.cast && !profile.kids) plotEl.parentNode.insertBefore(h("p", { class: "cast" }, "Reparto: " + info.cast), plotEl.nextSibling);
+        const bd = Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path;
+        if (bd) bg.style.backgroundImage = 'url("' + bd + '")';
+        drawActions();
+      });
+    }
+    function firstEpisode() {
+      const keys = Object.keys(seasons || {}).sort((a, b) => +a - +b);
+      const e = keys.length && seasons[keys[0]][0];
+      return e ? epData(e, keys[0]) : null;
+    }
+    function drawActions() {
+      const had = actions.contains(document.activeElement) && document.activeElement.getAttribute("data-fid");
+      actions.innerHTML = "";
+      const prog = S.progress(profile.id)[item.key];
+      if (item.kind === "movie") {
+        actions.appendChild(h(
+          "button",
+          { class: "btn primary big", f: "play", onclick: () => push(PlayerScreen(profile, item, null, prog ? prog.t : 0)) },
+          icon("play"),
+          prog ? "Continuar (" + fmtTime(prog.t) + ")" : "Ver pel\xEDcula"
+        ));
+        if (prog) actions.appendChild(h("button", { class: "btn", f: "restart", onclick: () => push(PlayerScreen(profile, item, null, 0)) }, icon("restart"), "Desde el principio"));
+      } else {
+        const ep = prog && prog.ep;
+        actions.appendChild(h("button", { class: "btn primary big", f: "play", onclick: () => {
+          const target = ep || firstEpisode();
+          if (!target) return toast("Cargando episodios\u2026");
+          push(PlayerScreen(profile, item, target, ep ? prog.t : 0));
+        } }, icon("play"), ep ? "Continuar T" + ep.season + " E" + ep.num : "Ver desde el episodio 1"));
+      }
+      const inList = !!S.list(profile.id)[item.key];
+      actions.appendChild(h("button", { class: "btn", f: "list", onclick: () => {
+        const on = S.toggleList(profile.id, item);
+        toast(on ? "A\xF1adido a Mi lista" : "Quitado de Mi lista");
+        drawActions();
+      } }, icon(inList ? "check" : "plus"), "Mi lista"));
+      if (!profile.kids) {
+        const kids = S.profiles().filter((p) => p.kids);
+        if (kids.length && needsCheck(item)) {
+          actions.appendChild(h("div", { class: "kid-access" }, h("div", { class: "muted small" }, "Revisando la edad recomendada\u2026")));
+          checkAll([item]).then(() => {
+            if (document.body.contains(actions)) drawActions();
+          });
+        } else if (kids.length) {
+          actions.appendChild(h(
+            "div",
+            { class: "kid-access" },
+            h("div", { class: "muted small" }, "\xBFQui\xE9n puede verlo?"),
+            h("div", { class: "chips" }, kids.map((k) => {
+              const ok = isAllowed(k, item);
+              return h("button", { class: "chip" + (ok ? " on" : " off"), f: "kid-" + k.id, onclick: () => {
+                setKidAccess(k, item, !ok);
+                toast(!ok ? k.name + " ya puede verlo" : "Oculto para " + k.name);
+                drawActions();
+              } }, icon(ok ? "eye" : "eyeOff"), k.name);
+            }))
+          ));
+        }
+      }
+      if (had) {
+        const t = actions.querySelector('[data-fid="' + had + '"]');
+        if (t) focusEl(t);
+      }
+    }
+    function drawSeasons(keys) {
+      seasonBox.innerHTML = "";
+      if (keys.length <= 1) return;
+      keys.forEach((k) => seasonBox.appendChild(h("button", { class: "chip" + (k === season ? " on" : ""), f: "season" + k, onclick: () => {
+        season = k;
+        Array.prototype.forEach.call(seasonBox.children, (b) => b.classList.toggle("on", b.getAttribute("data-fid") === "season" + k));
+        drawEpisodes();
+      } }, "Temporada " + k)));
+    }
+    function epData(e, seasonKey) {
+      return {
+        id: e.id,
+        ext: e.container_extension,
+        season: +(e.season || seasonKey),
+        num: +e.episode_num || 0,
+        title: e.title || "Episodio " + e.episode_num
+      };
+    }
+    function drawEpisodes() {
+      epBox.innerHTML = "";
+      const list = seasons && seasons[season] || [];
+      if (!list.length) {
+        epBox.appendChild(h("p", { class: "muted" }, "No hay episodios."));
+        return;
+      }
+      const prog = S.progress(profile.id);
+      const seen = prog[item.key] && prog[item.key].seen || {};
+      list.forEach((e) => {
+        const ep = epData(e, season);
+        const inf = e.info || {};
+        const p = prog[item.key];
+        const cur = p && p.ep && p.ep.id === ep.id;
+        epBox.appendChild(h(
+          "div",
+          { class: "episode", f: "ep" + ep.id, onclick: () => push(PlayerScreen(profile, item, ep, cur ? p.t : 0)) },
+          poster(inf.movie_image || item.poster, String(ep.num), "ep-thumb"),
+          h(
+            "div",
+            { class: "ep-info" },
+            h("div", { class: "ep-title" }, ep.num + ". " + cleanEpTitle(ep.title, item.title)),
+            inf.duration ? h("div", { class: "muted small" }, inf.duration) : null,
+            inf.plot && !profile.kids ? h("div", { class: "ep-plot" }, inf.plot) : null,
+            cur && p.d ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(p.t / p.d * 100) + "%" } })) : null,
+            seen[ep.id] && !cur ? h("div", { class: "seen" }, icon("check"), "Visto") : null
+          )
+        ));
+      });
+    }
+    return s;
+  }
+  function cleanEpTitle(t, seriesTitle) {
+    let x = String(t || "");
+    x = x.replace(/^.*?S\d{1,2}\s*E\d{1,3}\s*[-:]?\s*/i, "");
+    if (seriesTitle && x.toLowerCase().indexOf(seriesTitle.toLowerCase()) === 0) x = x.slice(seriesTitle.length).replace(/^\s*[-:]\s*/, "");
+    return x || t;
+  }
+
+  // src/screens/settings.js
+  function SettingsScreen(focusFid) {
+    const s = {
+      theme: "adult",
+      focusFirst: focusFid ? '[data-fid="' + focusFid + '"]' : null,
+      rerender: true,
+      render() {
+        const cfg = S.cfg() || {};
+        const tmdb2 = h("input", { f: "tmdb", type: "text", value: cfg.tmdbKey || "", placeholder: "Clave de API de TMDB (opcional)" });
+        const tmdbMsg = h("div", { class: "form-msg" });
+        const traktId = h("input", { f: "trakt-id", type: "text", value: cfg.traktId || "", placeholder: "Client ID de Trakt" });
+        const traktSecret = h("input", { f: "trakt-secret", type: "text", value: cfg.traktSecret || "", placeholder: "Client Secret de Trakt" });
+        return h(
+          "div",
+          { class: "screen vscroll" },
+          h(
+            "div",
+            { class: "form" },
+            h("h1", { class: "title" }, "Ajustes"),
+            h("h2", null, "Actualizaciones"),
+            updateBox(),
+            h("h2", null, "Apariencia"),
+            h(
+              "div",
+              { class: "theme-pick" },
+              [["pastel", "Pastel", "Colores suaves y claros"], ["glass", "Cristal", "Oscuro y elegante, estilo Apple TV"]].map(([id, name, desc]) => h(
+                "button",
+                { class: "theme-card t-" + id + (S.theme() === id ? " on" : ""), f: "theme-" + id, onclick: () => {
+                  S.setTheme(id);
+                  applyTheme();
+                  replace(SettingsScreen("theme-" + id));
+                } },
+                h("div", { class: "theme-preview" }, h("i"), h("i"), h("i")),
+                h("div", { class: "theme-name" }, name, S.theme() === id ? "  \u2713" : ""),
+                h("div", { class: "muted small" }, desc)
+              ))
+            ),
+            h("h2", null, "PIN de padres"),
+            h("p", { class: "muted" }, S.pin() ? "Hay un PIN activo. Se pide para entrar a perfiles de adultos, administrar perfiles y abrir los ajustes." : "Sin PIN, los ni\xF1os podr\xEDan entrar al perfil de adultos. Te recomendamos crear uno."),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "pin", onclick: changePin }, S.pin() ? "Cambiar PIN" : "Crear PIN"),
+              S.pin() ? h("button", { class: "btn", f: "pin-off", onclick: () => confirmBox("\xBFQuitar el PIN de padres?", "Quitar", () => {
+                S.setPin("");
+                toast("PIN quitado");
+                replace(SettingsScreen(curFid()));
+              }) }, "Quitar PIN") : null
+            ),
+            h("h2", null, "Filtro por edad (recomendado)"),
+            h(
+              "p",
+              { class: "muted" },
+              "Para saber la edad recomendada de cada pel\xEDcula y serie, la app consulta TMDB, una base de datos p\xFAblica y gratuita. ",
+              "Crea una cuenta gratis en themoviedb.org, ve a Ajustes \u2192 API, pide una clave y p\xE9gala aqu\xED. ",
+              "Sin clave, los ni\xF1os ver\xE1n todo lo que haya en las categor\xEDas que elegiste para ellos."
+            ),
+            tmdb2,
+            tmdbMsg,
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "tmdb-save", onclick: () => __async(null, null, function* () {
+                const v = tmdb2.value.trim();
+                const c = S.cfg();
+                if (!v) {
+                  c.tmdbKey = "";
+                  S.setCfg(c);
+                  tmdbMsg.textContent = "Filtro por edad desactivado";
+                  return;
+                }
+                tmdbMsg.textContent = "Comprobando\u2026";
+                tmdbMsg.className = "form-msg";
+                try {
+                  yield testTmdb(v);
+                  tmdbMsg.textContent = "Clave correcta. El filtro por edad est\xE1 activo.";
+                  tmdbMsg.className = "form-msg ok";
+                } catch (e) {
+                  tmdbMsg.textContent = "La clave no funciona: " + e.message;
+                  tmdbMsg.className = "form-msg err";
+                }
+              }) }, "Guardar clave"),
+              h("button", { class: "btn", f: "meta-clear", onclick: () => {
+                clearMeta();
+                toast("Se volver\xE1n a revisar todos los t\xEDtulos");
+              } }, "Volver a revisar t\xEDtulos")
+            ),
+            h("h2", null, "Trakt: guardar todo lo que se ve"),
+            h(
+              "p",
+              { class: "muted" },
+              "Lo que se vea en la app se apunta solo en Trakt (trakt.tv), y Trakt te recomienda pel\xEDculas y series seg\xFAn lo que ves. ",
+              'Con "Cada perfil la suya", cada persona tiene su historial y sus recomendaciones; un perfil como "Juntos" puede guardar en las cuentas de los dos. ',
+              "Primero, una sola vez: en trakt.tv entra a Settings \u2192 Your API Apps \u2192 New Application, ponle cualquier nombre, ",
+              'en "Redirect uri" escribe urn:ietf:wg:oauth:2.0:oob y guarda. Copia aqu\xED el Client ID y el Client Secret.'
+            ),
+            traktId,
+            traktSecret,
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "trakt-save", onclick: () => {
+                const c = S.cfg();
+                c.traktId = traktId.value.trim();
+                c.traktSecret = traktSecret.value.trim();
+                S.setCfg(c);
+                toast(c.traktId && c.traktSecret ? "Datos de Trakt guardados" : "Trakt desactivado");
+                replace(SettingsScreen(curFid()));
+              } }, "Guardar datos de Trakt")
+            ),
+            traktReady() ? traktBox() : null,
+            h("h2", null, "Cuenta del servicio"),
+            h("p", { class: "muted" }, "Servidor: " + (cfg.server || "") + " \xB7 Usuario: " + (cfg.user || "")),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn", f: "account", onclick: () => push(LoginScreen(() => restart())) }, "Cambiar datos de acceso")
+            )
+          )
+        );
+      }
+    };
+    function updateBox() {
+      const status = h("div", { class: "form-msg" });
+      const btns = h("div", { class: "btns" });
+      const box = h(
+        "div",
+        { class: "update-box" },
+        h(
+          "p",
+          { class: "muted small" },
+          "Versi\xF3n de la app: " + fmtVersion(webVersion()) + (isAndroid() ? "  \xB7  Android " + (nativeVersion() || 1) : "")
+        ),
+        h("p", { class: "muted small" }, "Mi Cine busca versiones nuevas sola cada pocas horas y las pone al volver a la pantalla de perfiles. No hace falta reinstalar."),
+        status,
+        btns
+      );
+      const draw = (st) => {
+        const had = btns.contains(document.activeElement) ? document.activeElement.getAttribute("data-fid") : null;
+        btns.innerHTML = "";
+        status.className = "form-msg";
+        if (st.checking) status.textContent = "Buscando\u2026";
+        else if (st.error) {
+          status.textContent = st.error;
+          status.className = "form-msg err";
+        } else if (st.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st.ready.v) + ")" + (st.ready.notes ? ": " + st.ready.notes : "");
+        else if (st.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
+        else status.textContent = "";
+        if (st.apkMsg) status.textContent += (status.textContent ? "  " : "") + st.apkMsg;
+        if (st.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
+        if (st.apk) btns.appendChild(h("button", { class: "btn" + (st.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
+          if (!installApk()) toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
+        } }, "Actualizar la app de Android"));
+        btns.appendChild(h("button", { class: "btn", f: "upd-check", onclick: () => check(true).catch(() => {
+        }) }, "Buscar actualizaciones"));
+        if (had) {
+          const t = btns.querySelector('[data-fid="' + had + '"]:not([disabled])') || btns.querySelector("[data-f]:not([disabled])");
+          if (t) focusEl(t);
+        }
+      };
+      draw(getState());
+      const off = onChange((st) => {
+        if (!document.body.contains(box)) return off();
+        draw(st);
+      });
+      return box;
+    }
+    function curFid() {
+      const a = document.activeElement;
+      return a && a.getAttribute && a.getAttribute("data-fid") || null;
+    }
+    function traktBox() {
+      const shared = mode() === "shared";
+      const acc = account(null);
+      const modeBtns = h(
+        "div",
+        { class: "chips" },
+        h("button", { class: "chip" + (shared ? " on" : ""), f: "tm-shared", onclick: () => switchMode("shared") }, "Una cuenta para todos"),
+        h("button", { class: "chip" + (!shared ? " on" : ""), f: "tm-each", onclick: () => switchMode("each") }, "Cada perfil la suya")
+      );
+      let rows;
+      if (shared) {
+        rows = [
+          h(
+            "div",
+            { class: "trakt-row" },
+            h(
+              "div",
+              { class: "trakt-name" },
+              "Cuenta compartida",
+              h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")
+            ),
+            acc ? h("button", { class: "btn", f: "tr-shared", onclick: () => confirmBox("\xBFDesconectar la cuenta de Trakt?", "Desconectar", () => __async(null, null, function* () {
+              yield unlink(null);
+              replace(SettingsScreen(curFid()));
+            })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-shared", onclick: () => linkTrakt(null) }, "Conectar")
+          ),
+          acc ? h("p", { class: "muted small trakt-hint" }, "Elige qu\xE9 perfiles guardan lo que ven en esta cuenta:") : null,
+          acc ? S.profiles().map((p) => {
+            const on = !p.traktOff;
+            return h(
+              "div",
+              { class: "trakt-row" },
+              avatar(p),
+              h("div", { class: "trakt-name" }, p.name),
+              h("button", { class: "chip" + (on ? " on" : ""), f: "tro-" + p.id, onclick: () => {
+                setProfileOff(p, on);
+                replace(SettingsScreen(curFid()));
+              } }, on ? "Se guarda" : "No se guarda")
+            );
+          }) : null
+        ];
+      } else {
+        const all = S.profiles();
+        const withOwn = all.filter((x) => account(x));
+        rows = all.map((p) => {
+          const a = account(p);
+          const others = withOwn.filter((x) => x.id !== p.id);
+          const use = p.traktUse || [];
+          return h(
+            "div",
+            { class: "trakt-block" },
+            h(
+              "div",
+              { class: "trakt-row" },
+              avatar(p),
+              h(
+                "div",
+                { class: "trakt-name" },
+                p.name,
+                h("span", { class: "muted small" }, a ? "  \xB7 su cuenta: " + (a.user || "conectada") : "  \xB7 sin cuenta propia")
+              ),
+              a ? h("button", { class: "btn", f: "tr-" + p.id, onclick: () => confirmBox("\xBFDesconectar Trakt de " + p.name + "?", "Desconectar", () => __async(null, null, function* () {
+                yield unlink(p);
+                replace(SettingsScreen(curFid()));
+              })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + p.id, onclick: () => linkTrakt(p) }, "Conectar su cuenta")
+            ),
+            others.length ? h(
+              "div",
+              { class: "trakt-use" },
+              h("span", { class: "muted small" }, a ? "Guardar tambi\xE9n en la cuenta de:" : "O guardar lo que ve en la cuenta de:"),
+              others.map((o) => {
+                const on = use.indexOf(o.id) >= 0;
+                return h("button", { class: "chip small" + (on ? " on" : ""), f: "tru-" + p.id + "-" + o.id, onclick: () => {
+                  toggleUse(p, o.id);
+                  replace(SettingsScreen(curFid()));
+                } }, on ? "\u2713 " + o.name : o.name);
+              })
+            ) : null
+          );
+        });
+      }
+      return h("div", { class: "trakt-list" }, h("label", null, "\xBFC\xF3mo quieres usar Trakt?"), modeBtns, h("div", { class: "trakt-rows" }, rows));
+    }
+    function switchMode(m) {
+      if (mode() === m) return;
+      setMode(m);
+      toast(m === "shared" ? "Todos los perfiles usar\xE1n la misma cuenta" : "Cada perfil usar\xE1 su propia cuenta");
+      replace(SettingsScreen(curFid()));
+    }
+    function linkTrakt(p) {
+      return __async(this, null, function* () {
+        const body = h("div", { class: "trakt-modal" }, spinner("Pidiendo c\xF3digo a Trakt\u2026"));
+        const node = openModal([body, h("div", { class: "btns center" }, h("button", { class: "btn", f: "tr-cancel", onclick: () => closeModal() }, "Cancelar"))]);
+        const open = () => document.body.contains(node);
+        let d;
+        try {
+          d = yield deviceCode();
+        } catch (e) {
+          body.innerHTML = "";
+          body.appendChild(h("p", { class: "err" }, "Trakt no respondi\xF3 (" + e.message + "). Revisa el Client ID."));
+          return;
+        }
+        body.innerHTML = "";
+        body.appendChild(h("h2", null, p ? "Conectar " + p.name + " con Trakt" : "Conectar la cuenta de Trakt de la familia"));
+        body.appendChild(h("p", null, "Con el celular o la computadora entra en"));
+        body.appendChild(h("div", { class: "trakt-url" }, (d.verification_url || "https://trakt.tv/activate").replace(/^https?:\/\//, "")));
+        body.appendChild(h("p", null, "inicia sesi\xF3n y escribe este c\xF3digo:"));
+        body.appendChild(h("div", { class: "trakt-code" }, d.user_code));
+        const status = h("p", { class: "muted small" }, "Esperando\u2026");
+        body.appendChild(status);
+        const until = Date.now() + (d.expires_in || 600) * 1e3;
+        const every = Math.max(5, d.interval || 5) * 1e3;
+        while (open() && Date.now() < until) {
+          yield new Promise((r) => setTimeout(r, every));
+          if (!open()) return;
+          try {
+            const tok = yield pollToken(d.device_code);
+            if (tok) {
+              yield finishLink(p, tok);
+              closeModal();
+              const fid = p ? "tr-" + p.id : "tr-shared";
+              toast(p ? p.name + " ya est\xE1 conectado a Trakt" : "Cuenta de Trakt conectada");
+              replace(SettingsScreen(fid));
+              return;
+            }
+          } catch (e) {
+            status.textContent = e.message;
+            status.className = "err";
+            return;
+          }
+        }
+        if (open()) {
+          status.textContent = "El c\xF3digo caduc\xF3. Cierra y vuelve a intentarlo.";
+          status.className = "err";
+        }
+      });
+    }
+    function changePin() {
+      askPin("Escribe el nuevo PIN (4 n\xFAmeros)", (first) => {
+        askPin("Repite el nuevo PIN", (second) => {
+          if (first !== second) return toast("Los PIN no coinciden");
+          S.setPin(first);
+          toast("PIN guardado");
+          replace(SettingsScreen(curFid()));
+        }, { check: false });
+      }, { check: false });
+    }
+    return s;
+  }
+
+  // src/screens/home.js
+  var ROW_MAX = 40;
+  var CHUNK = 48;
+  function Source(profile, kidsData) {
+    const kids = !!profile.kids;
+    const allowedList = (kind) => kidsData ? kidsData[kind].filter((i) => isAllowed(profile, i)) : [];
+    return {
+      kids,
+      categories(kind) {
+        return __async(this, null, function* () {
+          const cats = yield categories(kind);
+          if (!kids) return cats.map((c) => ({ id: String(c.category_id), name: c.category_name }));
+          const list = allowedList(kind);
+          const ids = {};
+          list.forEach((i) => (i.cats || [i.cat]).forEach((c) => ids[c] = 1));
+          const out = cats.filter((c) => ids[String(c.category_id)]).map((c) => ({ id: String(c.category_id), name: c.category_name }));
+          const known = {};
+          out.forEach((c) => known[c.id] = 1);
+          if (list.some((i) => !(i.cats || [i.cat]).some((c) => known[c]))) out.push({ id: "__extra", name: "Elegidas por pap\xE1 y mam\xE1" });
+          return out;
+        });
+      },
+      items(kind, catId) {
+        return __async(this, null, function* () {
+          if (!kids) return catId === "__all" ? items(kind, null) : items(kind, catId);
+          const list = allowedList(kind);
+          if (catId === "__all") return list;
+          if (catId === "__extra") {
+            const cats = (yield this.categories(kind)).map((c) => c.id);
+            return list.filter((i) => !cats.some((c) => inCat(i, c)));
+          }
+          return list.filter((i) => inCat(i, catId));
+        });
+      },
+      allowed: (item) => isAllowed(profile, item)
+    };
+  }
+  function HomeScreen(profile, kidsData) {
+    const src = Source(profile, kidsData);
+    let tab = "home";
+    let browseCat = { movie: null, series: null };
+    let content;
+    let io = null;
+    let searchQ = "";
+    let drawnStamp = 0;
+    const s = {
+      theme: profile.kids ? "kids" : "adult",
+      focusFirst: '[data-fid="tab-home"]',
+      render() {
+        content = h("div", { class: "content" });
+        const tabs = [
+          ["home", "Inicio"],
+          ["movie", "Pel\xEDculas"],
+          ["series", "Series"],
+          ["search", "Buscar"]
+        ];
+        const bar = h(
+          "div",
+          { class: "topbar" },
+          h("div", { class: "logo small" }, "Mi ", h("b", null, "Cine")),
+          h(
+            "div",
+            { class: "tabs" },
+            tabs.map(([id, label]) => h(
+              "button",
+              { class: "tab" + (tab === id ? " on" : ""), f: "tab-" + id, onclick: () => setTab(id) },
+              id === "search" ? icon("search") : null,
+              label
+            ))
+          ),
+          h("div", { class: "spacer" }),
+          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-layout", title: "Ordenar inicio", onclick: () => push(HomeLayoutScreen(profile)) }, icon("sliders")) : null,
+          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-settings", onclick: () => push(SettingsScreen()) }, icon("gear")) : null,
+          h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles() }, avatar(profile), h("span", null, profile.name))
+        );
+        s.bar = bar;
+        setTimeout(() => drawTab(), 0);
+        return h("div", { class: "screen home" }, bar, content);
+      },
+      onShow(restoring) {
+        if (restoring && tab === "home" && layoutStamp(profile) !== drawnStamp) {
+          drawTab();
+          return;
+        }
+        if (restoring && tab === "home") refreshPersonalRows();
+      },
+      onBack() {
+        if (tab !== "home") {
+          setTab("home");
+          focusEl(s.bar.querySelector('[data-fid="tab-home"]'));
+          return true;
+        }
+        if (!s.bar.contains(document.activeElement)) {
+          content.scrollTop = 0;
+          focusEl(s.bar.querySelector('[data-fid="tab-home"]'));
+          return true;
+        }
+        return false;
+      },
+      destroy() {
+        if (io) io.disconnect();
+      }
+    };
+    function setTab(id, cat) {
+      tab = id;
+      if (cat !== void 0) browseCat[id] = cat;
+      Array.prototype.forEach.call(s.bar.querySelectorAll(".tab"), (b) => b.classList.toggle("on", b.getAttribute("data-fid") === "tab-" + id));
+      drawTab();
+    }
+    function drawTab() {
+      if (io) io.disconnect();
+      content.innerHTML = "";
+      content.scrollTop = 0;
+      if (tab === "home") drawHome();
+      else if (tab === "search") drawSearch();
+      else drawBrowse(tab);
+    }
+    const open = (item) => push(DetailScreen(profile, item));
+    function contRow() {
+      const prog = S.progress(profile.id);
+      const cont = Object.keys(prog).map((k) => prog[k]).filter((e) => src.allowed(e.item)).sort((a, b) => b.ts - a.ts);
+      if (!cont.length) return null;
+      return rowEl("Seguir viendo", "cont", cont.map(
+        (e) => card(e.item, () => push(PlayerScreen(profile, e.item, e.ep, e.t)), {
+          fid: "cont:" + e.item.key,
+          progress: e.d ? e.t / e.d : 0,
+          sub: e.ep ? "T" + e.ep.season + " \xB7 E" + e.ep.num : null
+        })
+      ));
+    }
+    function mineRow() {
+      const list = S.list(profile.id);
+      const mine = Object.keys(list).map((k) => list[k]).filter(src.allowed).sort((a, b) => b.ts - a.ts);
+      return mine.length ? rowEl("Mi lista", "mine", mine.map((i) => card(i, open, { fid: "mine:" + i.key }))) : null;
+    }
+    function fillSlot(slot, el) {
+      slot.innerHTML = "";
+      if (el) slot.appendChild(el);
+    }
+    function refreshPersonalRows() {
+      const a = document.activeElement;
+      const fid = a && a.getAttribute("data-fid");
+      const c = content.querySelector('[data-slot="cont"]');
+      const m = content.querySelector('[data-slot="mine"]');
+      if (c) fillSlot(c, contRow());
+      if (m) fillSlot(m, mineRow());
+      if (fid && !document.body.contains(a)) {
+        const t = content.querySelector('[data-fid="' + fid + '"]') || content.querySelector("[data-f]");
+        if (t) focusEl(t);
+      }
+    }
+    function newItems() {
+      return __async(this, null, function* () {
+        const [vc, sc] = yield Promise.all([src.categories("movie"), src.categories("series")]);
+        const est = vc.filter((c) => /estreno/i.test(c.name)).map((c) => ["movie", c.id]).concat(sc.filter((c) => /estreno/i.test(c.name)).map((c) => ["series", c.id]));
+        let list = [];
+        if (est.length) {
+          for (const [kind, id] of est) list = list.concat(yield src.items(kind, id));
+        } else {
+          list = yield src.items("movie", "__all");
+        }
+        const seen = {};
+        return list.filter((i) => !seen[i.key] && (seen[i.key] = 1)).sort((a, b) => b.added - a.added);
+      });
+    }
+    function rowEl(title, id, cards, cls) {
+      return h(
+        "section",
+        { class: "row " + (cls || ""), "data-row": id },
+        h("h2", null, title),
+        h("div", { class: "hscroll row-items" }, cards)
+      );
+    }
+    function drawHome() {
+      return __async(this, null, function* () {
+        drawnStamp = layoutStamp(profile);
+        const layout = getLayout(profile).filter((x) => x.on);
+        const slots = {};
+        layout.forEach((x) => slots[x.id] = h("div", { class: "slot", "data-slot": x.id }));
+        const rowsBox = slots.cats || h("div");
+        const scrollerEl = h("div", { class: "vscroll home-scroll" }, layout.map((x) => slots[x.id]));
+        content.appendChild(scrollerEl);
+        if (!slots.hero) scrollerEl.classList.add("no-hero");
+        if (slots.cont) fillSlot(slots.cont, contRow());
+        if (slots.mine) fillSlot(slots.mine, mineRow());
+        if (slots.hero) {
+          const hero = Hero();
+          slots.hero.appendChild(hero.box);
+          pickFeatured().then((f) => f ? hero.set(f.item, f.tag, f.resume) : hero.remove(), () => hero.remove());
+        }
+        if (slots.new) {
+          newItems().then((list) => {
+            if (!list.length) return;
+            const box = rowEl("Estrenos", "new", list.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "new:" + i.key })));
+            fillSlot(slots.new, box);
+          }, (e) => console.warn("Estrenos", e && e.message));
+        }
+        if (slots.rec && hasRecs()) {
+          getRecs().then((list) => {
+            if (!list.length || !document.body.contains(slots.rec)) return;
+            const title = targetCount(profile) > 1 ? "Recomendado para vosotros" : "Recomendado para ti";
+            fillSlot(slots.rec, rowEl(title, "rec", list.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "rec:" + i.key }))));
+          }, (e) => console.warn("Recomendaciones", e && e.message));
+        }
+        if (!slots.cats) return;
+        const scroller = scrollerEl;
+        let cats;
+        try {
+          const [vc, sc] = yield Promise.all([src.categories("movie"), src.categories("series")]);
+          cats = vc.map((c) => ({ kind: "movie", c })).concat(sc.map((c) => ({ kind: "series", c })));
+          if (slots.new) cats = cats.filter((x) => !/estreno/i.test(x.c.name));
+        } catch (e) {
+          rowsBox.appendChild(errorBox("No se pudo cargar el cat\xE1logo: " + e.message, () => drawTab()));
+          return;
+        }
+        if (!cats.length && profile.kids) {
+          rowsBox.appendChild(h(
+            "div",
+            { class: "empty" },
+            h("h2", null, "Todav\xEDa no hay nada aqu\xED"),
+            h("p", null, "Pide a pap\xE1 o mam\xE1 que elijan categor\xEDas o t\xEDtulos para ti.")
+          ));
+          return;
+        }
+        const pending = /* @__PURE__ */ new Map();
+        io = "IntersectionObserver" in window ? new IntersectionObserver((entries) => entries.forEach((en) => {
+          if (en.isIntersecting && pending.has(en.target)) {
+            const fn = pending.get(en.target);
+            pending.delete(en.target);
+            io.unobserve(en.target);
+            fn();
+          }
+        }), { root: scroller, rootMargin: "700px 0px" }) : null;
+        cats.forEach(({ kind, c }) => {
+          const prefix = profile.kids ? "" : kind === "movie" ? "Pel\xEDculas \xB7 " : "Series \xB7 ";
+          const box = h("div", { class: "hscroll row-items" }, h("div", { class: "row-ph" }));
+          const same = /^(pel[ií]culas?|movies?|series|tv ?shows?)$/i.test(c.name.trim());
+          const row = h("section", { class: "row" }, h("h2", null, same ? c.name : prefix + c.name), box);
+          rowsBox.appendChild(row);
+          const load2 = () => src.items(kind, c.id).then((list) => {
+            if (!list.length) return row.remove();
+            list = list.slice().sort((a, b) => b.added - a.added);
+            box.innerHTML = "";
+            list.slice(0, ROW_MAX).forEach((i) => box.appendChild(card(i, open, { fid: kind + c.id + ":" + i.key })));
+            if (list.length > ROW_MAX) {
+              box.appendChild(h(
+                "div",
+                { class: "card more", f: "more:" + kind + c.id, onclick: () => {
+                  setTab(kind, c.id);
+                } },
+                h("div", { class: "poster" }, h("div", { class: "ph" }, h("span", null, "Ver las " + list.length))),
+                h("div", { class: "card-title" }, "Ver todo")
+              ));
+            }
+          }, () => row.remove());
+          if (io) {
+            pending.set(row, load2);
+            io.observe(row);
+          } else load2();
+        });
+      });
+    }
+    const hasRecs = () => traktReady() && linked(profile);
+    let recP = null;
+    const getRecs = () => recP || (recP = recommended());
+    function pickFeatured() {
+      return __async(this, null, function* () {
+        const prog = S.progress(profile.id);
+        const cont = Object.keys(prog).map((k) => prog[k]).filter((e) => src.allowed(e.item)).sort((a, b) => b.ts - a.ts)[0];
+        if (cont) return { item: cont.item, tag: "Seguir viendo", resume: cont };
+        if (hasRecs()) {
+          try {
+            const r = yield getRecs();
+            if (r.length) return { item: r[Math.floor(Math.random() * Math.min(5, r.length))], tag: targetCount(profile) > 1 ? "Recomendado para vosotros" : "Recomendado para ti" };
+          } catch (e) {
+          }
+        }
+        const cats = yield src.categories("movie");
+        for (const c of cats.slice(0, 3)) {
+          const list = (yield src.items("movie", c.id)).filter((i) => i.poster).sort((a, b) => b.added - a.added);
+          if (list.length) return { item: list[Math.floor(Math.random() * Math.min(6, list.length))], tag: profile.kids ? "Para ver hoy" : "Novedad" };
+        }
+        return null;
+      });
+    }
+    function Hero() {
+      const img2 = h("div", { class: "hero-img" });
+      const tag = h("div", { class: "hero-tag" });
+      const title = h("div", { class: "hero-title" });
+      const meta2 = h("div", { class: "hero-meta" });
+      const plot = h("div", { class: "hero-plot" });
+      const btns = h("div", { class: "btns" });
+      const box = h("section", { class: "hero" }, img2, h("div", { class: "hero-body" }, tag, title, meta2, plot, btns));
+      return {
+        box,
+        remove() {
+          box.remove();
+          if (content.firstChild && !content.firstChild.querySelector(".hero")) content.firstChild.classList.add("no-hero");
+        },
+        set(item, label, resume) {
+          return __async(this, null, function* () {
+            tag.textContent = label;
+            title.textContent = item.title;
+            meta2.textContent = [item.year, item.kind === "series" ? "Serie" : "Pel\xEDcula", item.rating ? "\u2605 " + item.rating.toFixed(1) : null].filter(Boolean).join("  \xB7  ");
+            const play = () => {
+              if (resume) return push(PlayerScreen(profile, resume.item, resume.ep, resume.t));
+              if (item.kind === "movie") return push(PlayerScreen(profile, item, null, 0));
+              return open(item);
+            };
+            btns.appendChild(h(
+              "button",
+              { class: "btn primary", f: "hero-play", "data-prefer": true, onclick: play },
+              icon("play"),
+              resume ? resume.ep ? "Continuar T" + resume.ep.season + " E" + resume.ep.num : "Continuar" : item.kind === "movie" ? "Ver" : "Ver serie"
+            ));
+            btns.appendChild(h("button", { class: "btn", f: "hero-info", onclick: () => open(item) }, "M\xE1s informaci\xF3n"));
+            let bd = null;
+            try {
+              if (item.kind === "movie") {
+                const d = yield movieInfo(item.id);
+                const inf = d && d.info || {};
+                bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
+                plot.textContent = inf.plot || inf.description || "";
+              } else {
+                const d = yield seriesInfo(item.id);
+                bd = Array.isArray(d.info.backdrop_path) ? d.info.backdrop_path[0] : d.info.backdrop_path;
+                plot.textContent = d.info.plot || "";
+              }
+            } catch (e) {
+            }
+            const imgSrc = bd || item.poster;
+            if (!imgSrc) return;
+            if (!bd) img2.classList.add("poster-blur");
+            const pre = new Image();
+            pre.onload = () => {
+              img2.style.backgroundImage = 'url("' + imgSrc + '")';
+              img2.classList.add("on");
+            };
+            pre.src = imgSrc;
+          });
+        }
+      };
+    }
+    function recommended() {
+      return __async(this, null, function* () {
+        const recs = yield recommendations(profile);
+        const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+        const found = { movie: [], series: [] };
+        for (const kind of ["movie", "series"]) {
+          const list = recs[kind];
+          if (!list.length) continue;
+          const cat = yield src.items(kind, "__all");
+          const byTmdb = {};
+          const byTitle = {};
+          cat.forEach((i) => {
+            if (i.tmdb) byTmdb[String(i.tmdb)] = i;
+            const k = norm(i.title);
+            (byTitle[k] = byTitle[k] || []).push(i);
+          });
+          const find = (r) => {
+            if (r.tmdb && byTmdb[String(r.tmdb)]) return byTmdb[String(r.tmdb)];
+            const names = [r.title].concat(r.titlesEs || []);
+            for (const n of names) {
+              const c = byTitle[norm(n)];
+              if (!c) continue;
+              const m = c.filter((i) => !i.year || !r.year || Math.abs(i.year - r.year) <= 1)[0];
+              if (m) return m;
+            }
+            return null;
+          };
+          let missing = list.filter((r) => !find(r));
+          if (missing.length) yield spanishTitles(missing, kind);
+          const seen = {};
+          list.forEach((r) => {
+            const it = find(r);
+            if (it && !seen[it.key] && src.allowed(it)) {
+              seen[it.key] = 1;
+              found[kind].push(it);
+            }
+          });
+        }
+        const out = [];
+        for (let i = 0; i < Math.max(found.movie.length, found.series.length); i++) {
+          if (found.movie[i]) out.push(found.movie[i]);
+          if (found.series[i]) out.push(found.series[i]);
+        }
+        return out;
+      });
+    }
+    function drawBrowse(kind) {
+      return __async(this, null, function* () {
+        const catList = h("div", { class: "cat-list vscroll" }, spinner());
+        const grid = h("div", { class: "grid vscroll" });
+        content.appendChild(h("div", { class: "browse" }, catList, grid));
+        let cats;
+        try {
+          cats = yield src.categories(kind);
+        } catch (e) {
+          catList.innerHTML = "";
+          catList.appendChild(errorBox(e.message, () => drawTab()));
+          return;
+        }
+        if (!src.kids) cats = [{ id: "__all", name: "Todas" }].concat(cats);
+        catList.innerHTML = "";
+        if (!cats.length) {
+          catList.appendChild(h("p", { class: "muted" }, "No hay nada aqu\xED todav\xEDa."));
+          return;
+        }
+        let sel = browseCat[kind] && cats.some((c) => c.id === browseCat[kind]) ? browseCat[kind] : cats[0].id;
+        const btns = {};
+        cats.forEach((c) => {
+          btns[c.id] = h("button", { class: "cat" + (c.id === sel ? " on" : ""), f: "cat-" + kind + c.id, onclick: () => choose(c.id, true) }, c.name);
+          btns[c.id].addEventListener("focus", () => delayed(c.id));
+          catList.appendChild(btns[c.id]);
+        });
+        const delayed = debounce((id) => {
+          if (document.activeElement === btns[id]) choose(id, false);
+        }, 450);
+        let token2 = 0;
+        function choose(id, moveFocus) {
+          if (id === sel && grid.childNodes.length) {
+            if (moveFocus) {
+              const f = grid.querySelector("[data-f]");
+              if (f) focusEl(f);
+            }
+            return;
+          }
+          sel = id;
+          browseCat[kind] = id;
+          Object.keys(btns).forEach((k) => btns[k].classList.toggle("on", k === id));
+          const my = ++token2;
+          grid.innerHTML = "";
+          grid.appendChild(spinner());
+          src.items(kind, id).then((list) => {
+            if (my !== token2) return;
+            list = list.slice().sort((a, b) => b.added - a.added);
+            fillGrid(grid, list, open);
+            if (moveFocus) {
+              const f = grid.querySelector("[data-f]");
+              if (f) focusEl(f);
+            }
+          }, (e) => {
+            if (my !== token2) return;
+            grid.innerHTML = "";
+            grid.appendChild(errorBox(e.message, () => choose(id, true)));
+          });
+        }
+        sel = null;
+        choose(browseCat[kind] && btns[browseCat[kind]] ? browseCat[kind] : cats[0].id, false);
+      });
+    }
+    function drawSearch() {
+      const input = h("input", { class: "search-input", f: "search-input", type: "search", placeholder: "T\xEDtulo de pel\xEDcula o serie\u2026", value: searchQ });
+      const grid = h("div", { class: "grid vscroll" });
+      content.appendChild(h("div", { class: "search" }, input, grid));
+      let pool = null;
+      const loadPool = () => pool || (pool = Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => a.concat(b)));
+      const norm = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const run = debounce(() => __async(null, null, function* () {
+        searchQ = input.value;
+        const q = norm(input.value.trim());
+        grid.innerHTML = "";
+        if (q.length < 2) {
+          grid.appendChild(h("p", { class: "muted" }, "Escribe al menos 2 letras."));
+          return;
+        }
+        grid.appendChild(spinner("Buscando\u2026"));
+        try {
+          const all = yield loadPool();
+          if (searchQ !== input.value) return;
+          const res = all.filter((i) => norm(i.title).indexOf(q) >= 0).slice(0, 150);
+          if (!res.length) {
+            grid.innerHTML = "";
+            grid.appendChild(h("p", { class: "muted" }, "No se encontr\xF3 nada."));
+          } else fillGrid(grid, res, open);
+        } catch (e) {
+          grid.innerHTML = "";
+          grid.appendChild(errorBox(e.message, run));
+        }
+      }), 500);
+      input.addEventListener("input", run);
+      if (searchQ) run();
+      setTimeout(() => focusEl(input), 0);
+    }
+    return s;
+  }
+  function fillGrid(grid, list, onClick) {
+    grid.innerHTML = "";
+    const inner = h("div", { class: "grid-inner" });
+    grid.appendChild(inner);
+    let n = 0;
+    const more = () => {
+      list.slice(n, n + CHUNK).forEach((i, k) => {
+        const c = card(i, onClick, { fid: "g:" + i.key });
+        c.setAttribute("data-i", n + k);
+        inner.appendChild(c);
+      });
+      n = Math.min(list.length, n + CHUNK);
+    };
+    more();
+    inner.addEventListener("focusin", (e) => {
+      const i = +(e.target.getAttribute("data-i") || 0);
+      if (i > n - 14 && n < list.length) more();
+    });
+    grid.addEventListener("scroll", () => {
+      if (grid.scrollTop + grid.clientHeight > grid.scrollHeight - 600 && n < list.length) more();
+    });
+  }
+
+  // src/main.js
+  function goProfiles() {
+    if (applyIfReady()) return;
+    reset(ProfilesScreen());
+  }
+  function migrateProfiles() {
+    const list = S.profiles();
+    const old = list.filter((p) => p.id === "adultos")[0];
+    if (!old || list.some((p) => p.id === "pablo" || p.id === "esther")) return;
+    if (old.name === "Adultos") old.name = "Juntos";
+    old.traktUse = ["pablo", "esther"];
+    list.unshift(
+      { id: "pablo", name: "Pablo", color: COLORS[1], kids: false, age: 18 },
+      { id: "esther", name: "Esther", color: COLORS[2], kids: false, age: 18 }
+    );
+    S.setProfiles(list);
+  }
+  function migrateColors() {
+    const list = S.profiles();
+    let changed = false;
+    list.forEach((p) => {
+      const i = OLD_COLORS.indexOf(p.color);
+      if (i >= 0) {
+        p.color = COLORS[i];
+        changed = true;
+      }
+    });
+    if (changed) S.setProfiles(list);
+  }
+  function restart() {
+    migrateProfiles();
+    migrateColors();
+    let cfg = S.cfg();
+    if (cfg && OLD_SERVERS.test(cfg.server || "")) {
+      S.setCfg(Object.assign({}, cfg, { server: DEFAULT_SERVER, user: "", pass: "", token: null, userId: null, type: null, oldServer: cfg.server }));
+      return reset(LoginScreen(afterLogin));
+    }
+    if (!cfg) return reset(LoginScreen(afterLogin));
+    setConfig(cfg);
+    if (!S.profiles().length) return firstRun();
+    goProfiles();
+  }
+  function afterLogin() {
+    if (!S.profiles().length) firstRun();
+    else goProfiles();
+  }
+  function firstRun() {
+    return __async(this, null, function* () {
+      reset({ theme: "adult", render: () => h("div", { class: "screen center" }, spinner("Preparando perfiles\u2026")) });
+      let vc = [];
+      let sc = [];
+      try {
+        [vc, sc] = yield Promise.all([vodCategories(), seriesCategories()]);
+      } catch (e) {
+      }
+      const cats = { vod: suggestKidCats(vc), series: suggestKidCats(sc) };
+      S.setProfiles([
+        { id: "pablo", name: "Pablo", color: COLORS[1], kids: false, age: 18 },
+        { id: "esther", name: "Esther", color: COLORS[2], kids: false, age: 18 },
+        { id: "juntos", name: "Juntos", color: COLORS[0], kids: false, age: 18, traktUse: ["pablo", "esther"] },
+        { id: "marc", name: "Marc", color: COLORS[4], kids: true, age: 5, cats: JSON.parse(JSON.stringify(cats)) },
+        { id: "leo", name: "Leo", color: COLORS[3], kids: true, age: 3, cats: JSON.parse(JSON.stringify(cats)) }
+      ]);
+      reset({
+        theme: "adult",
+        render: () => h(
+          "div",
+          { class: "screen center" },
+          h(
+            "div",
+            { class: "login-box" },
+            h("h1", { class: "title" }, "\xA1Listo!"),
+            h("p", null, 'Creamos los perfiles de Pablo, Esther, Juntos, Marc (5 a\xF1os) y Leo (3 a\xF1os). Puedes cambiarlos cuando quieras en "Administrar perfiles".'),
+            h("p", null, "Crea un PIN de 4 n\xFAmeros para que los ni\xF1os no puedan entrar a los perfiles de adultos."),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "mkpin", onclick: () => askPin("Elige un PIN de 4 n\xFAmeros", (a) => {
+                askPin("Repite el PIN", (b) => {
+                  if (a === b) {
+                    S.setPin(a);
+                    goProfiles();
+                  } else askPin("No coincid\xEDan. Elige un PIN de 4 n\xFAmeros", () => {
+                  }, { check: false });
+                }, { check: false });
+              }, { check: false }) }, "Crear PIN"),
+              h("button", { class: "btn", f: "skip", onclick: goProfiles }, "Ahora no")
+            )
+          )
+        )
+      });
+    });
+  }
+  function openProfile(p) {
+    if (!p.kids) return push(HomeScreen(p, null));
+    push(KidsPrepScreen(p));
+  }
+  function KidsPrepScreen(p) {
+    let cancelled = false;
+    let skip = false;
+    const s = {
+      theme: "kids",
+      render() {
+        const msg = h("div", { class: "prep-msg" }, "Buscando pel\xEDculas y series para " + p.name + "\u2026");
+        const bar = h("i", { style: { width: "0%" } });
+        const box = h(
+          "div",
+          { class: "screen center" },
+          h(
+            "div",
+            { class: "login-box kids-prep" },
+            h("h1", { class: "title" }, "\xA1Hola, " + p.name + "!"),
+            msg,
+            h("div", { class: "pbar big" }, bar),
+            h("button", { class: "btn", f: "skipprep", onclick: () => {
+              skip = true;
+            } }, "Entrar ya")
+          )
+        );
+        run(msg, bar, box);
+        return box;
+      },
+      destroy() {
+        cancelled = true;
+      }
+    };
+    function run(msg, bar, box) {
+      return __async(this, null, function* () {
+        let data;
+        try {
+          data = yield kidsCatalog(p);
+        } catch (e) {
+          box.innerHTML = "";
+          box.appendChild(errorBox("No se pudo cargar: " + e.message, () => replace(KidsPrepScreen(p))));
+          return;
+        }
+        if (cancelled) return;
+        if (hasTmdb()) {
+          const all = data.movie.concat(data.series);
+          msg.textContent = "Comprobando qu\xE9 t\xEDtulos son para la edad de " + p.name + "\u2026 (solo tarda la primera vez)";
+          yield checkAll(all, (d, t) => {
+            bar.style.width = Math.round(d / t * 100) + "%";
+            msg.textContent = "Revisando t\xEDtulos: " + d + " de " + t;
+          }, () => cancelled || skip);
+          if (skip && !cancelled) checkAll(all);
+        }
+        if (!cancelled) replace(HomeScreen(p, data));
+      });
+    }
+    return s;
+  }
+  function detectGap() {
+    const d = document.createElement("div");
+    d.style.cssText = "display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden";
+    d.appendChild(document.createElement("div"));
+    d.appendChild(document.createElement("div"));
+    document.body.appendChild(d);
+    const ok = d.scrollHeight === 1;
+    d.remove();
+    if (!ok) document.documentElement.classList.add("nogap");
+  }
+  function isTV() {
+    try {
+      if (window.AndroidApp && window.AndroidApp.isTV) return !!window.AndroidApp.isTV();
+    } catch (e) {
+    }
+    return !!window.webOS || /Web0S|webOS|SmartTV|SMART-TV|AFT|BRAVIA|GoogleTV|Android TV/i.test(navigator.userAgent);
+  }
+  function sizeUI() {
+    const root2 = document.documentElement;
+    const w = window.innerWidth;
+    const hgt = window.innerHeight;
+    const tv = isTV();
+    const touch = !tv && ("ontouchstart" in window || window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    const portrait = hgt > w;
+    let base2;
+    if (tv || !touch && w >= 1200) base2 = w / 120;
+    else base2 = Math.max(9, Math.min(w / (portrait ? 40 : 80), 15));
+    root2.style.fontSize = base2 + "px";
+    root2.classList.toggle("tv", tv);
+    root2.classList.toggle("touch", !tv && (touch || w < 1200));
+    root2.classList.toggle("portrait", portrait);
+  }
+  function boot() {
+    sizeUI();
+    window.addEventListener("resize", sizeUI);
+    detectGap();
+    initKeys();
+    if (/[?&]reset\b/.test(location.search)) localStorage.clear();
+    restart();
+    setTimeout(bootOk, 4e3);
+    startAuto((st) => {
+      const scr = current();
+      if (st.ready && scr && scr.isProfiles) return applyNow();
+      if (st.ready) toast("Hay una versi\xF3n nueva de Mi Cine. Se pondr\xE1 sola al volver a la pantalla de perfiles.");
+      else if (st.apk && shouldNagApk()) toast("Hay una actualizaci\xF3n para Android: Ajustes \u2192 Actualizaciones");
+    });
+  }
+  window.MiCine = { back, key: pressKey, nativeDone, updateMsg: (m) => window.MiCineUpdate && window.MiCineUpdate(m) };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
