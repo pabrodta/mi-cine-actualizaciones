@@ -878,7 +878,7 @@
   var LAST = "mc.upd.last";
   var SEEN_APK = "mc.upd.apkseen";
   var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796594164 : 0;
+  var built = true ? 1796594499 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
