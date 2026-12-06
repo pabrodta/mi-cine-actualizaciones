@@ -152,8 +152,17 @@
     setPin: (p) => save("mc.pin", p),
     // Progreso de reproducción por perfil
     progress: (pid) => load("mc.prog." + pid, {}),
+    // Lo que ha visto cada perfil (para las recomendaciones), lo más reciente primero
+    history: (pid) => load("mc.hist." + pid, []),
+    addHistory(pid, item) {
+      if (!item || !item.key) return;
+      const h2 = load("mc.hist." + pid, []).filter((x) => x.key !== item.key);
+      h2.unshift({ key: item.key, kind: item.kind, id: item.id, title: item.title, ts: Date.now() });
+      save("mc.hist." + pid, h2.slice(0, 40));
+    },
     setProgress(pid, key, entry) {
       const all = load("mc.prog." + pid, {});
+      if (entry && entry.item) S.addHistory(pid, entry.item);
       if (entry) all[key] = entry;
       else delete all[key];
       const keys = Object.keys(all).sort((a, b) => all[b].ts - all[a].ts);
@@ -483,6 +492,15 @@
       }
       return { info: eInfo(d || {}), seasons };
     }));
+  }
+  function similar(item) {
+    return __async(this, null, function* () {
+      if (!isE()) return [];
+      return cached("sim" + item.key, () => __async(null, null, function* () {
+        const d = yield eGet("/Items/" + item.id + "/Similar", "UserId=" + enc(C.userId) + "&Limit=16&EnableImageTypes=Primary&EnableUserData=false");
+        return (d && d.Items || []).filter((x) => x.Type === "Movie" || x.Type === "Series").map((x) => (x.Type === "Movie" ? "m" : "s") + x.Id);
+      }));
+    });
   }
   var WEB_PROFILE = {
     MaxStreamingBitrate: 12e7,
@@ -878,7 +896,7 @@
   var LAST = "mc.upd.last";
   var SEEN_APK = "mc.upd.apkseen";
   var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796599330 : 0;
+  var built = true ? 1796600302 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -1339,7 +1357,7 @@
     const ls = window.localStorage;
     const keys = [];
     for (let i = 0; i < ls.length; i++) keys.push(ls.key(i));
-    keys.filter((k) => /^mc\.(prog|list)\./.test(k)).forEach((k) => ls.removeItem(k));
+    keys.filter((k) => /^mc\.(prog|list|hist)\./.test(k)).forEach((k) => ls.removeItem(k));
   }
   function LoginScreen(onDone) {
     const old = S.cfg() || {};
@@ -1406,22 +1424,30 @@
   var SECTIONS = {
     cont: "Seguir viendo",
     new: "Estrenos",
-    rec: "Recomendado (Trakt)",
+    rec: "Recomendado para ti",
     mine: "Mi lista",
     cats: "Categor\xEDas del servicio",
     hero: "Portada destacada"
   };
   var DEFAULT = [
     { id: "cont", on: true },
-    { id: "new", on: true },
     { id: "rec", on: true },
+    { id: "new", on: true },
     { id: "mine", on: true },
     { id: "cats", on: true },
     { id: "hero", on: false }
   ];
+  var LAYOUT_V = 2;
   function getLayout(p) {
-    const saved = ((S.profile(p.id) || p).home || []).filter((s) => SECTIONS[s.id]);
+    const fresh = S.profile(p.id) || p;
+    const saved = (fresh.home || []).filter((s) => SECTIONS[s.id]);
     const out = saved.map((s) => ({ id: s.id, on: !!s.on }));
+    if (saved.length && (fresh.homeV || 1) < LAYOUT_V) {
+      const i = out.findIndex((s) => s.id === "rec");
+      const rec = i >= 0 ? out.splice(i, 1)[0] : { id: "rec" };
+      rec.on = true;
+      out.splice(Math.min(1, out.length), 0, rec);
+    }
     DEFAULT.forEach((d) => {
       if (!out.some((s) => s.id === d.id)) out.push({ id: d.id, on: d.on });
     });
@@ -1431,6 +1457,7 @@
     const fresh = S.profile(p.id) || p;
     fresh.home = layout.map((s) => ({ id: s.id, on: !!s.on }));
     fresh.homeTs = Date.now();
+    fresh.homeV = LAYOUT_V;
     S.saveProfile(fresh);
     p.home = fresh.home;
     p.homeTs = fresh.homeTs;
@@ -3056,18 +3083,18 @@
       const prog = S.progress(profile.id);
       const cont = Object.keys(prog).map((k) => prog[k]).filter((e) => src.allowed(e.item)).sort((a, b) => b.ts - a.ts);
       if (!cont.length) return null;
-      return rowEl("Seguir viendo", "cont", cont.map(
+      return rowEl("Seguir viendo", "cont", cont.slice(0, ROW_MAX).map(
         (e) => card(e.item, () => push(PlayerScreen(profile, e.item, e.ep, e.t)), {
           fid: "cont:" + e.item.key,
           progress: e.d ? e.t / e.d : 0,
           sub: e.ep ? "T" + e.ep.season + " \xB7 E" + e.ep.num : null
         })
-      ));
+      ), "", cont.map((e) => e.item));
     }
     function mineRow() {
       const list = S.list(profile.id);
       const mine = Object.keys(list).map((k) => list[k]).filter(src.allowed).sort((a, b) => b.ts - a.ts);
-      return mine.length ? rowEl("Mi lista", "mine", mine.map((i) => card(i, open, { fid: "mine:" + i.key }))) : null;
+      return mine.length ? rowEl("Mi lista", "mine", mine.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "mine:" + i.key })), "", mine) : null;
     }
     function fillSlot(slot, el) {
       slot.innerHTML = "";
@@ -3099,12 +3126,17 @@
         return list.filter((i) => !seen[i.key] && (seen[i.key] = 1)).sort((a, b) => b.added - a.added);
       });
     }
-    function rowEl(title, id, cards, cls) {
+    function rowEl(title, id, cards, cls, full, onItem) {
       return h(
         "section",
         { class: "row " + (cls || ""), "data-row": id },
         h("h2", null, title),
-        h("div", { class: "hscroll row-items" }, cards)
+        h(
+          "div",
+          { class: "hscroll row-items" },
+          cards,
+          full ? moreCard(id, full.length, () => push(ListScreen(profile, title, full, onItem || open))) : null
+        )
       );
     }
     function drawHome() {
@@ -3127,15 +3159,15 @@
         if (slots.new) {
           newItems().then((list) => {
             if (!list.length) return;
-            const box = rowEl("Estrenos", "new", list.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "new:" + i.key })));
+            const box = rowEl("Estrenos", "new", list.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "new:" + i.key })), "", list);
             fillSlot(slots.new, box);
           }, (e) => console.warn("Estrenos", e && e.message));
         }
-        if (slots.rec && hasRecs()) {
+        if (slots.rec) {
           getRecs().then((list) => {
             if (!list.length || !document.body.contains(slots.rec)) return;
-            const title = targetCount(profile) > 1 ? "Recomendado para vosotros" : "Recomendado para ti";
-            fillSlot(slots.rec, rowEl(title, "rec", list.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "rec:" + i.key }))));
+            const title = hasRecs() && targetCount(profile) > 1 ? "Recomendado para vosotros" : "Recomendado para ti";
+            fillSlot(slots.rec, rowEl(title, "rec", list.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "rec:" + i.key })), "", list));
           }, (e) => console.warn("Recomendaciones", e && e.message));
         }
         if (!slots.cats) return;
@@ -3178,16 +3210,7 @@
             list = list.slice().sort((a, b) => b.added - a.added);
             box.innerHTML = "";
             list.slice(0, ROW_MAX).forEach((i) => box.appendChild(card(i, open, { fid: kind + c.id + ":" + i.key })));
-            if (list.length > ROW_MAX) {
-              box.appendChild(h(
-                "div",
-                { class: "card more", f: "more:" + kind + c.id, onclick: () => {
-                  setTab(kind, c.id);
-                } },
-                h("div", { class: "poster" }, h("div", { class: "ph" }, h("span", null, "Ver las " + list.length))),
-                h("div", { class: "card-title" }, "Ver todo")
-              ));
-            }
+            box.appendChild(moreCard(kind + c.id, list.length, () => setTab(kind, c.id)));
           }, () => row.remove());
           if (io) {
             pending.set(row, load2);
@@ -3198,7 +3221,49 @@
     }
     const hasRecs = () => traktReady() && linked(profile);
     let recP = null;
-    const getRecs = () => recP || (recP = recommended());
+    const getRecs = () => recP || (recP = allRecs());
+    function allRecs() {
+      return __async(this, null, function* () {
+        let base2 = [];
+        if (hasRecs()) {
+          try {
+            base2 = yield recommended();
+          } catch (e) {
+            console.warn("Trakt", e && e.message);
+          }
+        }
+        const [movies, series] = yield Promise.all([src.items("movie", "__all"), src.items("series", "__all")]);
+        const byKey = {};
+        movies.concat(series).forEach((i) => byKey[i.key] = i);
+        const watched = {};
+        const hist = S.history(profile.id);
+        hist.forEach((x) => watched[x.key] = 1);
+        const prog = S.progress(profile.id);
+        Object.keys(prog).forEach((k) => watched[k] = 1);
+        const out = [];
+        const seen = {};
+        const add = (i) => {
+          if (!i || seen[i.key] || watched[i.key] || !src.allowed(i)) return;
+          seen[i.key] = 1;
+          out.push(i);
+        };
+        base2.forEach(add);
+        const lists = yield Promise.all(hist.slice(0, 6).map((x) => similar(x).catch(() => [])));
+        for (let r = 0; r < 16; r++) lists.forEach((l) => {
+          if (l[r]) add(byKey[l[r]]);
+        });
+        if (out.length < ROW_MAX) {
+          const year = (/* @__PURE__ */ new Date()).getFullYear();
+          const day = Math.floor(Date.now() / 864e5);
+          const pool = movies.concat(series).filter((i) => i.rating >= 6.5 && (!i.year || i.year >= year - 15) && i.poster).sort((a, b) => b.rating - a.rating).slice(0, 150);
+          const pick = pool.map((i, n) => ({ i, k: (n * 7919 + day * 104729) % 1009 + n * 3 })).sort((a, b) => a.k - b.k);
+          pick.forEach((x) => {
+            if (out.length < 60) add(x.i);
+          });
+        }
+        return out;
+      });
+    }
     function pickFeatured() {
       return __async(this, null, function* () {
         const prog = S.progress(profile.id);
@@ -3419,6 +3484,36 @@
       setTimeout(() => focusEl(input), 0);
     }
     return s;
+  }
+  function moreCard(id, count, onClick) {
+    return h(
+      "div",
+      { class: "card more", f: "more:" + id, onclick: onClick },
+      h("div", { class: "poster" }, h("div", { class: "ph" }, icon("plus", "big"), h("span", null, count > 1 ? "Ver las " + count : "Ver m\xE1s"))),
+      h("div", { class: "card-title" }, "Ver m\xE1s")
+    );
+  }
+  function ListScreen(profile, title, list, onClick) {
+    return {
+      theme: profile.kids ? "kids" : "adult",
+      focusFirst: ".grid [data-f]",
+      render() {
+        const grid = h("div", { class: "grid vscroll" });
+        fillGrid(grid, list, onClick);
+        return h(
+          "div",
+          { class: "screen home list-screen" },
+          h(
+            "div",
+            { class: "topbar" },
+            h("button", { class: "tab icon-only", f: "list-back", title: "Volver", onclick: () => back() }, icon("back")),
+            h("h1", { class: "list-title" }, title),
+            h("span", { class: "muted small" }, list.length + (list.length === 1 ? " t\xEDtulo" : " t\xEDtulos"))
+          ),
+          h("div", { class: "content" }, h("div", { class: "search" }, grid))
+        );
+      }
+    };
   }
   function fillGrid(grid, list, onClick) {
     grid.innerHTML = "";
