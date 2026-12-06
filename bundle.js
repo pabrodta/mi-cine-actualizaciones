@@ -60,7 +60,14 @@
     back: '<path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/>',
     restart: '<path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/>',
     sliders: '<path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>',
-    next: '<path d="M6 18l8.5-6L6 6zm9-12v12h2V6z"/>'
+    next: '<path d="M6 18l8.5-6L6 6zm9-12v12h2V6z"/>',
+    heart: '<path d="M12 21.4 10.6 20C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1A6 6 0 0 1 16.5 3C19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5z"/>',
+    heartLine: '<path d="M16.5 3A6 6 0 0 0 12 5.1 6 6 0 0 0 7.5 3C4.4 3 2 5.4 2 8.5c0 3.8 3.4 6.9 8.6 11.5l1.4 1.3 1.4-1.3C18.6 15.4 22 12.3 22 8.5 22 5.4 19.6 3 16.5 3zm-4.4 15.6-.1.1-.1-.1C7.1 14.2 4 11.4 4 8.5 4 6.5 5.5 5 7.5 5c1.5 0 3 1 3.6 2.4h1.9C13.5 6 15 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.9-3.1 5.7-7.9 10.1z"/>',
+    listAdd: '<path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z"/>',
+    lists: '<path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/>',
+    seen: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 15-5-5 1.4-1.4 3.6 3.6 7.6-7.6L19 8l-9 9z"/>',
+    edit: '<path d="M3 17.2V21h3.8L17.8 9.9l-3.7-3.7L3 17.2zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7L20.7 7z"/>',
+    trash: '<path d="M6 19c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>'
   };
   function icon(name, cls) {
     return h("span", { class: "ico " + (cls || ""), html: '<svg viewBox="0 0 24 24" fill="currentColor">' + P[name] + "</svg>" });
@@ -143,6 +150,9 @@
       save("mc.profiles", load("mc.profiles", []).filter((p) => p.id !== id));
       LS.removeItem("mc.prog." + id);
       LS.removeItem("mc.list." + id);
+      LS.removeItem("mc.lists." + id);
+      LS.removeItem("mc.seen." + id);
+      LS.removeItem("mc.hist." + id);
     },
     // Tema visual: 'pastel' o 'glass'
     theme: () => load("mc.theme", "pastel") === "glass" ? "glass" : "pastel",
@@ -169,15 +179,75 @@
       keys.slice(60).forEach((k) => delete all[k]);
       save("mc.prog." + pid, all);
     },
-    // "Mi lista" por perfil
-    list: (pid) => load("mc.list." + pid, {}),
-    toggleList(pid, item) {
-      const all = load("mc.list." + pid, {});
-      if (all[item.key]) delete all[item.key];
-      else all[item.key] = Object.assign({}, item, { ts: Date.now() });
-      save("mc.list." + pid, all);
-      return !!all[item.key];
-    }
+    // ---------- Visto / no visto (por perfil) ----------
+    // Películas y series: clave del título (m123 / s45). Episodios: s45:1x3 (temporada x episodio)
+    seen: (pid) => load("mc.seen." + pid, {}),
+    isSeen: (pid, key) => !!load("mc.seen." + pid, {})[key],
+    setSeen(pid, keys, on) {
+      const all = load("mc.seen." + pid, {});
+      const now = Date.now();
+      keys.forEach((k) => {
+        if (on) all[k] = all[k] || now;
+        else delete all[k];
+      });
+      save("mc.seen." + pid, all);
+    },
+    // ---------- Listas propias: Favoritos + las que cada uno cree ----------
+    lists(pid) {
+      let l = load("mc.lists." + pid, null);
+      if (!l) {
+        l = [{ id: "fav", name: "Favoritos", items: load("mc.list." + pid, {}), ts: Date.now() }];
+        save("mc.lists." + pid, l);
+      }
+      return l;
+    },
+    saveLists: (pid, l) => save("mc.lists." + pid, l),
+    getList: (pid, id) => S.lists(pid).filter((x) => x.id === id)[0] || null,
+    // Títulos de una lista, lo último añadido primero
+    listItems(pid, id) {
+      const l = S.getList(pid, id);
+      if (!l) return [];
+      return Object.keys(l.items).map((k) => l.items[k]).sort((a, b) => b.ts - a.ts);
+    },
+    inList: (pid, id, key) => {
+      const l = S.getList(pid, id);
+      return !!(l && l.items[key]);
+    },
+    toggleInList(pid, id, item) {
+      const all = S.lists(pid);
+      const l = all.filter((x) => x.id === id)[0];
+      if (!l) return false;
+      if (l.items[item.key]) delete l.items[item.key];
+      else {
+        const keep = { kind: item.kind, id: item.id, key: item.key, title: item.title, year: item.year, poster: item.poster, ext: item.ext, cat: item.cat, cats: item.cats, genres: item.genres, cert: item.cert, rating: item.rating, tmdb: item.tmdb };
+        l.items[item.key] = Object.assign(keep, { ts: Date.now() });
+      }
+      S.saveLists(pid, all);
+      return !!l.items[item.key];
+    },
+    createList(pid, name) {
+      const all = S.lists(pid);
+      const l = { id: "l" + Date.now().toString(36), name, items: {}, ts: Date.now() };
+      all.push(l);
+      S.saveLists(pid, all);
+      return l;
+    },
+    renameList(pid, id, name) {
+      const all = S.lists(pid);
+      all.forEach((l) => {
+        if (l.id === id) l.name = name;
+      });
+      S.saveLists(pid, all);
+    },
+    deleteList(pid, id) {
+      if (id === "fav") return;
+      S.saveLists(pid, S.lists(pid).filter((l) => l.id !== id));
+    },
+    // Compatibilidad: "Mi lista" = Favoritos
+    list(pid) {
+      return (S.getList(pid, "fav") || { items: {} }).items;
+    },
+    toggleList: (pid, item) => S.toggleInList(pid, "fav", item)
   };
 
   // src/api.js
@@ -277,10 +347,10 @@
     const all = mem["all" + kind];
     if (catId != null && all) return all.then((list) => list.filter((i) => i.cat === String(catId)));
     const action = kind === "movie" ? "get_vod_streams" : "get_series";
-    const norm = kind === "movie" ? normMovie : normSeries;
+    const norm2 = kind === "movie" ? normMovie : normSeries;
     return cached(
       kind + ":" + (catId == null ? "*" : catId),
-      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm))
+      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm2))
     ).then((l) => catId == null ? (mem["all" + kind] = Promise.resolve(l), l) : l);
   }
   var xMovieInfo = (id) => cached("vi" + id, () => call("action=get_vod_info&vod_id=" + enc(id)));
@@ -445,6 +515,21 @@
       return out;
     }));
   }
+  var XMAS_TAGS = ["Christmas", "christmas", "Navidad", "navidad", "Xmas", "Christmas Eve", "christmas eve", "Santa Claus", "santa claus", "Christmas Party", "Christmas Movie", "Christmas Tree", "Nochebuena", "Pap\xE1 Noel", "Navide\xF1a", "Navide\xF1o"];
+  function eXmas() {
+    return cached("exmas", () => __async(null, null, function* () {
+      const q = "/Users/" + C.userId + "/Items";
+      const common = "&Recursive=true&IncludeItemTypes=Movie&EnableImageTypes=None&EnableUserData=false&Fields=" + enc("ProviderIds");
+      const tags = XMAS_TAGS.join("|");
+      const [a, b] = yield Promise.all([
+        eGet(q, "Tags=" + enc(tags) + common).catch(() => null),
+        eGet(q, "Genres=" + enc(tags) + common).catch(() => null)
+      ]);
+      const keys = {};
+      [a, b].forEach((d) => (d && d.Items || []).forEach((it) => keys["m" + it.Id] = 1));
+      return Object.keys(keys);
+    }));
+  }
   function eItems(kind, catId) {
     return eAll(kind).then((l) => catId == null ? l : l.filter((i) => inCat(i, catId)));
   }
@@ -565,6 +650,7 @@
     }
   }
   var isE = () => C && C.type === "emby";
+  var christmasKeys = () => isE() ? eXmas() : Promise.resolve([]);
   function inCat(i, id) {
     return i.cat === id || !!(i.cats && i.cats.indexOf(id) >= 0);
   }
@@ -792,8 +878,10 @@
     }
     if (best) focusEl(best);
   }
+  var lastKey = 0;
   function initKeys() {
     document.addEventListener("keydown", (e) => {
+      lastKey = Date.now();
       const k = e.keyCode;
       const s = current();
       const a = document.activeElement;
@@ -824,6 +912,7 @@
       }
     });
     document.addEventListener("mouseover", (e) => {
+      if (Date.now() - lastKey < 700) return;
       const t = e.target.closest && e.target.closest("[data-f]");
       if (t && t !== document.activeElement && scope().contains(t)) {
         try {
@@ -896,7 +985,7 @@
   var LAST = "mc.upd.last";
   var SEEN_APK = "mc.upd.apkseen";
   var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796600302 : 0;
+  var built = true ? 1796601226 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -1265,12 +1354,30 @@
     }
     return wrap;
   }
+  var seenFn = null;
+  function setSeenCheck(fn) {
+    seenFn = fn;
+  }
+  function refreshSeenBadges(root2) {
+    if (!seenFn) return;
+    Array.prototype.forEach.call((root2 || document).querySelectorAll(".card[data-fid]:not(.more)"), (c) => {
+      const key = c.getAttribute("data-fid").split(":").pop();
+      const on = !!seenFn({ key });
+      if (on === c.classList.contains("is-seen")) return;
+      c.classList.toggle("is-seen", on);
+      const b = c.querySelector(".seen-badge");
+      if (on && !b) c.insertBefore(h("div", { class: "seen-badge", title: "Visto" }, icon("seen")), c.children[1] || null);
+      if (!on && b) b.remove();
+    });
+  }
   function card(item, onClick, opts) {
     opts = opts || {};
+    const seen = !opts.noSeen && seenFn && seenFn(item);
     const el = h(
       "div",
-      { class: "card" + (opts.wide ? " wide" : ""), f: opts.fid || item.key, onclick: () => onClick(item) },
+      { class: "card" + (opts.wide ? " wide" : "") + (seen ? " is-seen" : ""), f: opts.fid || item.key, onclick: () => onClick(item) },
       poster(item.poster, item.title),
+      seen ? h("div", { class: "seen-badge", title: "Visto" }, icon("seen")) : null,
       opts.progress != null ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(opts.progress * 100) + "%" } })) : null,
       h("div", { class: "card-title" }, item.title),
       opts.sub ? h("div", { class: "card-sub" }, opts.sub) : null
@@ -1348,6 +1455,75 @@
       retry ? h("button", { class: "btn", f: true, onclick: retry }, "Reintentar") : null
     );
   }
+  function askText(title, value, okLabel, onOk, onCancel) {
+    const input = h("input", { class: "search-input modal-input", f: "txt-input", type: "text", maxlength: 40, value: value || "", placeholder: "Nombre de la lista" });
+    const ok = () => {
+      const v = input.value.trim();
+      if (!v) return toast("Escribe un nombre");
+      closeModal();
+      onOk(v);
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.keyCode === 13) {
+        e.preventDefault();
+        e.stopPropagation();
+        ok();
+      }
+    });
+    openModal([
+      h("h2", { class: "modal-title" }, title),
+      input,
+      h(
+        "div",
+        { class: "btns" },
+        h("button", { class: "btn", f: "txt-cancel", onclick: () => {
+          closeModal();
+          if (onCancel) onCancel();
+        } }, "Cancelar"),
+        h("button", { class: "btn primary", f: "txt-ok", onclick: ok }, okLabel || "Guardar")
+      )
+    ], { focus: '[data-fid="txt-input"]' });
+  }
+  function listPicker(profile, item, onChange2) {
+    const box = h("div", { class: "list-pick" });
+    const draw = (focusId) => {
+      box.innerHTML = "";
+      S.lists(profile.id).forEach((l) => {
+        const on = !!l.items[item.key];
+        box.appendChild(h(
+          "button",
+          { class: "chip list-chip" + (on ? " on" : ""), f: "lp-" + l.id, onclick: () => {
+            const now = S.toggleInList(profile.id, l.id, item);
+            toast(now ? "A\xF1adido a " + l.name : "Quitado de " + l.name);
+            draw("lp-" + l.id);
+            if (onChange2) onChange2();
+          } },
+          icon(l.id === "fav" ? on ? "heart" : "heartLine" : on ? "check" : "plus"),
+          l.name,
+          h("span", { class: "muted small" }, " \xB7 " + Object.keys(l.items).length)
+        ));
+      });
+      box.appendChild(h("button", { class: "chip list-chip new", f: "lp-new", onclick: () => {
+        askText("Nueva lista", "", "Crear y a\xF1adir", (name) => {
+          const l = S.createList(profile.id, name);
+          S.toggleInList(profile.id, l.id, item);
+          toast("A\xF1adido a " + name);
+          if (onChange2) onChange2();
+          listPicker(profile, item, onChange2);
+        }, () => listPicker(profile, item, onChange2));
+      } }, icon("plus"), "Nueva lista\u2026"));
+      if (focusId) {
+        const t = box.querySelector('[data-fid="' + focusId + '"]');
+        if (t) focusEl(t);
+      }
+    };
+    draw();
+    openModal([
+      h("h2", { class: "modal-title" }, "Guardar \xAB" + item.title + "\xBB en\u2026"),
+      box,
+      h("div", { class: "btns" }, h("button", { class: "btn primary", f: "lp-done", onclick: () => closeModal() }, "Listo"))
+    ], { focus: ".list-chip" });
+  }
 
   // src/screens/login.js
   var DEFAULT_SERVER = "http://tuemby11.ddns.net:8097";
@@ -1357,7 +1533,7 @@
     const ls = window.localStorage;
     const keys = [];
     for (let i = 0; i < ls.length; i++) keys.push(ls.key(i));
-    keys.filter((k) => /^mc\.(prog|list|hist)\./.test(k)).forEach((k) => ls.removeItem(k));
+    keys.filter((k) => /^mc\.(prog|list|lists|seen|hist)\./.test(k)).forEach((k) => ls.removeItem(k));
   }
   function LoginScreen(onDone) {
     const old = S.cfg() || {};
@@ -1425,28 +1601,37 @@
     cont: "Seguir viendo",
     new: "Estrenos",
     rec: "Recomendado para ti",
-    mine: "Mi lista",
+    xmas: "Pel\xEDculas de Navidad",
+    mine: "Favoritos y mis listas",
     cats: "Categor\xEDas del servicio",
     hero: "Portada destacada"
   };
   var DEFAULT = [
     { id: "cont", on: true },
     { id: "rec", on: true },
-    { id: "new", on: true },
+    { id: "xmas", on: true },
     { id: "mine", on: true },
+    { id: "new", on: true },
     { id: "cats", on: true },
     { id: "hero", on: false }
   ];
-  var LAYOUT_V = 2;
+  var LAYOUT_V = 3;
   function getLayout(p) {
     const fresh = S.profile(p.id) || p;
     const saved = (fresh.home || []).filter((s) => SECTIONS[s.id]);
     const out = saved.map((s) => ({ id: s.id, on: !!s.on }));
-    if (saved.length && (fresh.homeV || 1) < LAYOUT_V) {
-      const i = out.findIndex((s) => s.id === "rec");
-      const rec = i >= 0 ? out.splice(i, 1)[0] : { id: "rec" };
-      rec.on = true;
-      out.splice(Math.min(1, out.length), 0, rec);
+    const v = fresh.homeV || 1;
+    const moveTo = (id, pos) => {
+      const i = out.findIndex((s) => s.id === id);
+      const sec = i >= 0 ? out.splice(i, 1)[0] : { id };
+      sec.on = true;
+      out.splice(Math.min(pos, out.length), 0, sec);
+    };
+    if (saved.length && v < 2) moveTo("rec", 1);
+    if (saved.length && v < 3) {
+      const r = out.findIndex((s) => s.id === "rec");
+      moveTo("xmas", r + 1);
+      moveTo("mine", r + 2);
     }
     DEFAULT.forEach((d) => {
       if (!out.some((s) => s.id === d.id)) out.push({ id: d.id, on: d.on });
@@ -1755,6 +1940,72 @@
       return recs;
     });
   }
+  function historyBody(item, eps) {
+    return __async(this, null, function* () {
+      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
+      if (!ids) return null;
+      const base2 = { title: item.title, ids };
+      if (item.year) base2.year = item.year;
+      if (item.kind === "movie") return { movies: [base2] };
+      const bySeason = {};
+      (eps || []).forEach((e) => (bySeason[e.season] = bySeason[e.season] || []).push({ number: e.num }));
+      base2.seasons = Object.keys(bySeason).map((n) => ({ number: +n, episodes: bySeason[n] }));
+      return { shows: [base2] };
+    });
+  }
+  function setWatched(profile, item, eps, on) {
+    return __async(this, null, function* () {
+      if (!traktReady() || !linked(profile)) return 0;
+      const body = yield historyBody(item, eps);
+      if (!body) throw new Error("No se encontr\xF3 en Trakt");
+      if (on) {
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        (body.movies || []).forEach((m) => m.watched_at = now);
+        (body.shows || []).forEach((s) => s.seasons.forEach((se) => se.episodes.forEach((e) => e.watched_at = now)));
+      }
+      let ok = 0;
+      let err = null;
+      yield Promise.all(targets(profile).map((a) => __async(null, null, function* () {
+        try {
+          const tok = yield token(a);
+          if (!tok) return;
+          yield req("POST", on ? "/sync/history" : "/sync/history/remove", body, tok);
+          ok++;
+        } catch (e) {
+          err = e;
+        }
+      })));
+      if (!ok && err) throw err;
+      return ok;
+    });
+  }
+  function watchedFromTrakt(profile, force) {
+    return __async(this, null, function* () {
+      if (!traktReady() || !linked(profile)) return null;
+      const k = "mc.trakt.w." + profile.id;
+      const prev = load(k, null);
+      if (!force && prev && Date.now() - prev.ts < 6 * 3600 * 1e3) return null;
+      const a = targets(profile)[0];
+      const tok = a && (yield token(a));
+      if (!tok) return null;
+      const [m, s] = yield Promise.all([
+        req("GET", "/sync/watched/movies", null, tok).catch(() => []),
+        req("GET", "/sync/watched/shows", null, tok).catch(() => [])
+      ]);
+      const out = { movies: {}, shows: {} };
+      (m || []).forEach((x) => {
+        if (x.movie && x.movie.ids && x.movie.ids.tmdb) out.movies[x.movie.ids.tmdb] = 1;
+      });
+      (s || []).forEach((x) => {
+        if (!x.show || !x.show.ids || !x.show.ids.tmdb) return;
+        const eps = {};
+        (x.seasons || []).forEach((se) => (se.episodes || []).forEach((e) => eps[se.number + "x" + e.number] = 1));
+        out.shows[x.show.ids.tmdb] = eps;
+      });
+      save(k, { ts: Date.now() });
+      return out;
+    });
+  }
 
   // src/screens/homeLayout.js
   function HomeLayoutScreen(profile) {
@@ -1784,7 +2035,9 @@
       list.innerHTML = "";
       layout.forEach((sec, i) => {
         let note = null;
-        if (sec.id === "rec" && !(traktReady() && linked(profile))) note = "Necesita Trakt conectado";
+        if (sec.id === "rec") note = traktReady() && linked(profile) ? "Trakt y lo que se ha visto en este perfil" : "Seg\xFAn lo que se ha visto en este perfil (mejor con Trakt)";
+        if (sec.id === "xmas") note = "Solo aparece del 15 de noviembre al 7 de enero";
+        if (sec.id === "mine") note = "Una fila por cada lista que tenga t\xEDtulos";
         if (sec.id === "cats") note = "Todas las categor\xEDas, una fila por cada una";
         list.appendChild(h(
           "div",
@@ -2033,6 +2286,144 @@
     return s;
   }
 
+  // src/xmas.js
+  var norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  var TITLE = new RegExp([
+    "navidad",
+    "navide",
+    "christmas",
+    "xmas",
+    "santa claus",
+    "papa noel",
+    "grinch",
+    "reyes magos",
+    "nochebuena",
+    "expreso polar",
+    "polar express",
+    "solo en casa",
+    "home alone",
+    "^elf\\b",
+    "rudolph",
+    "jingle",
+    "milagro en la calle 34",
+    "miracle on 34th",
+    "love actually",
+    "^klaus$",
+    "cascanueces",
+    "nutcracker",
+    "scrooge",
+    "un padre en apuros",
+    "fred claus",
+    "^noelle$",
+    "jack frost",
+    "violent night",
+    "gremlins",
+    "^the holiday",
+    "feliz navidad",
+    "noche de paz"
+  ].join("|"));
+  var GENRE = /navid|christmas|xmas/i;
+  function isSeason(d) {
+    d = d || /* @__PURE__ */ new Date();
+    const m = d.getMonth();
+    const day = d.getDate();
+    return m === 10 && day >= 15 || m === 11 || m === 0 && day <= 7;
+  }
+  function tmdbIds() {
+    return __async(this, null, function* () {
+      if (!hasTmdb()) return {};
+      const c = load("mc.xmas.tmdb", null);
+      if (c && Date.now() - c.ts < 7 * 864e5) return c.ids;
+      const ids = {};
+      try {
+        const kw = yield tmdb("/search/keyword", "query=christmas");
+        const want = /^(christmas|christmas eve|christmas party|christmas tree|christmas spirit|christmas present|christmas holiday|christmas movie|santa claus|holiday season)$/i;
+        const kws = (kw && kw.results || []).filter((k) => want.test(k.name)).map((k) => k.id);
+        if (kws.length) {
+          for (let page = 1; page <= 10; page++) {
+            const r = yield tmdb("/discover/movie", "with_keywords=" + kws.join("|") + "&sort_by=popularity.desc&include_adult=false&page=" + page);
+            (r && r.results || []).forEach((m) => ids[m.id] = 1);
+            if (!r || page >= (r.total_pages || 1)) break;
+          }
+        }
+        save("mc.xmas.tmdb", { ts: Date.now(), ids });
+      } catch (e) {
+        console.warn("TMDB Navidad", e && e.message);
+      }
+      return ids;
+    });
+  }
+  function christmasMovies(src) {
+    return __async(this, null, function* () {
+      const movies = yield src.items("movie", "__all");
+      let server = [];
+      try {
+        server = yield christmasKeys();
+      } catch (e) {
+      }
+      if (server.length > 60 && server.length > movies.length * 0.3) server = [];
+      const byServer = {};
+      server.forEach((k) => byServer[k] = 1);
+      const tm = yield tmdbIds();
+      const out = movies.filter(
+        (i) => byServer[i.key] || i.tmdb && tm[i.tmdb] || TITLE.test(norm(i.title)) || (i.genres || []).some((g) => GENRE.test(g))
+      );
+      return out.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.year || 0) - (a.year || 0));
+    });
+  }
+
+  // src/watched.js
+  var epKey = (item, ep) => item.key + ":" + ep.season + "x" + ep.num;
+  var isSeen = (profile, item) => S.isSeen(profile.id, item.key);
+  var isEpSeen = (profile, item, ep) => S.isSeen(profile.id, epKey(item, ep));
+  function report(on, p, what) {
+    const base2 = (on ? "Marcado como visto" : "Marcado como no visto") + (what ? " (" + what + ")" : "");
+    return p.then(
+      (n) => toast(n ? base2 + " \xB7 guardado en Trakt" : base2),
+      (e) => toast(base2 + " \xB7 Trakt no respondi\xF3 (" + (e && e.message) + ")")
+    );
+  }
+  function markMovie(profile, item, on) {
+    S.setSeen(profile.id, [item.key], on);
+    if (on && S.progress(profile.id)[item.key]) S.setProgress(profile.id, item.key, null);
+    return report(on, setWatched(profile, item, null, on));
+  }
+  function markEpisodes(profile, item, eps, allEps, on, what) {
+    if (!eps.length) return Promise.resolve();
+    S.setSeen(profile.id, eps.map((e) => epKey(item, e)), on);
+    const all = allEps && allEps.length && allEps.every((e) => S.isSeen(profile.id, epKey(item, e)));
+    S.setSeen(profile.id, [item.key], !!all);
+    if (all && on && S.progress(profile.id)[item.key]) S.setProgress(profile.id, item.key, null);
+    return report(on, setWatched(profile, item, eps, on), what);
+  }
+  function finished(profile, item, ep) {
+    S.setSeen(profile.id, [ep ? epKey(item, ep) : item.key], true);
+  }
+  function pullFromTrakt(profile, catalog, force) {
+    return __async(this, null, function* () {
+      let w;
+      try {
+        w = yield watchedFromTrakt(profile, force);
+      } catch (e) {
+        return false;
+      }
+      if (!w) return false;
+      const keys = [];
+      catalog.forEach((i) => {
+        if (!i.tmdb) return;
+        if (i.kind === "movie") {
+          if (w.movies[i.tmdb]) keys.push(i.key);
+        } else if (w.shows[i.tmdb]) {
+          Object.keys(w.shows[i.tmdb]).forEach((se) => keys.push(i.key + ":" + se));
+        }
+      });
+      const before = S.seen(profile.id);
+      const fresh = keys.filter((k) => !before[k]);
+      if (fresh.length) S.setSeen(profile.id, fresh, true);
+      return fresh.length > 0;
+    });
+  }
+
   // src/screens/player.js
   function PlayerScreen(profile, item, ep, startAt) {
     if (window.AndroidApp && window.AndroidApp.nativePlayer && window.AndroidApp.nativePlayer()) {
@@ -2060,6 +2451,7 @@
       const prev = S.progress(profile.id)[item.key] || {};
       const seen = prev.seen || {};
       if (ended || d && t / d > 0.93) {
+        finished(profile, item, ep);
         if (ep) seen[ep.id] = 1;
         if (ep && nextEp) S.setProgress(profile.id, item.key, { item, ep: nextEp, t: 0, d: 0, ts: Date.now(), seen });
         else S.setProgress(profile.id, item.key, null);
@@ -2096,8 +2488,8 @@
       onNativeDone(pos, dur, ended) {
         if (gone) return;
         stopped(pos);
-        const finished = save2(pos, dur, ended);
-        if (trakt) trakt.stop(finished ? 100 : dur ? pos / dur * 100 : 0);
+        const finished2 = save2(pos, dur, ended);
+        if (trakt) trakt.stop(finished2 ? 100 : dur ? pos / dur * 100 : 0);
         if (ended && nextEp) {
           msg.textContent = "Siguiente episodio\u2026";
           setTimeout(() => {
@@ -2120,7 +2512,7 @@
     let dragging = false;
     let onWinMove = null;
     let onWinUp = null;
-    let lastKey = 0;
+    let lastKey2 = 0;
     let lastKeyAt = 0;
     let streak = 0;
     let pendingSeek = null;
@@ -2305,9 +2697,9 @@
     }
     function accel(k, base2) {
       const now = Date.now();
-      if (k === lastKey && now - lastKeyAt < 450) streak++;
+      if (k === lastKey2 && now - lastKeyAt < 450) streak++;
       else streak = 0;
-      lastKey = k;
+      lastKey2 = k;
       lastKeyAt = now;
       if (!streak) return base2;
       const step = 10 * Math.min(30, 1 + Math.floor(streak / 2));
@@ -2397,6 +2789,7 @@
       });
     }
     function markSeen(prev) {
+      finished(profile, item, ep);
       const seen = prev.seen || {};
       if (ep) seen[ep.id] = 1;
       if (ep && nextEp) {
@@ -2484,7 +2877,10 @@
           const a = document.activeElement;
           const fid = a && a.getAttribute("data-fid");
           drawActions();
-          if (seasons) drawEpisodes();
+          if (seasons) {
+            drawSeasons();
+            drawEpisodes();
+          }
           const t = fid && s.el.querySelector('[data-fid="' + fid + '"]') || s.el.querySelector('[data-fid="play"]');
           if (t) focusEl(t);
         }
@@ -2503,7 +2899,7 @@
             const keys = Object.keys(seasons).sort((a, b) => +a - +b);
             const prog = S.progress(profile.id)[item.key];
             season = prog && prog.ep && seasons[prog.ep.season] ? String(prog.ep.season) : keys[0];
-            drawSeasons(keys);
+            drawSeasons();
             drawEpisodes();
           }
         } catch (e) {
@@ -2548,12 +2944,35 @@
           push(PlayerScreen(profile, item, target, ep ? prog.t : 0));
         } }, icon("play"), ep ? "Continuar T" + ep.season + " E" + ep.num : "Ver desde el episodio 1"));
       }
-      const inList = !!S.list(profile.id)[item.key];
-      actions.appendChild(h("button", { class: "btn", f: "list", onclick: () => {
-        const on = S.toggleList(profile.id, item);
-        toast(on ? "A\xF1adido a Mi lista" : "Quitado de Mi lista");
+      if (item.kind === "movie") {
+        const seen = isSeen(profile, item);
+        actions.appendChild(h("button", { class: "btn" + (seen ? " on" : ""), f: "seen", onclick: () => {
+          markMovie(profile, item, !seen);
+          drawActions();
+        } }, icon(seen ? "seen" : "check"), seen ? "Vista" : "Marcar vista"));
+      } else if (seasons) {
+        const all = allEpisodes();
+        const seen = all.length > 0 && all.every((e) => isEpSeen(profile, item, e));
+        actions.appendChild(h("button", { class: "btn" + (seen ? " on" : ""), f: "seen", onclick: () => {
+          markEpisodes(profile, item, all, all, !seen, "serie completa");
+          drawActions();
+          drawSeasons();
+          drawEpisodes();
+        } }, icon(seen ? "seen" : "check"), seen ? "Serie vista" : "Marcar serie vista"));
+      }
+      const fav = S.inList(profile.id, "fav", item.key);
+      actions.appendChild(h("button", { class: "btn" + (fav ? " on" : ""), f: "fav", onclick: () => {
+        const on = S.toggleInList(profile.id, "fav", item);
+        toast(on ? "A\xF1adido a Favoritos" : "Quitado de Favoritos");
         drawActions();
-      } }, icon(inList ? "check" : "plus"), "Mi lista"));
+      } }, icon(fav ? "heart" : "heartLine"), "Favoritos"));
+      const others = S.lists(profile.id).filter((l) => l.id !== "fav" && l.items[item.key]).length;
+      actions.appendChild(h(
+        "button",
+        { class: "btn", f: "lists", onclick: () => listPicker(profile, item, () => drawActions()) },
+        icon("listAdd"),
+        others ? "Listas (" + others + ")" : "Listas"
+      ));
       if (!profile.kids) {
         const kids = S.profiles().filter((p) => p.kids);
         if (kids.length && needsCheck(item)) {
@@ -2582,14 +3001,39 @@
         if (t) focusEl(t);
       }
     }
-    function drawSeasons(keys) {
+    function seasonKeys() {
+      return Object.keys(seasons || {}).sort((a, b) => +a - +b);
+    }
+    function allEpisodes() {
+      const out = [];
+      seasonKeys().forEach((k) => (seasons[k] || []).forEach((e) => out.push(epData(e, k))));
+      return out;
+    }
+    function drawSeasons() {
+      const keys = seasonKeys();
+      const had = seasonBox.contains(document.activeElement) && document.activeElement.getAttribute("data-fid");
       seasonBox.innerHTML = "";
-      if (keys.length <= 1) return;
-      keys.forEach((k) => seasonBox.appendChild(h("button", { class: "chip" + (k === season ? " on" : ""), f: "season" + k, onclick: () => {
-        season = k;
-        Array.prototype.forEach.call(seasonBox.children, (b) => b.classList.toggle("on", b.getAttribute("data-fid") === "season" + k));
-        drawEpisodes();
-      } }, "Temporada " + k)));
+      if (keys.length > 1) {
+        keys.forEach((k) => seasonBox.appendChild(h("button", { class: "chip" + (k === season ? " on" : ""), f: "season" + k, onclick: () => {
+          season = k;
+          drawSeasons();
+          drawEpisodes();
+        } }, "Temporada " + k)));
+      }
+      const eps = (seasons && seasons[season] || []).map((e) => epData(e, season));
+      if (eps.length) {
+        const all = eps.every((e) => isEpSeen(profile, item, e));
+        seasonBox.appendChild(h("button", { class: "chip season-seen" + (all ? " on" : ""), f: "season-seen", onclick: () => {
+          markEpisodes(profile, item, eps, allEpisodes(), !all, keys.length > 1 ? "temporada " + season : null);
+          drawSeasons();
+          drawEpisodes();
+          drawActions();
+        } }, icon(all ? "seen" : "check"), all ? "Temporada vista" : "Marcar temporada vista"));
+      }
+      if (had) {
+        const t = seasonBox.querySelector('[data-fid="' + had + '"]');
+        if (t) focusEl(t);
+      }
     }
     function epData(e, seasonKey) {
       return {
@@ -2601,6 +3045,7 @@
       };
     }
     function drawEpisodes() {
+      const had = epBox.contains(document.activeElement) && document.activeElement.getAttribute("data-fid");
       epBox.innerHTML = "";
       const list = seasons && seasons[season] || [];
       if (!list.length) {
@@ -2614,21 +3059,43 @@
         const inf = e.info || {};
         const p = prog[item.key];
         const cur = p && p.ep && p.ep.id === ep.id;
+        const isSeenEp = isEpSeen(profile, item, ep) || !!seen[ep.id];
         epBox.appendChild(h(
           "div",
-          { class: "episode", f: "ep" + ep.id, onclick: () => push(PlayerScreen(profile, item, ep, cur ? p.t : 0)) },
-          poster(inf.movie_image || item.poster, String(ep.num), "ep-thumb"),
+          { class: "ep-row" },
           h(
             "div",
-            { class: "ep-info" },
-            h("div", { class: "ep-title" }, ep.num + ". " + cleanEpTitle(ep.title, item.title)),
-            inf.duration ? h("div", { class: "muted small" }, inf.duration) : null,
-            inf.plot && !profile.kids ? h("div", { class: "ep-plot" }, inf.plot) : null,
-            cur && p.d ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(p.t / p.d * 100) + "%" } })) : null,
-            seen[ep.id] && !cur ? h("div", { class: "seen" }, icon("check"), "Visto") : null
-          )
+            { class: "episode" + (isSeenEp && !cur ? " was-seen" : ""), f: "ep" + ep.id, onclick: () => push(PlayerScreen(profile, item, ep, cur ? p.t : 0)) },
+            poster(inf.movie_image || item.poster, String(ep.num), "ep-thumb"),
+            h(
+              "div",
+              { class: "ep-info" },
+              h("div", { class: "ep-title" }, ep.num + ". " + cleanEpTitle(ep.title, item.title)),
+              inf.duration ? h("div", { class: "muted small" }, inf.duration) : null,
+              inf.plot && !profile.kids ? h("div", { class: "ep-plot" }, inf.plot) : null,
+              cur && p.d ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(p.t / p.d * 100) + "%" } })) : null,
+              isSeenEp && !cur ? h("div", { class: "seen" }, icon("check"), "Visto") : null
+            )
+          ),
+          h("button", { class: "chip ep-seen" + (isSeenEp ? " on" : ""), f: "epseen" + ep.id, title: isSeenEp ? "Marcar como no visto" : "Marcar como visto", onclick: () => {
+            if (isSeenEp && seen[ep.id]) {
+              const pr = S.progress(profile.id)[item.key];
+              if (pr && pr.seen) {
+                delete pr.seen[ep.id];
+                S.setProgress(profile.id, item.key, pr);
+              }
+            }
+            markEpisodes(profile, item, [ep], allEpisodes(), !isSeenEp, "T" + ep.season + " E" + ep.num);
+            drawEpisodes();
+            drawSeasons();
+            drawActions();
+          } }, icon(isSeenEp ? "seen" : "check"), isSeenEp ? "Visto" : "Marcar")
         ));
       });
+      if (had) {
+        const t = epBox.querySelector('[data-fid="' + had + '"]');
+        if (t) focusEl(t);
+      }
     }
     return s;
   }
@@ -3015,6 +3482,7 @@
           ["home", "Inicio"],
           ["movie", "Pel\xEDculas"],
           ["series", "Series"],
+          ["lists", "Mis listas"],
           ["search", "Buscar"]
         ];
         const bar = h(
@@ -3027,7 +3495,7 @@
             tabs.map(([id, label]) => h(
               "button",
               { class: "tab" + (tab === id ? " on" : ""), f: "tab-" + id, onclick: () => setTab(id) },
-              id === "search" ? icon("search") : null,
+              id === "search" ? icon("search") : id === "lists" ? icon("heart") : null,
               label
             ))
           ),
@@ -3037,15 +3505,26 @@
           h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles() }, avatar(profile), h("span", null, profile.name))
         );
         s.bar = bar;
+        setSeenCheck(seenCheck);
         setTimeout(() => drawTab(), 0);
         return h("div", { class: "screen home" }, bar, content);
       },
       onShow(restoring) {
+        setSeenCheck(seenCheck);
+        if (restoring && tab === "lists") {
+          const a = document.activeElement;
+          const fid = a && a.getAttribute("data-fid");
+          drawTab();
+          const t = fid && content.querySelector('[data-fid="' + fid + '"]');
+          if (t) focusEl(t);
+          return;
+        }
         if (restoring && tab === "home" && layoutStamp(profile) !== drawnStamp) {
           drawTab();
           return;
         }
         if (restoring && tab === "home") refreshPersonalRows();
+        if (restoring) refreshSeenBadges(content);
       },
       onBack() {
         if (tab !== "home") {
@@ -3076,6 +3555,7 @@
       content.scrollTop = 0;
       if (tab === "home") drawHome();
       else if (tab === "search") drawSearch();
+      else if (tab === "lists") drawLists();
       else drawBrowse(tab);
     }
     const open = (item) => push(DetailScreen(profile, item));
@@ -3091,10 +3571,17 @@
         })
       ), "", cont.map((e) => e.item));
     }
+    function seenCheck(i) {
+      return S.isSeen(profile.id, i.key);
+    }
     function mineRow() {
-      const list = S.list(profile.id);
-      const mine = Object.keys(list).map((k) => list[k]).filter(src.allowed).sort((a, b) => b.ts - a.ts);
-      return mine.length ? rowEl("Mi lista", "mine", mine.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "mine:" + i.key })), "", mine) : null;
+      const rows = S.lists(profile.id).map((l) => {
+        const items2 = S.listItems(profile.id, l.id).filter(src.allowed);
+        if (!items2.length) return null;
+        const id = "list-" + l.id;
+        return rowEl(l.id === "fav" ? "\u2665 Favoritos" : l.name, id, items2.slice(0, ROW_MAX).map((i) => card(i, open, { fid: id + ":" + i.key })), "", items2);
+      }).filter(Boolean);
+      return rows.length ? h("div", null, rows) : null;
     }
     function fillSlot(slot, el) {
       slot.innerHTML = "";
@@ -3163,6 +3650,16 @@
             fillSlot(slots.new, box);
           }, (e) => console.warn("Estrenos", e && e.message));
         }
+        if (slots.xmas && isSeason()) {
+          christmasMovies(src).then((list) => {
+            if (!list.length || !document.body.contains(slots.xmas)) return;
+            fillSlot(slots.xmas, rowEl("Pel\xEDculas de Navidad", "xmas", list.slice(0, ROW_MAX).map((i) => card(i, open, { fid: "xmas:" + i.key })), "xmas-row", list));
+          }, (e) => console.warn("Navidad", e && e.message));
+        }
+        Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => pullFromTrakt(profile, a.concat(b))).then((changed) => {
+          if (changed) refreshSeenBadges(content);
+        }, () => {
+        });
         if (slots.rec) {
           getRecs().then((list) => {
             if (!list.length || !document.body.contains(slots.rec)) return;
@@ -3238,6 +3735,8 @@
         const watched = {};
         const hist = S.history(profile.id);
         hist.forEach((x) => watched[x.key] = 1);
+        const seenAll = S.seen(profile.id);
+        Object.keys(seenAll).forEach((k) => watched[k.split(":")[0]] = 1);
         const prog = S.progress(profile.id);
         Object.keys(prog).forEach((k) => watched[k] = 1);
         const out = [];
@@ -3345,7 +3844,7 @@
     function recommended() {
       return __async(this, null, function* () {
         const recs = yield recommendations(profile);
-        const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+        const norm2 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
         const found = { movie: [], series: [] };
         for (const kind of ["movie", "series"]) {
           const list = recs[kind];
@@ -3355,14 +3854,14 @@
           const byTitle = {};
           cat.forEach((i) => {
             if (i.tmdb) byTmdb[String(i.tmdb)] = i;
-            const k = norm(i.title);
+            const k = norm2(i.title);
             (byTitle[k] = byTitle[k] || []).push(i);
           });
           const find = (r) => {
             if (r.tmdb && byTmdb[String(r.tmdb)]) return byTmdb[String(r.tmdb)];
             const names = [r.title].concat(r.titlesEs || []);
             for (const n of names) {
-              const c = byTitle[norm(n)];
+              const c = byTitle[norm2(n)];
               if (!c) continue;
               const m = c.filter((i) => !i.year || !r.year || Math.abs(i.year - r.year) <= 1)[0];
               if (m) return m;
@@ -3450,16 +3949,80 @@
         choose(browseCat[kind] && btns[browseCat[kind]] ? browseCat[kind] : cats[0].id, false);
       });
     }
+    let listSel = "fav";
+    function drawLists() {
+      const side = h("div", { class: "cat-list vscroll" });
+      const grid = h("div", { class: "grid vscroll" });
+      content.appendChild(h("div", { class: "browse lists-tab" }, side, grid));
+      const lists = S.lists(profile.id);
+      if (!lists.some((l) => l.id === listSel)) listSel = "fav";
+      const showGrid = () => {
+        const items2 = S.listItems(profile.id, listSel).filter(src.allowed);
+        if (!items2.length) {
+          grid.innerHTML = "";
+          grid.appendChild(h(
+            "div",
+            { class: "empty small-empty" },
+            h("h2", null, "Esta lista est\xE1 vac\xEDa"),
+            h("p", null, "Abre una pel\xEDcula o serie y pulsa \xABFavoritos\xBB o \xABListas\xBB para guardarla aqu\xED.")
+          ));
+        } else fillGrid(grid, items2, open);
+      };
+      lists.forEach((l) => {
+        const n = S.listItems(profile.id, l.id).filter(src.allowed).length;
+        const b = h("button", { class: "cat" + (l.id === listSel ? " on" : ""), f: "list-" + l.id, onclick: () => {
+          if (listSel === l.id) {
+            const f = grid.querySelector("[data-f]");
+            if (f) focusEl(f);
+            return;
+          }
+          listSel = l.id;
+          drawTab();
+          focusEl(content.querySelector('[data-fid="list-' + l.id + '"]'));
+        } }, l.id === "fav" ? icon("heart") : null, l.name, h("span", { class: "cat-count" }, String(n)));
+        side.appendChild(b);
+      });
+      side.appendChild(h(
+        "div",
+        { class: "list-tools" },
+        h("button", { class: "chip small", f: "list-new", onclick: () => askText("Nueva lista", "", "Crear", (name) => {
+          const l = S.createList(profile.id, name);
+          listSel = l.id;
+          toast("Lista \xAB" + name + "\xBB creada. A\xF1ade t\xEDtulos desde su ficha con el bot\xF3n \xABListas\xBB.");
+          drawTab();
+          focusEl(content.querySelector('[data-fid="list-' + l.id + '"]'));
+        }) }, icon("plus"), "Nueva lista"),
+        listSel !== "fav" ? h("button", { class: "chip small", f: "list-rename", onclick: () => {
+          const l = S.getList(profile.id, listSel);
+          askText("Cambiar nombre", l.name, "Guardar", (name) => {
+            S.renameList(profile.id, l.id, name);
+            drawTab();
+            focusEl(content.querySelector('[data-fid="list-' + l.id + '"]'));
+          });
+        } }, icon("edit"), "Renombrar") : null,
+        listSel !== "fav" ? h("button", { class: "chip small", f: "list-delete", onclick: () => {
+          const l = S.getList(profile.id, listSel);
+          confirmBox("\xBFBorrar la lista \xAB" + l.name + "\xBB? Los t\xEDtulos no se borran del servidor.", "Borrar", () => {
+            S.deleteList(profile.id, l.id);
+            listSel = "fav";
+            toast("Lista borrada");
+            drawTab();
+            focusEl(content.querySelector('[data-fid="list-fav"]'));
+          });
+        } }, icon("trash"), "Borrar") : null
+      ));
+      showGrid();
+    }
     function drawSearch() {
       const input = h("input", { class: "search-input", f: "search-input", type: "search", placeholder: "T\xEDtulo de pel\xEDcula o serie\u2026", value: searchQ });
       const grid = h("div", { class: "grid vscroll" });
       content.appendChild(h("div", { class: "search" }, input, grid));
       let pool = null;
       const loadPool = () => pool || (pool = Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => a.concat(b)));
-      const norm = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const norm2 = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
       const run = debounce(() => __async(null, null, function* () {
         searchQ = input.value;
-        const q = norm(input.value.trim());
+        const q = norm2(input.value.trim());
         grid.innerHTML = "";
         if (q.length < 2) {
           grid.appendChild(h("p", { class: "muted" }, "Escribe al menos 2 letras."));
@@ -3469,7 +4032,7 @@
         try {
           const all = yield loadPool();
           if (searchQ !== input.value) return;
-          const res = all.filter((i) => norm(i.title).indexOf(q) >= 0).slice(0, 150);
+          const res = all.filter((i) => norm2(i.title).indexOf(q) >= 0).slice(0, 150);
           if (!res.length) {
             grid.innerHTML = "";
             grid.appendChild(h("p", { class: "muted" }, "No se encontr\xF3 nada."));

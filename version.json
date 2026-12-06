@@ -1,8 +1,8 @@
 {
-  "web": 1796600302,
+  "web": 1796601226,
   "android": 2,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Recomendaciones en segunda fila y botón «Ver más» al final de cada fila",
-  "date": "2026-12-06T23:38:22.000Z"
+  "notes": "Fila de películas de Navidad, botón «Visto» que se guarda en Trakt y listas propias (Favoritos y las que crees) en la pestaña Mis listas",
+  "date": "2026-12-06T23:53:46.000Z"
 }
