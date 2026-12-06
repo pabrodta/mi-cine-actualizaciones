@@ -878,7 +878,7 @@
   var LAST = "mc.upd.last";
   var SEEN_APK = "mc.upd.apkseen";
   var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796594499 : 0;
+  var built = true ? 1796599330 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -1445,7 +1445,11 @@
     const c = S.cfg() || {};
     return { id: (c.traktId || "").trim(), secret: (c.traktSecret || "").trim() };
   }
-  var traktReady = () => !!(creds().id && creds().secret);
+  var traktReady = () => !!creds().id;
+  function withSecret(o) {
+    if (creds().secret) o.client_secret = creds().secret;
+    return o;
+  }
   var mode = () => (S.cfg() || {}).traktMode === "shared" ? "shared" : "each";
   function setMode(m) {
     const c = S.cfg();
@@ -1504,23 +1508,40 @@
     fresh.traktOff = !!off;
     S.saveProfile(fresh);
   }
-  function req(method, path, body, token2) {
+  function req(method, path, body, token2, base2) {
     const headers = { "Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": creds().id };
     if (token2) headers.Authorization = "Bearer " + token2;
-    return fetchJson(BASE() + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
+    return fetchJson((base2 || BASE()) + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
+  }
+  var AUTH_ALT = "https://auth.trakt.tv";
+  var authBase = null;
+  function authReq(path, body) {
+    return __async(this, null, function* () {
+      if (authBase) return req("POST", path, body, null, authBase);
+      try {
+        return yield req("POST", path, body);
+      } catch (e) {
+        const moved = !window.MICINE_TRAKT_BASE && (e.status === 404 || e.status === 405 || e.status === 301 || !e.status);
+        if (!moved) throw e;
+        const r = yield req("POST", path, body, null, AUTH_ALT);
+        authBase = AUTH_ALT;
+        return r;
+      }
+    });
   }
   function deviceCode() {
-    return req("POST", "/oauth/device/code", { client_id: creds().id });
+    return authReq("/oauth/device/code", { client_id: creds().id });
   }
   function pollToken(code) {
     return __async(this, null, function* () {
       try {
-        return yield req("POST", "/oauth/device/token", { code, client_id: creds().id, client_secret: creds().secret });
+        return yield authReq("/oauth/device/token", withSecret({ code, client_id: creds().id }));
       } catch (e) {
         if (e.status === 400 || e.status === 429) return null;
         if (e.status === 410) throw new Error("El c\xF3digo caduc\xF3. Int\xE9ntalo de nuevo.");
         if (e.status === 418) throw new Error("Se rechaz\xF3 la conexi\xF3n en Trakt.");
-        if (e.status === 404) throw new Error("C\xF3digo no v\xE1lido. Revisa el Client ID y el Client Secret.");
+        if (e.status === 404) throw new Error("C\xF3digo no v\xE1lido. Revisa el Client ID.");
+        if (e.status === 401) throw new Error("Trakt no acept\xF3 la app. Revisa el Client ID (y el Client Secret, si tu app tiene).");
         throw e;
       }
     });
@@ -1550,7 +1571,7 @@
       a.set(null);
       if (t && t.access_token) {
         try {
-          yield req("POST", "/oauth/revoke", { token: t.access_token, client_id: creds().id, client_secret: creds().secret });
+          yield authReq("/oauth/revoke", withSecret({ token: t.access_token, client_id: creds().id }));
         } catch (e) {
         }
       }
@@ -1562,13 +1583,12 @@
       if (!t || !t.access_token) return null;
       if (t.expires_at - Date.now() < 24 * 3600 * 1e3 && t.refresh_token) {
         try {
-          const r = yield req("POST", "/oauth/token", {
+          const r = yield authReq("/oauth/token", withSecret({
             refresh_token: t.refresh_token,
             client_id: creds().id,
-            client_secret: creds().secret,
             redirect_uri: OOB,
             grant_type: "refresh_token"
-          });
+          }));
           const nt = Object.assign(tokenData(r), { user: t.user });
           a.set(nt);
           return nt.access_token;
@@ -2603,7 +2623,7 @@
         const tmdb2 = h("input", { f: "tmdb", type: "text", value: cfg.tmdbKey || "", placeholder: "Clave de API de TMDB (opcional)" });
         const tmdbMsg = h("div", { class: "form-msg" });
         const traktId = h("input", { f: "trakt-id", type: "text", value: cfg.traktId || "", placeholder: "Client ID de Trakt" });
-        const traktSecret = h("input", { f: "trakt-secret", type: "text", value: cfg.traktSecret || "", placeholder: "Client Secret de Trakt" });
+        const traktSecret = h("input", { f: "trakt-secret", type: "text", value: cfg.traktSecret || "", placeholder: "Client Secret (solo si tu app lo tiene)" });
         return h(
           "div",
           { class: "screen vscroll" },
@@ -2641,13 +2661,13 @@
                 replace(SettingsScreen(curFid()));
               }) }, "Quitar PIN") : null
             ),
-            h("h2", null, "Filtro por edad (recomendado)"),
+            h("h2", null, "Filtro por edad: clave de TMDB (opcional)"),
             h(
               "p",
               { class: "muted" },
-              "Para saber la edad recomendada de cada pel\xEDcula y serie, la app consulta TMDB, una base de datos p\xFAblica y gratuita. ",
-              "Crea una cuenta gratis en themoviedb.org, ve a Ajustes \u2192 API, pide una clave y p\xE9gala aqu\xED. ",
-              "Sin clave, los ni\xF1os ver\xE1n todo lo que haya en las categor\xEDas que elegiste para ellos."
+              "Con un servidor Emby no hace falta: Emby ya dice la edad recomendada de cada t\xEDtulo y la app la usa. ",
+              "La clave de TMDB (themoviedb.org, gratis) solo sirve para los t\xEDtulos que no traigan edad, o con servidores que no la den. ",
+              "Sin edad y sin clave, los ni\xF1os ver\xE1n lo que haya en las categor\xEDas que elegiste para ellos."
             ),
             tmdb2,
             tmdbMsg,
@@ -2685,8 +2705,9 @@
               { class: "muted" },
               "Lo que se vea en la app se apunta solo en Trakt (trakt.tv), y Trakt te recomienda pel\xEDculas y series seg\xFAn lo que ves. ",
               'Con "Cada perfil la suya", cada persona tiene su historial y sus recomendaciones; un perfil como "Juntos" puede guardar en las cuentas de los dos. ',
-              "Primero, una sola vez: en trakt.tv entra a Settings \u2192 Your API Apps \u2192 New Application, ponle cualquier nombre, ",
-              'en "Redirect uri" escribe urn:ietf:wg:oauth:2.0:oob y guarda. Copia aqu\xED el Client ID y el Client Secret.'
+              "Primero, una sola vez: entra en developer.trakt.tv (con tu cuenta de Trakt y conectando GitHub), crea una app con cualquier nombre ",
+              'y, si te pide "Redirect URI", escribe urn:ietf:wg:oauth:2.0:oob. Copia aqu\xED el Client ID. ',
+              "Las apps nuevas no tienen Client Secret: deja ese campo vac\xEDo."
             ),
             traktId,
             traktSecret,
@@ -2698,7 +2719,7 @@
                 c.traktId = traktId.value.trim();
                 c.traktSecret = traktSecret.value.trim();
                 S.setCfg(c);
-                toast(c.traktId && c.traktSecret ? "Datos de Trakt guardados" : "Trakt desactivado");
+                toast(c.traktId ? "Datos de Trakt guardados" : "Trakt desactivado");
                 replace(SettingsScreen(curFid()));
               } }, "Guardar datos de Trakt")
             ),

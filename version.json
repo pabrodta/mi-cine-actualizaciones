@@ -1,8 +1,8 @@
 {
-  "web": 1796594499,
+  "web": 1796599330,
   "android": 2,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "No guardar app/bundle.js en el repositorio (se genera al compilar)",
-  "date": "2026-12-06T22:01:39.000Z"
+  "notes": "Trakt funciona con las apps nuevas (solo Client ID, sin Client Secret)",
+  "date": "2026-12-06T23:22:10.000Z"
 }
