@@ -919,3 +919,133 @@ html.nogap .rc-row > * + * { margin-left: 1.6rem; }
 .cred { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; }
 .cred > .muted { margin-right: .2em; }
 .cred-chip { font-size: .9em; padding: .3em .8em; }
+
+/* =====================================================================
+   LOGO
+   ===================================================================== */
+.brand { display: flex; align-items: center; }
+.brand-ico { display: block; border-radius: 22%; }
+.brand.big { justify-content: center; margin: 0 auto 1.6rem; }
+.brand.big .brand-ico { width: 11rem; height: 11rem; box-shadow: 0 0 3rem rgba(34, 211, 238, .22), 0 1.4rem 3rem rgba(0, 0, 0, .45); }
+.brand.logo.small { gap: .7rem; }
+.brand.logo.small .brand-ico { width: 2.9rem; height: 2.9rem; border-radius: 24%; }
+.brand-txt { font-weight: 800; letter-spacing: -.01em; }
+.brand-txt b { font-weight: 800; }
+.profiles-screen .brand.big .brand-ico { width: 8.5rem; height: 8.5rem; }
+.profiles-screen .brand.big { margin-bottom: .6rem; }
+.login-box .brand.big { margin-bottom: 1rem; }
+html.touch .brand.big .brand-ico { width: 7.5rem; height: 7.5rem; }
+html.touch .profiles-screen .brand.big .brand-ico { width: 6rem; height: 6rem; }
+html.touch .brand.logo.small .brand-ico { width: 2.4rem; height: 2.4rem; }
+
+/* =====================================================================
+   TEMA MICINE (el de la marca, predeterminado)
+   Azul noche, superficies pizarra con bordes finos, cian luminoso para lo activo
+   y dorado solo para valoraciones y destacados.
+   ===================================================================== */
+body.theme-micine {
+  /* Fichas de diseño (tokens) */
+  --bg-primary: #070D14;
+  --bg-secondary: #0B131E;
+  --surface-card: #101B29;
+  --surface-raised: #162436;
+  --surface-hover: #1C2E44;
+  --border-hairline: rgba(125, 211, 252, .14);
+  --border-strong: rgba(125, 211, 252, .28);
+  --accent-primary: #22D3EE;
+  --accent-secondary: #38BDF8;
+  --accent-deep: #0284C7;
+  --accent-light: #67E8F9;
+  --accent-gradient: linear-gradient(135deg, #67E8F9 0%, #22D3EE 45%, #0284C7 100%);
+  --accent-glow: 0 0 0 .22rem rgba(34, 211, 238, .9), 0 0 2.2rem rgba(34, 211, 238, .45);
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+  --success: #10B981;
+  --highlight: #FBBF24;
+  --highlight-soft: #FDE68A;
+  --danger-color: #F87171;
+
+  /* Variables que usa toda la app */
+  --bg: var(--bg-primary);
+  --bg-grad: radial-gradient(ellipse 90% 60% at 50% -10%, rgba(2, 132, 199, .22) 0%, rgba(7, 13, 20, 0) 60%),
+             linear-gradient(180deg, #0B131E 0%, #070D14 55%, #070D14 100%);
+  --bg2: var(--surface-card); --bg3: var(--surface-raised); --panel: #0F1A28;
+  --text: var(--text-primary); --muted: var(--text-secondary);
+  --accent: var(--accent-primary); --accent2: var(--highlight); --accent-ink: #03141C;
+  --focus-bg: var(--accent-primary); --focus-ink: #03141C; --focus-ring: var(--accent-primary);
+  --line: var(--border-hairline); --input-bg: #0A121C;
+  --badge: var(--highlight); --badge-ink: #2A1E02; --avatar-ink: #03141C;
+  --ok: var(--success); --danger: var(--danger-color); --radius: .9rem;
+  --lift: 0 1.2rem 2.6rem rgba(0, 0, 0, .55); --panel-shadow: 0 2rem 5rem rgba(0, 0, 0, .7);
+  --hero-tag: var(--accent-light);
+  --hero-shade: linear-gradient(90deg, rgba(7, 13, 20, .94) 0%, rgba(7, 13, 20, .6) 42%, rgba(7, 13, 20, 0) 75%),
+                linear-gradient(0deg, #070D14 0%, rgba(7, 13, 20, .55) 28%, transparent 55%);
+  font-family: "Inter", "LG Smart UI", "Museo Sans", Roboto, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+/* Niños: la misma marca, un poco más clara y redondeada, con algo más de dorado */
+body.theme-micine.kids {
+  --bg-primary: #0A1626; --bg-secondary: #10213A;
+  --surface-card: #142A44; --surface-raised: #1B3655;
+  --bg-grad: radial-gradient(ellipse 90% 60% at 50% -10%, rgba(34, 211, 238, .26) 0%, rgba(10, 22, 38, 0) 60%),
+             radial-gradient(ellipse 60% 40% at 100% 100%, rgba(251, 191, 36, .1) 0%, transparent 60%),
+             linear-gradient(180deg, #10213A 0%, #0A1626 60%);
+  --panel: #12263F; --radius: 1.3rem; --text-secondary: #A9BCD3;
+}
+
+/* Logo con el nombre: "Mi" blanco, "Cine" cian */
+.theme-micine .brand-txt { color: var(--text-primary); }
+.theme-micine .brand-txt b, .theme-micine .logo b { color: var(--accent-primary); background: var(--accent-gradient); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+/* Números alineados: fechas, años, duración, valoración, tiempos */
+.theme-micine .meta, .theme-micine .card-sub, .theme-micine .p-times, .theme-micine .rc-times, .theme-micine .log-t, .theme-micine .ep-num { font-variant-numeric: tabular-nums; }
+
+/* Botones y pastillas */
+.theme-micine .btn { background: var(--surface-raised); border: 1px solid var(--border-hairline); }
+.theme-micine .btn.primary { background: var(--accent-gradient); color: var(--accent-ink); border-color: transparent; box-shadow: 0 .6rem 1.6rem rgba(34, 211, 238, .25); }
+.theme-micine .btn.ghost { background: transparent; border: 1px solid var(--border-strong); }
+.theme-micine .btn.on { color: var(--accent-light); border-color: rgba(34, 211, 238, .45); background: rgba(34, 211, 238, .1); }
+.theme-micine .btn:focus { background: var(--accent-primary); color: var(--focus-ink); border-color: transparent; box-shadow: var(--accent-glow); }
+.theme-micine .chip { background: var(--surface-raised); border: 1px solid var(--border-hairline); }
+.theme-micine .chip.on { background: rgba(34, 211, 238, .16); color: var(--accent-light); border-color: rgba(34, 211, 238, .55); }
+.theme-micine .chip:focus { background: var(--accent-primary); color: var(--focus-ink); border-color: transparent; box-shadow: var(--accent-glow); }
+
+/* Barra superior y pestañas */
+.theme-micine .home .topbar { background: linear-gradient(180deg, rgba(7, 13, 20, .92) 0%, rgba(7, 13, 20, 0) 100%); }
+.theme-micine .tab { color: var(--text-secondary); font-weight: 600; }
+.theme-micine .tab.on { background: rgba(34, 211, 238, .14); color: var(--accent-light); box-shadow: inset 0 0 0 1px rgba(34, 211, 238, .35); }
+.theme-micine .tab:focus, .theme-micine .tab.on:focus { background: var(--accent-primary); color: var(--focus-ink); box-shadow: var(--accent-glow); }
+
+/* Carátulas: esquinas suaves, elevación ligera y borde cian al enfocar */
+.theme-micine .card .poster { border-radius: .9rem; box-shadow: 0 .6rem 1.4rem rgba(0, 0, 0, .45), 0 0 0 1px var(--border-hairline); }
+.theme-micine .card:focus { transform: scale(1.08); }
+.theme-micine .card:focus .poster { box-shadow: var(--accent-glow), 0 1.6rem 3rem rgba(0, 0, 0, .6); }
+.theme-micine .card:focus .card-title { color: var(--text-primary); }
+.theme-micine .row h2, .theme-micine .row-title { color: var(--text-primary); letter-spacing: .005em; }
+.theme-micine .row-title:focus { color: var(--accent-light); }
+
+/* Progreso, valoraciones y destacados */
+.theme-micine .pbar { background: rgba(148, 163, 184, .18); }
+.theme-micine .pbar i { background: linear-gradient(90deg, #0284C7, #22D3EE); box-shadow: 0 0 .6rem rgba(34, 211, 238, .55); }
+.theme-micine .meta .star { color: var(--highlight); }
+
+/* Ventanas y paneles: pizarra con borde fino */
+.theme-micine .modal { background: linear-gradient(180deg, #132235 0%, #0F1A28 100%); border: 1px solid var(--border-hairline); }
+.theme-micine input, .theme-micine select, .theme-micine textarea { border-color: var(--border-hairline); }
+.theme-micine input:focus { border-color: var(--accent-primary); box-shadow: 0 0 0 .2rem rgba(34, 211, 238, .3); }
+.theme-micine .theme-card { border: 1px solid var(--border-hairline); }
+.theme-micine .theme-card.on { border: 2px solid var(--accent-primary); }
+
+/* Ficha de una película o serie */
+.theme-micine .detail-bg { opacity: .32; }
+.theme-micine .detail-bg::after { background: linear-gradient(to bottom, rgba(7, 13, 20, .2) 20%, var(--bg-primary)), linear-gradient(90deg, rgba(7, 13, 20, .85) 0%, transparent 70%); }
+.theme-micine .detail-poster { box-shadow: 0 1.8rem 4rem rgba(0, 0, 0, .65), 0 0 0 1px var(--border-hairline); }
+
+/* Perfiles */
+.theme-micine .profile:focus .avatar { box-shadow: var(--accent-glow); }
+
+/* Vista previa en Ajustes → Tema */
+.t-micine .theme-preview { background: radial-gradient(ellipse at 50% 0%, #0f3550 0%, #070D14 70%); }
+.t-micine .theme-preview i:nth-child(1) { background: linear-gradient(135deg, #67E8F9, #0284C7); }
+.t-micine .theme-preview i:nth-child(2) { background: #162436; box-shadow: inset 0 0 0 1px rgba(125, 211, 252, .3); }
+.t-micine .theme-preview i:nth-child(3) { background: #FBBF24; }

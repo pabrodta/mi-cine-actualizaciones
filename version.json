@@ -1,8 +1,8 @@
 {
-  "web": 1796678331,
-  "android": 16,
+  "web": 1796679108,
+  "android": 17,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Trakt: el enlace se abre en el navegador del móvil y el código ya va copiado, solo hay que pegarlo (app de Android 16)",
-  "date": "2026-12-07T21:18:51.000Z"
+  "notes": "Nuevo tema MiCine con los colores del logo, y el logo nuevo en la app, los iconos de Android, Google TV y la tele LG (app de Android 17)",
+  "date": "2026-12-07T21:31:48.000Z"
 }
