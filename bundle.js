@@ -922,7 +922,7 @@
   // src/log.js
   var KEY2 = "mc.log";
   var MAX = 150;
-  var version = true ? 1796677121 : 0;
+  var version = true ? 1796677730 : 0;
   var uploader = null;
   var upT = null;
   var where = () => "";
@@ -4122,7 +4122,7 @@
   var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796677121 : 0;
+  var built = true ? 1796677730 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -5244,21 +5244,21 @@
         body.appendChild(h("p", null, "Con el m\xF3vil o el ordenador entra en"));
         body.appendChild(h("a", { class: "trakt-url", href: url, target: "_blank", rel: "noopener", onclick: (e) => {
           e.preventDefault();
-          if (!openLink(url)) toast("Abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil o el ordenador");
+          goTrakt();
         } }, url.replace(/^https?:\/\//, "")));
         body.appendChild(h("p", null, "inicia sesi\xF3n (en una ventana de inc\xF3gnito si conectas la cuenta de otra persona) y escribe este c\xF3digo:"));
         body.appendChild(h("div", { class: "trakt-code", title: "Toca para copiar", onclick: () => copyCode() }, d.user_code));
         const copyCode = () => copyText(d.user_code).then((ok) => toast(ok ? "C\xF3digo " + d.user_code + " copiado" : "No se pudo copiar: escr\xEDbelo a mano"));
-        body.appendChild(h(
-          "div",
-          { class: "btns center" },
-          h("button", { class: "btn primary", f: "tr-copy", onclick: copyCode }, icon("copy"), "Copiar c\xF3digo"),
-          h("button", { class: "btn", f: "tr-open", onclick: () => {
-            copyText(d.user_code);
-            if (openLink(url)) toast("C\xF3digo copiado: p\xE9galo en la p\xE1gina de Trakt");
-            else toast("Esta tele no tiene navegador: abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil");
-          } }, icon("link"), "Copiar y abrir Trakt")
-        ));
+        function goTrakt() {
+          copyText(d.user_code).then((ok) => {
+            if (openLink(url)) toast(ok ? "C\xF3digo copiado: p\xE9galo en Trakt y vuelve aqu\xED" : "Escribe el c\xF3digo " + d.user_code + " en Trakt y vuelve aqu\xED");
+            else toast("Este aparato no tiene navegador: abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil");
+          });
+        }
+        const touch = document.documentElement.classList.contains("touch");
+        const openBtn = h("button", { class: "btn" + (touch ? " primary" : ""), f: "tr-open", onclick: goTrakt }, icon("link"), "Copiar c\xF3digo y abrir Trakt");
+        const copyBtn = h("button", { class: "btn" + (touch ? "" : " primary"), f: "tr-copy", onclick: copyCode }, icon("copy"), "Copiar c\xF3digo");
+        body.appendChild(h("div", { class: "btns center" }, touch ? [openBtn, copyBtn] : [copyBtn, openBtn]));
         const status = h("p", { class: "muted small" }, "Esperando\u2026");
         body.appendChild(status);
         const until = Date.now() + (d.expires_in || 600) * 1e3;

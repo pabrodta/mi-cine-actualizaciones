@@ -1,8 +1,8 @@
 {
-  "web": 1796677730,
-  "android": 15,
+  "web": 1796678331,
+  "android": 16,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Las películas y series repetidas en el servidor (dos copias) salen una sola vez en la saga, las filas y las búsquedas",
-  "date": "2026-12-07T21:08:50.000Z"
+  "notes": "Trakt: el enlace se abre en el navegador del móvil y el código ya va copiado, solo hay que pegarlo (app de Android 16)",
+  "date": "2026-12-07T21:18:51.000Z"
 }
