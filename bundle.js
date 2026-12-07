@@ -54,6 +54,7 @@
     check: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
     search: '<path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>',
     mic: '<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9h-1.7z"/>',
+    chat: '<path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2zm2 5v2h4V9H6zm6 0v2h6V9h-6zm-6 4v2h8v-2H6zm10 0v2h2v-2h-2z"/>',
     menu: '<path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>',
     close: '<path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/>',
     clock: '<path d="M13 3a9 9 0 0 0-9 9H1l3.9 3.9.1.1L9 12H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8H12z"/>',
@@ -83,12 +84,12 @@
   function icon(name, cls) {
     return h("span", { class: "ico " + (cls || ""), html: '<svg viewBox="0 0 24 24" fill="currentColor">' + P[name] + "</svg>" });
   }
-  function debounce(fn, ms) {
+  function debounce(fn, ms2) {
     let t;
     return function() {
       const args = arguments;
       clearTimeout(t);
-      t = setTimeout(() => fn.apply(null, args), ms);
+      t = setTimeout(() => fn.apply(null, args), ms2);
     };
   }
   function fmtTime(sec) {
@@ -178,7 +179,7 @@
     },
     deleteProfile(id) {
       save("mc.profiles", load("mc.profiles", []).filter((p) => p.id !== id));
-      ["prog", "list", "lists", "seen", "hist", "sort", "bsort", "filt", "shist"].forEach((x) => remove("mc." + x + "." + id));
+      ["prog", "list", "lists", "seen", "hist", "sort", "bsort", "filt", "shist", "tlang"].forEach((x) => remove("mc." + x + "." + id));
     },
     // ---------- Superadministrador y PIN de cada perfil ----------
     // El PIN "de padres" (S.pin) es el del superadministrador: sirve para todo.
@@ -474,6 +475,127 @@
     return { ok, lost };
   }
 
+  // src/lang.js
+  var AUDIO = [["es", "Espa\xF1ol (Espa\xF1a)"], ["en", "Ingl\xE9s (versi\xF3n original)"]];
+  var SUBS = [["auto", "Autom\xE1ticos"], ["es", "En espa\xF1ol"], ["en", "En ingl\xE9s"], ["off", "Sin subt\xEDtulos"]];
+  var SUBS_HINT = "Autom\xE1ticos: subt\xEDtulos en espa\xF1ol solo cuando no hay audio en espa\xF1ol (y los forzados, para las partes en otro idioma).";
+  function prefs(profile) {
+    const f = profile && (S.profile(profile.id) || profile) || {};
+    const l = f.lang || {};
+    return { audio: l.audio === "en" ? "en" : "es", subs: ["es", "en", "off"].indexOf(l.subs) >= 0 ? l.subs : "auto" };
+  }
+  function setPrefs(profile, p) {
+    const f = S.profile(profile.id) || profile;
+    f.lang = Object.assign(prefs(f), p);
+    profile.lang = f.lang;
+    S.saveProfile(f);
+  }
+  var pickKey = (pid) => "mc.tlang." + pid;
+  var titlePick = (profile, item) => load(pickKey(profile.id), {})[item.key] || null;
+  function setTitlePick(profile, item, pick) {
+    const all = load(pickKey(profile.id), {});
+    if (pick) all[item.key] = Object.assign({ ts: Date.now() }, pick);
+    else delete all[item.key];
+    Object.keys(all).sort((a, b) => all[b].ts - all[a].ts).slice(80).forEach((k) => delete all[k]);
+    save(pickKey(profile.id), all);
+  }
+  var low = (s) => String(s || "").toLowerCase();
+  var txt = (s) => low([s.Title, s.DisplayTitle, s.DisplayLanguage].filter(Boolean).join(" "));
+  function langOf(s) {
+    const l = low(s.Language);
+    const t = txt(s);
+    if (/^(spa|es|esp|cas|spanish)(-|$)/.test(l) || /español|espanol|castellano|spanish|latino/.test(t)) return "es";
+    if (/^(eng|en|english)(-|$)/.test(l) || /english|inglés|ingles/.test(t)) return "en";
+    return l || "und";
+  }
+  function spainScore(s) {
+    const t = txt(s) + " " + low(s.Language);
+    if (/latino|latin|latam|lat\b|mex|hispanoam|es-419|es-mx|américa|america/.test(t)) return -2;
+    if (/castellano|españa|espana|spain|es-es|europe|cast\b/.test(t)) return 2;
+    return 0;
+  }
+  var isText = (s) => s.IsTextSubtitleStream === true || s.IsTextSubtitleStream == null && /srt|subrip|ass|ssa|vtt|webvtt|mov_text|text|smi|sub$/i.test(s.Codec || "");
+  var forced = (s) => !!s.IsForced || /forz|forced/.test(txt(s));
+  var NAMES = { es: "Espa\xF1ol", en: "Ingl\xE9s", fr: "Franc\xE9s", fre: "Franc\xE9s", fra: "Franc\xE9s", ger: "Alem\xE1n", deu: "Alem\xE1n", de: "Alem\xE1n", ita: "Italiano", it: "Italiano", jpn: "Japon\xE9s", ja: "Japon\xE9s", por: "Portugu\xE9s", pt: "Portugu\xE9s", cat: "Catal\xE1n", ca: "Catal\xE1n", kor: "Coreano", chi: "Chino", zho: "Chino", rus: "Ruso", und: "Desconocido" };
+  function label(s) {
+    const g = langOf(s);
+    let n = NAMES[g] || (s.DisplayLanguage || s.Language || "Pista " + s.Index);
+    if (g === "es") {
+      const sc = spainScore(s);
+      if (sc > 0) n += " (Espa\xF1a)";
+      else if (sc < 0) n += " (Latino)";
+    }
+    const extra = [];
+    if (s.Type === "Subtitle" && forced(s)) extra.push("forzados");
+    if (s.Type === "Subtitle" && !isText(s)) extra.push("imagen");
+    if (s.Type === "Audio" && s.Channels) extra.push(s.Channels >= 6 ? "5.1" : s.Channels === 2 ? "est\xE9reo" : s.Channels + " canales");
+    if (s.Type === "Audio" && /comment|comentario/.test(txt(s))) extra.push("comentarios");
+    return n + (extra.length ? " \xB7 " + extra.join(", ") : "");
+  }
+  function bestOf(list, want) {
+    const m = list.filter((s) => langOf(s) === want && !/comment|comentario/.test(txt(s)));
+    if (!m.length) return null;
+    const tx = (s) => s.Type === "Subtitle" && isText(s) ? 1 : 0;
+    return m.slice().sort((a, b) => tx(b) - tx(a) || (want === "es" ? spainScore(b) - spainScore(a) : 0) || (b.IsDefault ? 1 : 0) - (a.IsDefault ? 1 : 0) || a.Index - b.Index)[0];
+  }
+  function choose(streams, pref, pick) {
+    const audios = (streams || []).filter((s) => s.Type === "Audio");
+    const subs = (streams || []).filter((s) => s.Type === "Subtitle");
+    const defAudio = audios.filter((s) => s.IsDefault)[0] || audios[0] || null;
+    let audio = null;
+    let sub = null;
+    if (pick && pick.a != null) audio = audios.filter((s) => s.Index === pick.a)[0] || null;
+    if (!audio) audio = bestOf(audios, pref.audio) || (pref.audio === "en" ? null : null) || defAudio;
+    if (pick && pick.s != null) {
+      sub = pick.s < 0 ? null : subs.filter((s) => s.Index === pick.s)[0] || null;
+    } else if (pref.subs === "off") {
+      sub = null;
+    } else {
+      const full = subs.filter((s) => !forced(s));
+      if (pref.subs === "es" || pref.subs === "en") sub = bestOf(full, pref.subs) || bestOf(subs, pref.subs);
+      else {
+        const audioLang = audio ? langOf(audio) : "und";
+        if (audioLang === "es") sub = bestOf(subs.filter(forced), "es");
+        else sub = bestOf(full, "es") || bestOf(subs, "es");
+      }
+    }
+    return { audio, sub, defAudio, audios, subs, textSub: !sub || isText(sub) };
+  }
+  function ms(t) {
+    const p = t.trim().replace(",", ".").split(":");
+    let s = 0;
+    p.forEach((x) => s = s * 60 + parseFloat(x));
+    return Math.round(s * 1e3);
+  }
+  function parseVtt(text) {
+    const out = [];
+    const blocks = String(text || "").replace(/\r/g, "").split(/\n\n+/);
+    blocks.forEach((b) => {
+      const lines = b.split("\n");
+      const i = lines.findIndex((l) => l.indexOf("-->") >= 0);
+      if (i < 0) return;
+      const [a, z] = lines[i].split("-->");
+      const body = lines.slice(i + 1).join("\n").replace(/<[^>]+>/g, "").replace(/\{\\[^}]*\}/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").trim();
+      if (body) out.push({ a: ms(a), z: ms(z.trim().split(/\s+/)[0]), t: body });
+    });
+    return out.sort((x, y) => x.a - y.a);
+  }
+  function cueAt(cues, tMs) {
+    let lo = 0;
+    let hi = cues.length - 1;
+    let f = -1;
+    while (lo <= hi) {
+      const m = lo + hi >> 1;
+      if (cues[m].a <= tMs) {
+        f = m;
+        lo = m + 1;
+      } else hi = m - 1;
+    }
+    const out = [];
+    for (let i = f; i >= 0 && i > f - 4; i--) if (cues[i].z > tMs) out.unshift(cues[i].t);
+    return out.join("\n");
+  }
+
   // src/api.js
   var C = null;
   var mem = {};
@@ -488,10 +610,10 @@
     return s.replace(/\/+$/, "");
   }
   var enc = encodeURIComponent;
-  function fetchJson(url, opts, ms) {
+  function fetchJson(url, opts, ms2) {
     const real = USE_PROXY && !/^\//.test(url) ? "/proxy?u=" + enc(url) : url;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error("El servidor tarda demasiado en responder")), ms || 3e4);
+      const t = setTimeout(() => reject(new Error("El servidor tarda demasiado en responder")), ms2 || 3e4);
       fetch(real, opts).then((r) => {
         if (!r.ok) {
           const err = new Error("Error del servidor (" + r.status + ")");
@@ -499,10 +621,10 @@
           throw err;
         }
         return r.text();
-      }).then((txt) => {
+      }).then((txt2) => {
         clearTimeout(t);
         try {
-          resolve(txt ? JSON.parse(txt) : null);
+          resolve(txt2 ? JSON.parse(txt2) : null);
         } catch (e) {
           reject(new Error("Respuesta no v\xE1lida del servidor"));
         }
@@ -874,35 +996,81 @@
   function staticUrl(id, src, playSession) {
     return serverBase() + "/emby/Videos/" + id + "/stream" + (src && src.Container ? "." + src.Container.split(",")[0] : "") + "?Static=true" + (src ? "&MediaSourceId=" + enc(src.Id) : "") + "&X-Emby-Token=" + enc(C.token) + "&DeviceId=" + enc(deviceId()) + (playSession ? "&PlaySessionId=" + enc(playSession) : "");
   }
-  function ePlayUrl(id, startSec, native) {
+  function profileFor(native) {
+    if (!native && !(window.webOS || window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent))) return WEB_PROFILE;
+    const p = JSON.parse(JSON.stringify(WEB_PROFILE));
+    p.TranscodingProfiles[0].VideoCodec = "h264,hevc";
+    return p;
+  }
+  function ePlayUrl(id, startSec, native, opt) {
     return __async(this, null, function* () {
+      opt = opt || {};
+      const info = (extra) => ePost(
+        "/Items/" + id + "/PlaybackInfo",
+        "UserId=" + enc(C.userId) + "&StartTimeTicks=" + (native && !extra ? Math.floor((startSec || 0) * TICKS) : 0) + "&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=120000000" + (extra || ""),
+        JSON.stringify({ DeviceProfile: profileFor(native) }),
+        true
+      );
       let src = null;
       let session = null;
       try {
-        const d = yield ePost(
-          "/Items/" + id + "/PlaybackInfo",
-          "UserId=" + enc(C.userId) + "&StartTimeTicks=" + (native ? Math.floor((startSec || 0) * TICKS) : 0) + "&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=120000000",
-          JSON.stringify({ DeviceProfile: WEB_PROFILE }),
-          true
-        );
+        const d = yield info();
         src = d && d.MediaSources && d.MediaSources[0];
         session = d && d.PlaySessionId;
       } catch (e) {
         console.warn("PlaybackInfo", e && e.message);
       }
-      let url;
+      let url = null;
       let transcoding = false;
-      if (native || !src || src.SupportsDirectPlay || src.SupportsDirectStream || !src.TranscodingUrl) {
+      const ch = src && opt.pref ? choose(src.MediaStreams, opt.pref, opt.pick) : null;
+      const otherAudio = !!(ch && ch.audio && ch.defAudio && ch.audio.Index !== ch.defAudio.Index);
+      const burn = !!(ch && ch.sub && !ch.textSub);
+      if (otherAudio || burn) {
+        try {
+          const d2 = yield info("&MediaSourceId=" + enc(src.Id) + "&AudioStreamIndex=" + ch.audio.Index + (burn ? "&SubtitleStreamIndex=" + ch.sub.Index : "") + "&EnableDirectPlay=false&EnableDirectStream=false");
+          const s2 = d2 && d2.MediaSources && d2.MediaSources[0];
+          if (s2 && s2.TranscodingUrl) {
+            url = serverBase() + "/emby" + (s2.TranscodingUrl.charAt(0) === "/" ? "" : "/") + s2.TranscodingUrl.replace(/^\/emby/i, "");
+            if (!/AudioStreamIndex=/i.test(url)) url += "&AudioStreamIndex=" + ch.audio.Index;
+            if (burn && !/SubtitleStreamIndex=/i.test(url)) url += "&SubtitleStreamIndex=" + ch.sub.Index + "&SubtitleMethod=Encode";
+            session = d2.PlaySessionId || session;
+            transcoding = true;
+          }
+        } catch (e) {
+          console.warn("PlaybackInfo (idioma)", e && e.message);
+        }
+      }
+      if (url) {
+      } else if (native || !src || src.SupportsDirectPlay || src.SupportsDirectStream || !src.TranscodingUrl) {
         url = staticUrl(id, src, session);
       } else {
         url = serverBase() + "/emby" + (src.TranscodingUrl.charAt(0) === "/" ? "" : "/") + src.TranscodingUrl.replace(/^\/emby/i, "");
         transcoding = true;
       }
+      const subUrl = ch && ch.sub && ch.textSub && src ? serverBase() + "/emby/Videos/" + id + "/" + enc(src.Id) + "/Subtitles/" + ch.sub.Index + "/0/Stream.vtt?api_key=" + enc(C.token) : null;
       lastPlay = { id, src: src && src.Id, session, transcoding };
       const body = { ItemId: id, MediaSourceId: src && src.Id, PlaySessionId: session, PositionTicks: Math.floor((startSec || 0) * TICKS), PlayMethod: transcoding ? "Transcode" : "DirectPlay", CanSeek: true };
+      if (ch && ch.audio) body.AudioStreamIndex = ch.audio.Index;
+      if (ch) body.SubtitleStreamIndex = ch.sub ? ch.sub.Index : -1;
       ePost("/Sessions/Playing", "", JSON.stringify(body), true).catch(() => {
       });
-      return url;
+      return { url, subUrl, choice: ch, transcoding };
+    });
+  }
+  function fetchText(url, ms2) {
+    const real = USE_PROXY && !/^\//.test(url) ? "/proxy?u=" + enc(url) : url;
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("El servidor tarda demasiado")), ms2 || 2e4);
+      fetch(real).then((r) => {
+        if (!r.ok) throw new Error("Error " + r.status);
+        return r.text();
+      }).then((x) => {
+        clearTimeout(t);
+        resolve(x);
+      }, (e) => {
+        clearTimeout(t);
+        reject(e);
+      });
     });
   }
   function eStopped(posSec) {
@@ -949,9 +1117,9 @@
   };
   var movieInfo = (id) => isE() ? eMovieInfo(id) : xMovieInfo(id);
   var seriesInfo = (id) => isE() ? eSeriesInfo(id) : xSeriesInfo(id);
-  function playUrl(item, ep, startSec, native) {
-    if (isE()) return ePlayUrl(ep ? ep.id : item.id, startSec, native);
-    return Promise.resolve(ep ? xEpisodeUrl(ep) : xMovieUrl(item));
+  function playUrl(item, ep, startSec, native, opt) {
+    if (isE()) return ePlayUrl(ep ? ep.id : item.id, startSec, native, opt);
+    return Promise.resolve({ url: ep ? xEpisodeUrl(ep) : xMovieUrl(item), subUrl: null, choice: null });
   }
   function stopped(posSec) {
     if (isE()) eStopped(posSec);
@@ -1095,7 +1263,7 @@
     } catch (e) {
     }
   }
-  var SYNC = /^mc\.(cfg|profiles|pin|theme|groups|devreq|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt|shist)\.[a-z0-9]+)$/i;
+  var SYNC = /^mc\.(cfg|profiles|pin|theme|groups|devreq|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt|shist|tlang)\.[a-z0-9]+)$/i;
   var isSynced = (k) => SYNC.test(k);
   var fieldOf = (k) => k.replace(/\./g, "__");
   var keyOf = (f) => f.replace(/__/g, ".");
@@ -1615,11 +1783,11 @@
       if (!document.hidden) tick();
     });
   }
-  function pullQuick(ms) {
+  function pullQuick(ms2) {
     if (!linked()) return Promise.resolve([]);
     checkSelf().catch(() => {
     });
-    return Promise.race([pull().catch(() => []), new Promise((r) => setTimeout(() => r([]), ms || 4e3))]);
+    return Promise.race([pull().catch(() => []), new Promise((r) => setTimeout(() => r([]), ms2 || 4e3))]);
   }
 
   // src/nav.js
@@ -1946,9 +2114,9 @@
     if (s && s.onKey) s.onKey({ keyCode: code, preventDefault() {
     } });
   }
-  function nativeDone(pos, dur, ended) {
+  function nativeDone(pos, dur, ended, choice) {
     const s = current();
-    if (s && s.onNativeDone) s.onNativeDone(pos, dur, ended);
+    if (s && s.onNativeDone) s.onNativeDone(pos, dur, ended, choice);
   }
 
   // src/components.js
@@ -1997,20 +2165,31 @@
       if (!on && b) b.remove();
     });
   }
+  var MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  function releaseLabel(item, long) {
+    const d = item.premiere ? new Date(item.premiere) : null;
+    if (d && !isNaN(d.getTime()) && d.getUTCFullYear() > 1900) {
+      const y = d.getUTCFullYear();
+      if (item.kind === "series" && !long) return String(y);
+      return d.getUTCDate() + " " + (long ? ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][d.getUTCMonth()] + " de " : MES[d.getUTCMonth()] + " ") + y;
+    }
+    return item.year ? String(item.year) : "";
+  }
   var partBadge = (who) => h("div", { class: "part-badge", title: "Lo ha visto " + who }, who);
   function card(item, onClick, opts) {
     opts = opts || {};
     const sv = !opts.noSeen && seenFn ? seenFn(item) : false;
     const seen = sv === true;
     const part = typeof sv === "string" ? sv : "";
+    const when = releaseLabel(item, true);
     const el = h(
       "div",
-      { class: "card" + (opts.wide ? " wide" : "") + (seen ? " is-seen" : ""), f: opts.fid || item.key, onclick: () => onClick(item) },
+      { class: "card" + (opts.wide ? " wide" : "") + (seen ? " is-seen" : ""), f: opts.fid || item.key, role: "button", "aria-label": item.title + (when ? ", " + when : "") + (seen ? ", visto" : ""), onclick: () => onClick(item) },
       poster(item.poster, item.title),
       seen ? h("div", { class: "seen-badge", title: "Visto" }, icon("seen")) : part ? partBadge(part) : null,
       opts.progress != null ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(opts.progress * 100) + "%" } })) : null,
       h("div", { class: "card-title" }, item.title),
-      opts.sub ? h("div", { class: "card-sub" }, opts.sub) : null
+      opts.sub ? h("div", { class: "card-sub" }, opts.sub) : opts.noDate || !releaseLabel(item) ? null : h("div", { class: "card-sub card-date" }, releaseLabel(item))
     );
     return el;
   }
@@ -2560,7 +2739,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796639437 : 0;
+  var built = true ? 1796640812 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -3569,6 +3748,36 @@
     return s;
   }
 
+  // src/screens/langBox.js
+  function langBox(cur, onPick, pre) {
+    pre = pre || "lang";
+    const box = h("div", { class: "lang-box" });
+    const draw = () => {
+      box.innerHTML = "";
+      box.appendChild(h("label", null, "Audio"));
+      box.appendChild(h("div", { class: "chips wrap", role: "radiogroup", "aria-label": "Idioma del audio" }, AUDIO.map(([id, name]) => h("button", { class: "chip" + (cur.audio === id ? " on" : ""), role: "radio", "aria-checked": cur.audio === id ? "true" : "false", f: pre + "-a-" + id, onclick: () => {
+        cur.audio = id;
+        draw();
+        focus(pre + "-a-" + id);
+        onPick(cur);
+      } }, (cur.audio === id ? "\u2713 " : "") + name))));
+      box.appendChild(h("label", null, "Subt\xEDtulos"));
+      box.appendChild(h("div", { class: "chips wrap", role: "radiogroup", "aria-label": "Subt\xEDtulos" }, SUBS.map(([id, name]) => h("button", { class: "chip" + (cur.subs === id ? " on" : ""), role: "radio", "aria-checked": cur.subs === id ? "true" : "false", f: pre + "-s-" + id, onclick: () => {
+        cur.subs = id;
+        draw();
+        focus(pre + "-s-" + id);
+        onPick(cur);
+      } }, (cur.subs === id ? "\u2713 " : "") + name))));
+      box.appendChild(h("p", { class: "muted small" }, SUBS_HINT + ' Si una pel\xEDcula no tiene el idioma elegido, se pone el que tenga. Durante la reproducci\xF3n se puede cambiar con \u25BC o el bot\xF3n "Idioma".'));
+    };
+    const focus = (fid) => setTimeout(() => {
+      const e = box.querySelector('[data-fid="' + fid + '"]');
+      if (e) e.focus();
+    }, 0);
+    draw();
+    return box;
+  }
+
   // src/screens/profileEdit.js
   function ProfileEditScreen(orig) {
     const p = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), name: "", color: COLORS[S.profiles().length % COLORS.length], kids: false, age: 5, cats: null };
@@ -3611,6 +3820,7 @@
           redrawAvatar();
           drawKids();
           drawPin();
+          drawMembers();
         }
         function drawKids() {
           kidsBox.innerHTML = "";
@@ -3642,12 +3852,12 @@
             catsBox.appendChild(h("p", { class: "err" }, "No se pudieron cargar las categor\xEDas: " + e.message));
           });
         }
-        function catPicker(label, cats, selected, pre) {
+        function catPicker(label2, cats, selected, pre) {
           const sorted = cats.slice().sort((a, b) => (selected.indexOf(String(b.category_id)) >= 0) - (selected.indexOf(String(a.category_id)) >= 0));
           return h(
             "div",
             null,
-            h("label", null, label, h("span", { class: "muted small" }, "  (marcadas en color)")),
+            h("label", null, label2, h("span", { class: "muted small" }, "  (marcadas en color)")),
             h(
               "div",
               { class: "chips wrap" },
@@ -3719,7 +3929,7 @@
         const memBox = h("div");
         function drawMembers() {
           memBox.innerHTML = "";
-          const cands = S.profiles().filter((x) => x.id !== p.id && !(x.members && x.members.length));
+          const cands = S.profiles().filter((x) => x.id !== p.id && !(x.members && x.members.length) && (!p.kids || x.kids));
           if (!cands.length) return;
           p.members = (p.members || []).filter((id) => cands.some((x) => x.id === id));
           memBox.appendChild(h("label", null, "Perfil de grupo: qui\xE9n lo forma", h("span", { class: "muted small" }, "  (d\xE9jalo vac\xEDo si es de una sola persona)")));
@@ -3775,6 +3985,10 @@
             kidsBox,
             memBox,
             famBox,
+            h("label", null, "Idioma de pel\xEDculas y series"),
+            langBox(prefs(p), (v) => {
+              p.lang = { audio: v.audio, subs: v.subs };
+            }, "plang"),
             pinBox,
             h(
               "div",
@@ -4231,7 +4445,7 @@
   function filterBar(profile, state2, onChange2, opts) {
     opts = opts || {};
     const bar = h("div", { class: "filter-bar" });
-    const chip = (fid, on, label, fn, title) => h("button", { class: "chip small" + (on ? " on" : ""), f: fid, title: title || "", onclick: fn }, on && fid !== "flt-sort" && fid !== "flt-age" ? icon("check") : null, label);
+    const chip = (fid, on, label2, fn, title) => h("button", { class: "chip small" + (on ? " on" : ""), f: fid, title: title || "", onclick: fn }, on && fid !== "flt-sort" && fid !== "flt-age" ? icon("check") : null, label2);
     const toggle = (k, fid) => () => {
       state2[k] = !state2[k];
       changed2(fid);
@@ -4286,14 +4500,14 @@
     const box = h(
       "div",
       { class: "list-pick" },
-      sortOptions(natural, naturalLabel).map(([k, label]) => h(
+      sortOptions(natural, naturalLabel).map(([k, label2]) => h(
         "button",
         { class: "chip list-chip" + ((current2 || "natural") === k ? " on" : ""), f: "sort-" + k, onclick: () => {
           closeModal();
           onPick(k);
         } },
         (current2 || "natural") === k ? icon("check") : null,
-        label
+        label2
       ))
     );
     openModal(
@@ -4315,10 +4529,10 @@
     const draw = (fid) => {
       opBox.innerHTML = "";
       ageBox.innerHTML = "";
-      [["any", "Todas"], ["eq", "Igual a"], ["le", "Hasta (menor o igual)"], ["ge", "Desde (mayor o igual)"]].forEach(([id, label]) => opBox.appendChild(h("button", { class: "chip" + (op === id ? " on" : ""), f: "op-" + id, onclick: () => {
+      [["any", "Todas"], ["eq", "Igual a"], ["le", "Hasta (menor o igual)"], ["ge", "Desde (mayor o igual)"]].forEach(([id, label2]) => opBox.appendChild(h("button", { class: "chip" + (op === id ? " on" : ""), f: "op-" + id, onclick: () => {
         op = id;
         draw("op-" + id);
-      } }, label)));
+      } }, label2)));
       ages.forEach((a) => ageBox.appendChild(h("button", { class: "chip" + (age2 === a && op !== "any" ? " on" : "") + (op === "any" ? " off" : ""), f: "age-" + a, onclick: () => {
         age2 = a;
         if (op === "any") op = "le";
@@ -4848,11 +5062,36 @@
   }
 
   // src/screens/player.js
-  function PlayerScreen(profile, item, ep, startAt) {
+  function PlayerScreen(profile, item, ep, startAt, pick) {
     if (window.AndroidApp && window.AndroidApp.nativePlayer && window.AndroidApp.nativePlayer()) {
-      return NativePlayer(profile, item, ep, startAt);
+      return NativePlayer(profile, item, ep, startAt, pick);
     }
-    return HtmlPlayer(profile, item, ep, startAt);
+    return HtmlPlayer(profile, item, ep, startAt, pick);
+  }
+  function playOpts(profile, item, pick) {
+    return { pref: Object.assign(prefs(profile), titlePick(profile, item) || {}), pick: pick || null };
+  }
+  function langOptions(ch) {
+    if (!ch) return [];
+    const out = [];
+    if (ch.audios.length > 1) ch.audios.forEach((a) => out.push({ kind: "a", idx: a.Index, label: "Audio: " + label(a), on: ch.audio && ch.audio.Index === a.Index }));
+    if (ch.subs.length) {
+      out.push({ kind: "s", idx: -1, label: "Subt\xEDtulos: Sin subt\xEDtulos", on: !ch.sub });
+      ch.subs.forEach((x) => out.push({ kind: "s", idx: x.Index, label: "Subt\xEDtulos: " + label(x), on: ch.sub && ch.sub.Index === x.Index }));
+    }
+    return out;
+  }
+  function rememberPick(profile, item, ch, o) {
+    const prev = titlePick(profile, item) || {};
+    if (o.kind === "a") {
+      const a = ch.audios.filter((x) => x.Index === o.idx)[0];
+      setTitlePick(profile, item, { audio: a ? langOf(a) : prev.audio, subs: prev.subs });
+      return { a: o.idx };
+    }
+    const sb = o.idx < 0 ? null : ch.subs.filter((x) => x.Index === o.idx)[0];
+    const subsPref = !sb ? "off" : sb.IsForced || /forz|forced/i.test((sb.Title || "") + (sb.DisplayTitle || "")) ? "auto" : langOf(sb);
+    setTitlePick(profile, item, { audio: prev.audio || (ch.audio ? langOf(ch.audio) : void 0), subs: subsPref });
+    return { a: ch.audio ? ch.audio.Index : null, s: o.idx };
   }
   function nextEpisodeOf(item, ep) {
     return seriesInfo(item.id).then((d) => {
@@ -4864,7 +5103,9 @@
       return n ? { id: n.e.id, ext: n.e.container_extension, season: +(n.e.season || n.k), num: +n.e.episode_num || 0, title: n.e.title || "" } : null;
     }).catch(() => null);
   }
-  function NativePlayer(profile, item, ep, startAt) {
+  function NativePlayer(profile, item, ep, startAt, pick) {
+    let ch = null;
+    let opts = [];
     const trakt = scrobbler(profile, item, ep);
     let nextEp = null;
     let launched = false;
@@ -4896,9 +5137,14 @@
         const prev = S.progress(profile.id)[item.key];
         if (trakt) trakt.start(prev && prev.d && startAt ? startAt / prev.d * 100 : 0);
         const sub = ep ? "Temporada " + ep.season + " \xB7 Episodio " + ep.num + (ep.title ? " \xB7 " + ep.title : "") : "";
-        playUrl(item, ep, startAt || 0, true).then(
-          (url) => {
-            if (!gone) window.AndroidApp.play(url, startAt || 0, item.title, sub);
+        playUrl(item, ep, startAt || 0, true, playOpts(profile, item, pick)).then(
+          (r) => {
+            if (gone) return;
+            ch = r.choice;
+            opts = langOptions(ch);
+            const A2 = window.AndroidApp;
+            if (A2.playEx) A2.playEx(JSON.stringify({ url: r.url, start: startAt || 0, title: item.title, sub, subs: r.subUrl || "", opts: opts.map((o) => (o.on ? "\u2713 " : "    ") + o.label) }));
+            else A2.play(r.url, startAt || 0, item.title, sub);
           },
           (e) => {
             msg.textContent = "No se pudo abrir el v\xEDdeo: " + e.message;
@@ -4908,9 +5154,18 @@
           }
         );
       },
-      onNativeDone(pos, dur, ended) {
+      onNativeDone(pos, dur, ended, choice) {
         if (gone) return;
         stopped(pos);
+        if (choice != null && choice >= 0 && opts[choice] && ch) {
+          save2(pos, dur, false);
+          const np = rememberPick(profile, item, ch, opts[choice]);
+          msg.textContent = "Cambiando el idioma\u2026";
+          setTimeout(() => {
+            if (!gone) replace(PlayerScreen(profile, item, ep, pos, np));
+          }, 300);
+          return;
+        }
         const finished2 = save2(pos, dur, ended);
         if (trakt) trakt.stop(finished2 ? 100 : dur ? pos / dur * 100 : 0);
         if (ended && nextEp) {
@@ -4930,7 +5185,10 @@
     };
     return s;
   }
-  function HtmlPlayer(profile, item, ep, startAt) {
+  function HtmlPlayer(profile, item, ep, startAt, pick) {
+    let ch = null;
+    let cues = null;
+    let subEl, langBtn;
     let video, overlay, bar, track, thumb, seekLbl, timeEl, durEl, stateEl, msgEl, hideT, saveT, seekT;
     let dragging = false;
     let onWinMove = null;
@@ -4948,9 +5206,18 @@
       theme: "player",
       render() {
         video = h("video", { autoplay: true, preload: "auto" });
-        playUrl(item, ep, startAt || 0, false).then(
-          (url) => {
-            if (!gone) video.src = url;
+        playUrl(item, ep, startAt || 0, false, playOpts(profile, item, pick)).then(
+          (r) => {
+            if (gone) return;
+            video.src = r.url;
+            ch = r.choice;
+            if (langOptions(ch).length) langBtn.style.display = "";
+            if (r.subUrl) {
+              fetchText(r.subUrl).then((t) => {
+                cues = parseVtt(t);
+                drawSub();
+              }, (e) => console.warn("Subt\xEDtulos", e && e.message));
+            }
           },
           (e) => {
             msgEl.textContent = "No se pudo abrir el v\xEDdeo: " + e.message;
@@ -4966,6 +5233,11 @@
         durEl = h("span", null, "");
         stateEl = h("div", { class: "p-state" });
         msgEl = h("div", { class: "p-msg" });
+        subEl = h("div", { class: "p-subs" });
+        langBtn = h("button", { class: "p-lang", style: { display: "none" }, onclick: (e) => {
+          e.stopPropagation();
+          langMenu();
+        } }, icon("chat"), "Idioma");
         overlay = h(
           "div",
           { class: "p-overlay show" },
@@ -4980,14 +5252,22 @@
             { class: "p-bottom" },
             track,
             h("div", { class: "p-times" }, timeEl, durEl),
-            h("div", { class: "p-help" }, "OK: pausa   \u25C0 \u221210 s   \u25B6 +30 s (mant\xE9n pulsado para ir m\xE1s r\xE1pido)   Atr\xE1s: salir")
+            h(
+              "div",
+              { class: "p-row" },
+              h("div", { class: "p-help" }, "OK: pausa   \u25C0 \u221210 s   \u25B6 +30 s (mant\xE9n pulsado: m\xE1s r\xE1pido)   \u25BC: idioma y subt\xEDtulos   Atr\xE1s: salir"),
+              langBtn
+            )
           )
         );
         const spin = h("div", { class: "p-spin" }, h("div", { class: "spin" }));
         video.addEventListener("loadedmetadata", () => {
           if (startAt && startAt > 5 && startAt < video.duration - 10) video.currentTime = startAt;
         });
-        video.addEventListener("timeupdate", draw);
+        video.addEventListener("timeupdate", () => {
+          draw();
+          drawSub();
+        });
         video.addEventListener("waiting", () => spin.classList.add("show"));
         video.addEventListener("playing", () => {
           spin.classList.remove("show");
@@ -5015,7 +5295,7 @@
         spin.classList.add("show");
         saveT = setInterval(saveProgress, 1e4);
         if (ep) findNext();
-        const root2 = h("div", { class: "player" }, video, spin, stateEl, seekLbl, overlay, msgEl);
+        const root2 = h("div", { class: "player" }, video, spin, stateEl, seekLbl, overlay, subEl, msgEl);
         let lastMove = 0;
         root2.addEventListener("mousemove", () => {
           const now = Date.now();
@@ -5052,6 +5332,10 @@
           seekBy(accel(k, 30));
           return true;
         }
+        if (k === KEY.DOWN && overlay.classList.contains("show") && langOptions(ch).length) {
+          langMenu();
+          return true;
+        }
         if (k === KEY.UP || k === KEY.DOWN) {
           flash();
           return true;
@@ -5078,6 +5362,41 @@
     };
     function exit() {
       back();
+    }
+    let lastSub = "";
+    function drawSub() {
+      if (!cues || !video) return;
+      const t = cueAt(cues, video.currentTime * 1e3);
+      if (t === lastSub) return;
+      lastSub = t;
+      subEl.innerHTML = "";
+      t.split("\n").forEach((l) => subEl.appendChild(h("span", null, l)));
+    }
+    function langMenu() {
+      const opts = langOptions(ch);
+      if (!opts.length) return;
+      showOverlay(true);
+      const btn = (o) => h("button", { class: "chip" + (o.on ? " on" : ""), f: "lg-" + o.kind + o.idx, onclick: () => {
+        closeModal();
+        if (o.on) return flash();
+        const np = rememberPick(profile, item, ch, o);
+        saveProgress();
+        replace(PlayerScreen(profile, item, ep, video.currentTime, np));
+      } }, (o.on ? "\u2713 " : "") + o.label.replace(/^[^:]+: /, ""));
+      const au = opts.filter((o) => o.kind === "a");
+      const sb = opts.filter((o) => o.kind === "s");
+      openModal([
+        h("h2", { class: "modal-title" }, "Idioma y subt\xEDtulos"),
+        au.length ? h("label", null, "Audio") : null,
+        au.length ? h("div", { class: "chips wrap" }, au.map(btn)) : null,
+        sb.length ? h("label", null, "Subt\xEDtulos") : null,
+        sb.length ? h("div", { class: "chips wrap" }, sb.map(btn)) : null,
+        h("p", { class: "muted small" }, "Se recuerda para esta " + (ep ? "serie" : "pel\xEDcula") + ". El idioma de siempre se cambia en Ajustes."),
+        h("div", { class: "btns" }, h("button", { class: "btn", f: "lg-close", onclick: () => {
+          closeModal();
+          flash();
+        } }, "Cerrar"))
+      ], { focus: ".chip.on", cls: "lang-modal" });
     }
     function togglePlay() {
       if (video.paused) video.play();
@@ -5270,7 +5589,7 @@
       render() {
         bg = h("div", { class: "detail-bg" });
         plotEl = h("p", { class: "plot" }, spinner());
-        metaEl = h("div", { class: "meta" }, item.year ? h("span", null, item.year) : null, item.rating ? h("span", { class: "star" }, "\u2605 " + item.rating.toFixed(1)) : null);
+        metaEl = h("div", { class: "meta" }, releaseLabel(item, true) ? h("span", { title: "Fecha de estreno" }, (item.premiere ? "Estreno: " : "") + releaseLabel(item, true)) : null, item.rating ? h("span", { class: "star" }, "\u2605 " + item.rating.toFixed(1)) : null);
         actions = h("div", { class: "actions" });
         epBox = h("div", { class: "episodes" });
         seasonBox = h("div", { class: "chips seasons" });
@@ -5640,6 +5959,12 @@
               }) }, "Quitar PIN") : null
             ),
             profile && S.isAdmin(profile) ? ownPinBox() : null,
+            profile ? h("h2", null, "Idioma de pel\xEDculas y series (" + (S.profile(profile.id) || profile).name + ")") : null,
+            profile ? langBox(prefs(profile), (v) => {
+              setPrefs(profile, v);
+              toast("Idioma guardado");
+            }) : null,
+            profile ? h("p", { class: "muted small" }, "El de cada perfil se cambia en Administrar perfiles \u2192 el perfil.") : null,
             h("h2", null, "Casas"),
             groupsBox(),
             h("h2", null, "Filtro por edad: clave de TMDB (opcional)"),
@@ -5753,6 +6078,11 @@
               replace(SettingsScreen("my-pin", profile));
             }) }, "Quitar mi PIN") : null
           ),
+          h("h2", null, "Idioma de pel\xEDculas y series"),
+          langBox(prefs(me), (v) => {
+            setPrefs(me, v);
+            toast("Idioma guardado");
+          }),
           h("h2", null, "A\xF1o de nacimiento"),
           h("p", { class: "muted" }, me.born ? "Naciste en " + me.born + ". Se usa para la fila de Nostalgia." : "Ponlo para ver la fila de Nostalgia con lo que ve\xEDas de peque\xF1o."),
           h("div", { class: "btns" }, h("button", { class: "btn", f: "my-born", onclick: () => askBirthYear(me, () => replace(SettingsScreen("my-born", profile))) }, me.born ? "Cambiar (" + me.born + ")" : "Poner a\xF1o")),
@@ -6389,15 +6719,15 @@
     let last = "";
     let sent = false;
     r.onresult = (e) => {
-      let txt = "";
+      let txt2 = "";
       let fin = false;
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        txt += e.results[i][0].transcript;
+        txt2 += e.results[i][0].transcript;
         if (e.results[i].isFinal) fin = true;
       }
-      last = txt;
+      last = txt2;
       if (fin) sent = true;
-      cb.onText(txt, fin);
+      cb.onText(txt2, fin);
     };
     r.onerror = (e) => {
       const m = e.error === "not-allowed" || e.error === "service-not-allowed" ? "Hay que dar permiso para usar el micr\xF3fono" : e.error === "no-speech" ? "No se oy\xF3 nada" : e.error === "network" ? "Sin conexi\xF3n para reconocer la voz" : "No se pudo escuchar";
@@ -6488,11 +6818,11 @@
           h(
             "div",
             { class: "tabs" },
-            tabs.map(([id, label]) => h(
+            tabs.map(([id, label2]) => h(
               "button",
               { class: "tab" + (tab === id ? " on" : ""), f: "tab-" + id, onclick: () => setTab(id) },
               id === "lists" ? icon("heart") : null,
-              label
+              label2
             ))
           ),
           h("div", { class: "spacer" }),
@@ -6929,9 +7259,9 @@
           box.remove();
           if (content.firstChild && !content.firstChild.querySelector(".hero")) content.firstChild.classList.add("no-hero");
         },
-        set(item, label, resume) {
+        set(item, label2, resume) {
           return __async(this, null, function* () {
-            tag.textContent = label;
+            tag.textContent = label2;
             title.textContent = item.title;
             meta2.textContent = [item.year, item.kind === "series" ? "Serie" : "Pel\xEDcula", item.rating ? "\u2605 " + item.rating.toFixed(1) : null].filter(Boolean).join("  \xB7  ");
             const play = () => {
@@ -7028,7 +7358,7 @@
           save("mc.filt." + profile.id, filt);
           const id = sel;
           sel = null;
-          choose(id, false);
+          choose2(id, false);
         }, {
           sort: {
             get: () => load(bsortKey, {})[kind] || "natural",
@@ -7058,15 +7388,15 @@
         let sel = browseCat[kind] && cats.some((c) => c.id === browseCat[kind]) ? browseCat[kind] : cats[0].id;
         const btns = {};
         cats.forEach((c) => {
-          btns[c.id] = h("button", { class: "cat" + (c.id === sel ? " on" : ""), f: "cat-" + kind + c.id, onclick: () => choose(c.id, true) }, c.name);
+          btns[c.id] = h("button", { class: "cat" + (c.id === sel ? " on" : ""), f: "cat-" + kind + c.id, onclick: () => choose2(c.id, true) }, c.name);
           btns[c.id].addEventListener("focus", () => delayed(c.id));
           catList.appendChild(btns[c.id]);
         });
         const delayed = debounce((id) => {
-          if (document.activeElement === btns[id]) choose(id, false);
+          if (document.activeElement === btns[id]) choose2(id, false);
         }, 450);
         let token2 = 0;
-        function choose(id, moveFocus) {
+        function choose2(id, moveFocus) {
           if (id === sel && grid.childNodes.length) {
             if (moveFocus) {
               const f = grid.querySelector("[data-f]");
@@ -7096,11 +7426,11 @@
           }, (e) => {
             if (my !== token2) return;
             grid.innerHTML = "";
-            grid.appendChild(errorBox(e.message, () => choose(id, true)));
+            grid.appendChild(errorBox(e.message, () => choose2(id, true)));
           });
         }
         sel = null;
-        choose(browseCat[kind] && btns[browseCat[kind]] ? browseCat[kind] : cats[0].id, false);
+        choose2(browseCat[kind] && btns[browseCat[kind]] ? browseCat[kind] : cats[0].id, false);
       });
     }
     let listSel = "fav";
@@ -7176,7 +7506,7 @@
         setTab(t, cat);
         focusEl(s.bar.querySelector('[data-fid="tab-' + t + '"]'));
       };
-      const item = (id, ic, label, fn) => h("button", { class: "drawer-item" + (tab === id ? " on" : ""), f: "dr-" + id, onclick: fn }, icon(ic), h("span", null, label));
+      const item = (id, ic, label2, fn) => h("button", { class: "drawer-item" + (tab === id ? " on" : ""), f: "dr-" + id, onclick: fn }, icon(ic), h("span", null, label2));
       const catsBox = h("div", { class: "drawer-cats" }, spinner());
       const body = h(
         "div",
@@ -7210,9 +7540,9 @@
       Promise.all([src.categories("movie"), src.categories("series")]).then(([vc, sc]) => {
         catsBox.innerHTML = "";
         const hidden = Object.assign({}, me().hideCats || {});
-        const group = (kind, list, label) => {
+        const group = (kind, list, label2) => {
           if (!list.length) return;
-          catsBox.appendChild(h("div", { class: "drawer-group" }, icon(kind === "movie" ? "movie" : "tv"), label));
+          catsBox.appendChild(h("div", { class: "drawer-group" }, icon(kind === "movie" ? "movie" : "tv"), label2));
           list.forEach((c) => {
             const k = kind + ":" + c.id;
             const eye = !profile.kids ? h("button", { class: "drawer-eye" + (hidden[k] ? " off" : ""), f: "dh-" + k, title: "Mostrar en el inicio", onclick: (e) => {
@@ -7281,7 +7611,7 @@
         remember(profile.id, q);
         run();
       };
-      const chip = (label, fn, cls, ic) => h("button", { class: "chip " + (cls || ""), f: "sq-" + (cls || "c") + "-" + label, onclick: fn }, ic ? icon(ic) : null, label);
+      const chip = (label2, fn, cls, ic) => h("button", { class: "chip " + (cls || ""), f: "sq-" + (cls || "c") + "-" + label2, onclick: fn }, ic ? icon(ic) : null, label2);
       const section = (title, el) => h("section", { class: "search-sec" }, h("h2", null, title), el);
       const openFromSearch = (i) => {
         remember(profile.id, input.value);

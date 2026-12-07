@@ -1,8 +1,8 @@
 {
-  "web": 1796640812,
-  "android": 3,
+  "web": 1796645995,
+  "android": 4,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Cualquier adulto puede vincular aparatos, ponerles nombre y decir si son personales o de una casa; para quitarlos se pide al administrador. \"Familias\" pasa a llamarse \"Casas\". Perfiles de grupo (Juntos, Niños): lo visto se comparte con cada miembro, marca con la inicial de quien ya lo vio, recomendaciones sin lo que ya vio alguno, \"Seguir viendo\" compartido y edad del más pequeño",
-  "date": "2026-12-07T10:53:32.000Z"
+  "notes": "Idioma de películas y series: español de España por defecto (castellano antes que latino) o inglés, con subtítulos automáticos, en español, en inglés o sin ellos; se cambia durante la película con ▼ o el botón Idioma. Fecha de estreno en las tarjetas y en la ficha. Arreglado el scroll en Películas, Series, perfiles y ventanas del móvil Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com> Claude-Session: https://claude.ai/code/session_01WRhkhr5ZqZbT813aM2j1Ka",
+  "date": "2026-12-07T12:19:55.000Z"
 }
