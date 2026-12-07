@@ -1,8 +1,8 @@
 {
-  "web": 1796661336,
+  "web": 1796664291,
   "android": 9,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Voz clara + volumen: ahora se puede subir o bajar la ampliación del volumen con − y +",
-  "date": "2026-12-07T16:35:36.000Z"
+  "notes": "El orden del inicio ya se guarda bien (también al editar el perfil y con varios aparatos)",
+  "date": "2026-12-07T17:24:51.000Z"
 }

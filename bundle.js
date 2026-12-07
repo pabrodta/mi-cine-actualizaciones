@@ -219,6 +219,15 @@
     });
   }
   var activePid = null;
+  var bare = (p) => JSON.stringify(Object.assign({}, p, { ts: 0 }));
+  function stampProfiles(list) {
+    const old = {};
+    load("mc.profiles", []).forEach((p) => old[p.id] = bare(p));
+    const now = Date.now();
+    list.forEach((p) => {
+      if (old[p.id] !== bare(p)) p.ts = now;
+    });
+  }
   var S = {
     cfg: () => load("mc.cfg", null),
     setCfg: (c) => save("mc.cfg", c),
@@ -226,6 +235,7 @@
     profiles: () => load("mc.profiles", []),
     setProfiles: (p) => {
       groupAges(p);
+      stampProfiles(p);
       save("mc.profiles", p);
     },
     profile: (id) => load("mc.profiles", []).filter((p) => p.id === id)[0] || null,
@@ -235,6 +245,7 @@
       if (i >= 0) all[i] = p;
       else all.push(p);
       groupAges(all);
+      stampProfiles(all);
       save("mc.profiles", all);
     },
     deleteProfile(id) {
@@ -1860,6 +1871,43 @@
     pushT = setTimeout(() => push().catch(() => {
     }), 1500);
   }
+  function mergeProfiles(l, r) {
+    let L, R;
+    try {
+      L = JSON.parse(l) || [];
+      R = JSON.parse(r) || [];
+    } catch (e) {
+      return r;
+    }
+    const out = R.map((rp) => {
+      const lp = L.filter((x) => x.id === rp.id)[0];
+      return lp && (lp.ts || 0) > (rp.ts || 0) ? lp : rp;
+    });
+    L.forEach((lp) => {
+      if (out.some((x) => x.id === lp.id)) return;
+      const c = Object.assign({}, lp);
+      if (out.some((x) => x.admin)) delete c.admin;
+      out.push(c);
+    });
+    return JSON.stringify(out);
+  }
+  function freshenProfiles(s) {
+    return __async(this, null, function* () {
+      s = st();
+      const idx = yield readIndex();
+      const k = "mc.profiles";
+      if (!idx[k] || idx[k] === s.rev[k]) return false;
+      const vals = yield fetchKeys([k]);
+      if (!(k in vals) || vals[k] == null) return false;
+      const l = localValue(k);
+      const m = mergeProfiles(l, vals[k]);
+      if (m !== l) applyValue(k, m);
+      const now = st();
+      now.rev[k] = idx[k];
+      setSt(now);
+      return m !== l;
+    });
+  }
   function push() {
     return __async(this, null, function* () {
       if (!linked()) return;
@@ -1870,6 +1918,19 @@
       const s = st();
       const keys = Object.keys(s.pend);
       if (!keys.length) return;
+      let merged = false;
+      if (s.pend["mc.profiles"]) {
+        try {
+          merged = yield freshenProfiles(s);
+        } catch (e) {
+        }
+      }
+      if (merged) listeners.forEach((fn) => {
+        try {
+          fn(["mc.profiles"]);
+        } catch (e) {
+        }
+      });
       const sent = {};
       const writes = keys.map((k) => {
         const v = localValue(k);
@@ -2017,13 +2078,7 @@
         else out.push(x);
       });
     } else if (k === "mc.profiles") {
-      out = R.slice();
-      L.forEach((p) => {
-        if (out.some((x) => x.id === p.id)) return;
-        const c = Object.assign({}, p);
-        delete c.admin;
-        out.push(c);
-      });
+      return mergeProfiles(l, r);
     } else if (k === "mc.pin") out = R || L;
     return JSON.stringify(out);
   }
@@ -3024,7 +3079,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796661173 : 0;
+  var built = true ? 1796661336 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -4065,6 +4120,7 @@
   }
 
   // src/screens/profileEdit.js
+  var KEEP = ["home", "homeTs", "homeV", "hideCats", "trakt", "traktUse", "traktOff", "allow", "block", "allowSnap", "noNostalgia"];
   function ProfileEditScreen(orig) {
     const p = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), name: "", color: COLORS[S.profiles().length % COLORS.length], kids: false, age: 5, cats: null };
     return {
@@ -4174,6 +4230,11 @@
           if (!p.name) return toast("Escribe un nombre");
           if (p.kids && !p.cats) p.cats = { vod: [], series: [] };
           if (p.members && !p.members.length) delete p.members;
+          const fresh = orig && S.profile(p.id);
+          if (fresh) KEEP.forEach((k) => {
+            if (k in fresh) p[k] = fresh[k];
+            else delete p[k];
+          });
           S.saveProfile(p);
           back();
         }
