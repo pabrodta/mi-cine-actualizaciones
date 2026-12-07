@@ -3779,7 +3779,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796669888 : 0;
+  var built = true ? 1796670888 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -4251,10 +4251,11 @@
       else if (st3.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
       else status.textContent = "";
       if (st3.apkMsg) status.textContent += (status.textContent ? "  " : "") + st3.apkMsg;
-      if (st3.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
-      if (st3.apk) btns.appendChild(h("button", { class: "btn" + (st3.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
-        if (!installApk()) toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
-      } }, "Actualizar la app de Android"));
+      if (st3.apk || st3.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-go", onclick: () => {
+        if (st3.apk && installApk()) return toast("Descargando la app nueva\u2026 Android te pedir\xE1 instalarla");
+        if (st3.apk && !st3.ready) return toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
+        applyNow();
+      } }, "Actualizar"));
       btns.appendChild(h("button", { class: "btn", f: "upd-check", onclick: () => check(true).catch(() => {
       }) }, "Buscar actualizaciones"));
       if (had) {
@@ -4274,7 +4275,7 @@
       h("h2", { class: "modal-title" }, "Actualizaciones"),
       updateBox(),
       h("div", { class: "btns" }, h("button", { class: "btn", f: "upd-close", onclick: () => closeModal() }, "Cerrar"))
-    ], { focus: '[data-fid="upd-apply"],[data-fid="upd-apk"],[data-fid="upd-check"]' });
+    ], { focus: '[data-fid="upd-go"],[data-fid="upd-check"]' });
   }
 
   // src/screens/langBox.js
