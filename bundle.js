@@ -3779,7 +3779,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796669047 : 0;
+  var built = true ? 1796669888 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -4431,7 +4431,7 @@
         setVoice(v);
         toast("Sonido: " + VOICE[v][1]);
       }));
-      box.appendChild(h("p", { class: "muted small" }, "Voz clara: di\xE1logos m\xE1s claros y menos diferencia entre explosiones y susurros. Si el sonido va directo a una barra de sonido (Dolby/DTS), usa el modo di\xE1logo de la barra."));
+      box.appendChild(h("p", { class: "muted small" }, "Voz clara: di\xE1logos m\xE1s claros y menos diferencia entre explosiones y susurros. Si el sonido va directo a una barra de sonido (Dolby/DTS), usa el modo di\xE1logo de la barra. En el m\xF3vil y la tableta, los cascos recuerdan su propio ajuste de sonido, y al quit\xE1rtelos la pel\xEDcula se pone en pausa."));
       if (a && a.tv) {
         box.appendChild(h("label", null, "Frecuencia de la pantalla"));
         box.appendChild(chips([[true, "Igual que la pel\xEDcula"], [false, "No cambiarla"]], matchRate(), "dr", (v) => setMatchRate(v)));

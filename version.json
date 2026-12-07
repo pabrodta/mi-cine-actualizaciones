@@ -1,8 +1,8 @@
 {
-  "web": 1796669888,
-  "android": 10,
+  "web": 1796670503,
+  "android": 11,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Botón Ajustes en la pantalla de perfiles: entra a los ajustes del administrador con un solo PIN",
-  "date": "2026-12-07T18:58:08.000Z"
+  "notes": "Cascos: pausa al quitarlos, ajuste de sonido propio para los cascos y mejor sonido con llamadas y audio espacial (app de Android 11)",
+  "date": "2026-12-07T19:08:23.000Z"
 }
