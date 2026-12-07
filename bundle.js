@@ -194,7 +194,7 @@
     profilePin(p) {
       const f = S.profile(p.id) || p;
       if (f.kids) return "";
-      return f.admin ? S.pin() : f.pin || S.pin();
+      return f.pin || S.pin();
     },
     setProfilePin(p, pin) {
       const f = S.profile(p.id) || p;
@@ -202,6 +202,21 @@
       else delete f.pin;
       p.pin = f.pin;
       S.saveProfile(f);
+    },
+    // ---------- Familias (grupos de perfiles) ----------
+    // Cada aparato puede mostrar solo los perfiles de una familia (p. ej. "Casa" o "Abuelos").
+    groups: () => load("mc.groups", []),
+    setGroups: (g) => save("mc.groups", g),
+    // Familia que muestra este aparato (null = todas). Es de cada aparato, no se comparte.
+    devGroup() {
+      const g = load("mc.devgroup", null);
+      return g && S.groups().some((x) => x.id === g) ? g : null;
+    },
+    setDevGroup: (g) => save("mc.devgroup", g || null),
+    inGroup: (p, g) => !g || !p.groups || !p.groups.length || p.groups.indexOf(g) >= 0,
+    visibleProfiles() {
+      const g = S.devGroup();
+      return S.profiles().filter((p) => S.inGroup(p, g));
     },
     // Tema visual: 'pastel' o 'glass'
     theme: () => load("mc.theme", "pastel") === "glass" ? "glass" : "pastel",
@@ -1052,7 +1067,7 @@
     } catch (e) {
     }
   }
-  var SYNC = /^mc\.(cfg|profiles|pin|theme|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt|shist)\.[a-z0-9]+)$/i;
+  var SYNC = /^mc\.(cfg|profiles|pin|theme|groups|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt|shist)\.[a-z0-9]+)$/i;
   var isSynced = (k) => SYNC.test(k);
   var fieldOf = (k) => k.replace(/\./g, "__");
   var keyOf = (f) => f.replace(/__/g, ".");
@@ -1262,6 +1277,7 @@
           if (d && d.fid) {
             stopped2 = true;
             put("mc.fam", { fid: d.fid });
+            if (d.group) put("mc.devgroup", d.group);
             yield delDoc("pair/" + code).catch(() => {
             });
             try {
@@ -1278,7 +1294,7 @@
     }))();
     return ctl;
   }
-  function approve(code) {
+  function approve(code, group) {
     return __async(this, null, function* () {
       const c = String(code || "").replace(/\D/g, "");
       if (c.length !== 6) throw new Error("El c\xF3digo tiene 6 n\xFAmeros");
@@ -1286,7 +1302,7 @@
       const d = yield getDoc("pair/" + c);
       if (!d || !d.uid) throw new Error("No hay ning\xFAn aparato esperando con ese c\xF3digo");
       yield setDoc("families/" + fid + "/members/" + d.uid, { name: d.name || "Aparato", ts: Date.now(), by: myUid() });
-      yield updateDoc("pair/" + c, { fid });
+      yield updateDoc("pair/" + c, group ? { fid, group } : { fid });
       return d.name || "Aparato";
     });
   }
@@ -2257,18 +2273,31 @@
         }
       });
     }
+    function pickGroup(done2) {
+      const gs = S.groups();
+      if (!gs.length) return done2(null);
+      openModal([
+        h("h2", { class: "modal-title" }, "\xBFPara qu\xE9 familia es este aparato?"),
+        h("p", { class: "muted small" }, "Solo mostrar\xE1 los perfiles de esa familia. Se puede cambiar despu\xE9s en sus Ajustes \u2192 Familias."),
+        h("div", { class: "chips wrap" }, [{ id: null, name: "Todas las familias" }].concat(gs).map((g) => h("button", { class: "chip", f: "pg-" + (g.id || "all"), onclick: () => {
+          closeModal();
+          done2(g.id);
+        } }, g.name))),
+        h("div", { class: "btns" }, h("button", { class: "btn", f: "pg-cancel", onclick: () => closeModal() }, "Cancelar"))
+      ]);
+    }
     function approve2() {
-      askText("Vincular aparato", "", "Vincular", (v) => __async(null, null, function* () {
+      askText("Vincular aparato", "", "Vincular", (v) => pickGroup((group) => __async(null, null, function* () {
         const node = openModal([spinner("Vinculando\u2026")]);
         try {
-          const name = yield approve(v);
+          const name = yield approve(v, group);
           if (document.body.contains(node)) closeModal();
           toast(name + " ya est\xE1 en la cuenta de familia");
         } catch (e) {
           if (document.body.contains(node)) closeModal();
           toast(e.message);
         }
-      }), null, { placeholder: "000000", type: "tel", inputmode: "numeric", maxlength: 7, code: true, empty: "Escribe el c\xF3digo", hint: "Escribe el c\xF3digo de 6 n\xFAmeros que se ve en el aparato nuevo." });
+      })), null, { placeholder: "000000", type: "tel", inputmode: "numeric", maxlength: 7, code: true, empty: "Escribe el c\xF3digo", hint: "Escribe el c\xF3digo de 6 n\xFAmeros que se ve en el aparato nuevo." });
     }
     function devicesModal() {
       return __async(this, null, function* () {
@@ -2338,9 +2367,8 @@
   var base2 = () => window.MICINE_UPDATE_BASE || UPDATE_BASE;
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
-  var SEEN_APK = "mc.upd.apkseen";
-  var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796637846 : 0;
+  var CHECK_EVERY = 3600 * 1e3;
+  var built = true ? 1796639437 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -2453,18 +2481,25 @@
     A2.installUpdate(base2() + (v.apk || "MiCine.apk"));
     return true;
   }
-  function shouldNagApk() {
-    const v = state.apk;
-    if (!v) return false;
-    if (+localStorage.getItem(SEEN_APK) === v.android) return false;
-    localStorage.setItem(SEEN_APK, String(v.android));
-    return true;
+  function laterInfo() {
+    try {
+      return JSON.parse(localStorage.getItem("mc.upd.later") || "{}");
+    } catch (e) {
+      return {};
+    }
+  }
+  function setLater(v) {
+    try {
+      localStorage.setItem("mc.upd.later", JSON.stringify({ v, ts: Date.now() }));
+    } catch (e) {
+    }
   }
   function startAuto2(onFound) {
     const run = () => {
       const last = +localStorage.getItem(LAST) || 0;
       if (Date.now() - last < CHECK_EVERY) {
         set({ ready: stored() });
+        if (onFound && (state.ready || state.apk)) onFound(state);
         return;
       }
       check(false).then((s) => {
@@ -2472,7 +2507,10 @@
       });
     };
     setTimeout(run, 8e3);
-    setInterval(run, 30 * 60 * 1e3);
+    setInterval(run, 20 * 60 * 1e3);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) setTimeout(run, 1500);
+    });
   }
   function bootOk() {
     try {
@@ -3447,11 +3485,7 @@
             });
           } }, p.born ? "Naci\xF3 en " + p.born + " (cambiar)" : "Poner a\xF1o de nacimiento")));
           pinBox.appendChild(h("label", null, "PIN para entrar"));
-          if (p.admin) {
-            pinBox.appendChild(h("p", { class: "muted small" }, "Es el superadministrador: entra con el PIN del administrador (Ajustes \u2192 PIN del administrador), que adem\xE1s abre cualquier perfil."));
-            return;
-          }
-          pinBox.appendChild(h("p", { class: "muted small" }, p.pin ? "Tiene su propio PIN. El del administrador tambi\xE9n sirve." : S.pin() ? "Sin PIN propio: se entra con el PIN del administrador." : "Sin PIN: cualquiera puede entrar."));
+          pinBox.appendChild(h("p", { class: "muted small" }, (p.pin ? "Tiene su propio PIN. El del administrador tambi\xE9n sirve." : S.pin() ? "Sin PIN propio: se entra con el PIN del administrador." : "Sin PIN: cualquiera puede entrar.") + (p.admin ? " Es el superadministrador: su PIN de perfil puede ser distinto del PIN del administrador (el que abre todo y deja administrar)." : "")));
           pinBox.appendChild(h(
             "div",
             { class: "btns" },
@@ -3468,7 +3502,7 @@
               toast("PIN quitado (pulsa Guardar)");
               drawPin();
             } }, "Quitar su PIN") : null,
-            orig ? h("button", { class: "btn", f: "padmin", onclick: () => confirmBox("\xBFHacer a " + p.name + " superadministrador? Ser\xE1 el \xFAnico con acceso a todos los ajustes.", "S\xED", () => {
+            orig && !p.admin ? h("button", { class: "btn", f: "padmin", onclick: () => confirmBox("\xBFHacer a " + p.name + " superadministrador? Ser\xE1 el \xFAnico con acceso a todos los ajustes.", "S\xED", () => {
               S.makeAdmin(p.id);
               p.admin = true;
               toast(p.name + " es ahora el superadministrador");
@@ -3476,8 +3510,23 @@
             }) }, "Hacer superadministrador") : null
           ));
         }
+        const famBox = h("div");
+        function drawFam() {
+          famBox.innerHTML = "";
+          const gs = S.groups();
+          if (!gs.length) return;
+          p.groups = (p.groups || []).filter((id) => gs.some((g) => g.id === id));
+          famBox.appendChild(h("label", null, "Familias", h("span", { class: "muted small" }, "  (sin marcar ninguna, sale en todas)")));
+          famBox.appendChild(h("div", { class: "chips wrap" }, gs.map((g) => h("button", { class: "chip" + (p.groups.indexOf(g.id) >= 0 ? " on" : ""), f: "pg-" + g.id, onclick: (e) => {
+            const i = p.groups.indexOf(g.id);
+            if (i >= 0) p.groups.splice(i, 1);
+            else p.groups.push(g.id);
+            e.currentTarget.classList.toggle("on", i < 0);
+          } }, g.name))));
+        }
         drawKids();
         drawPin();
+        drawFam();
         return h(
           "div",
           { class: "screen vscroll" },
@@ -3493,6 +3542,7 @@
             h("label", null, "Tipo de perfil"),
             typeBtns,
             kidsBox,
+            famBox,
             pinBox,
             h(
               "div",
@@ -3520,7 +3570,9 @@
         applyIfReady();
       },
       render() {
-        const list = S.profiles();
+        const g = S.devGroup();
+        const fam2 = g ? (S.groups().filter((x) => x.id === g)[0] || {}).name : null;
+        const list = editing ? S.profiles() : S.visibleProfiles();
         const grid = h(
           "div",
           { class: "profiles-grid" },
@@ -3530,7 +3582,8 @@
               { class: "profile" + (editing ? " editing" : ""), f: "p-" + p.id, onclick: () => pick(p) },
               avatar(p, true),
               h("div", { class: "profile-name" }, p.name, !p.kids && S.profilePin(p) && !editing ? icon("lock", "small") : null),
-              editing && p.admin ? h("div", { class: "muted small" }, "Superadministrador") : null
+              editing && p.admin ? h("div", { class: "muted small" }, "Superadministrador") : null,
+              editing && p.groups && p.groups.length ? h("div", { class: "muted small" }, p.groups.map((id) => (S.groups().filter((x) => x.id === id)[0] || {}).name).filter(Boolean).join(", ")) : null
             )
           ),
           editing ? h(
@@ -3544,6 +3597,7 @@
           "div",
           { class: "screen center" },
           h("h1", { class: "title" }, editing ? "Administrar perfiles" : "\xBFQui\xE9n va a ver?"),
+          fam2 && !editing ? h("p", { class: "muted fam-name" }, "Familia " + fam2) : null,
           grid,
           h("button", { class: "btn ghost", f: "manage", onclick: toggle }, editing ? "Listo" : "Administrar perfiles")
         );
@@ -5328,6 +5382,9 @@
                 replace(SettingsScreen(curFid(), profile));
               }) }, "Quitar PIN") : null
             ),
+            profile && S.isAdmin(profile) ? ownPinBox() : null,
+            h("h2", null, "Familias"),
+            groupsBox(),
             h("h2", null, "Filtro por edad: clave de TMDB (opcional)"),
             h(
               "p",
@@ -5638,6 +5695,82 @@
           status.className = "err";
         }
       });
+    }
+    function ownPinBox() {
+      const me = S.profile(profile.id) || profile;
+      return h(
+        "div",
+        null,
+        h("h2", null, "PIN de tu perfil (" + me.name + ")"),
+        h("p", { class: "muted" }, me.pin ? "Tu perfil tiene su propio PIN para entrar. El PIN del administrador sigue sirviendo para todo." : "Ahora entras a tu perfil con el PIN del administrador. Puedes poner uno distinto solo para entrar a tu perfil."),
+        h(
+          "div",
+          { class: "btns" },
+          h("button", { class: "btn", f: "own-pin", onclick: () => askPin("PIN nuevo para tu perfil", (a) => {
+            askPin("Repite el PIN", (b) => {
+              if (a !== b) return toast("Los PIN no coinciden");
+              S.setProfilePin(me, a);
+              toast("PIN de tu perfil guardado");
+              replace(SettingsScreen("own-pin", profile));
+            }, { check: false });
+          }, { check: false }) }, me.pin ? "Cambiar PIN de mi perfil" : "Poner PIN propio a mi perfil"),
+          me.pin ? h("button", { class: "btn", f: "own-pin-off", onclick: () => {
+            S.setProfilePin(me, "");
+            toast("Tu perfil vuelve a usar el PIN del administrador");
+            replace(SettingsScreen("own-pin", profile));
+          } }, "Quitar PIN propio") : null
+        )
+      );
+    }
+    function groupsBox() {
+      const gs = S.groups();
+      const dev = S.devGroup();
+      const again = (fid) => replace(SettingsScreen(fid, profile));
+      const box = h(
+        "div",
+        { class: "groups-box" },
+        h(
+          "p",
+          { class: "muted" },
+          "Crea familias (por ejemplo \xABCasa\xBB y \xABAbuelos\xBB) y elige en cada perfil a qu\xE9 familia pertenece (Administrar perfiles \u2192 el perfil). ",
+          "Cada tele o m\xF3vil muestra solo los perfiles de su familia. Un perfil sin familia sale en todas."
+        )
+      );
+      gs.forEach((g) => {
+        const n = S.profiles().filter((p) => p.groups && p.groups.indexOf(g.id) >= 0).length;
+        box.appendChild(h(
+          "div",
+          { class: "trakt-row" },
+          h("div", { class: "trakt-name" }, g.name, h("span", { class: "muted small" }, "  \xB7 " + (n === 1 ? "1 perfil" : n + " perfiles"))),
+          h("button", { class: "btn small", f: "gr-ren-" + g.id, onclick: () => askText("Nombre de la familia", g.name, "Guardar", (v) => {
+            S.setGroups(S.groups().map((x) => x.id === g.id ? Object.assign({}, x, { name: v }) : x));
+            again("gr-ren-" + g.id);
+          }, null, { placeholder: "Nombre de la familia" }) }, "Renombrar"),
+          h("button", { class: "btn small", f: "gr-del-" + g.id, onclick: () => confirmBox("\xBFBorrar la familia \xAB" + g.name + "\xBB? Los perfiles no se borran: pasan a salir en todas las familias en las que no est\xE9n.", "Borrar", () => {
+            S.setGroups(S.groups().filter((x) => x.id !== g.id));
+            S.setProfiles(S.profiles().map((p) => p.groups ? Object.assign({}, p, { groups: p.groups.filter((x) => x !== g.id) }) : p));
+            again("gr-add");
+          }) }, "Borrar")
+        ));
+      });
+      box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn primary", f: "gr-add", onclick: () => askText("Nueva familia", "", "Crear", (v) => {
+        S.setGroups(S.groups().concat([{ id: "g" + uid(), name: v }]));
+        toast("Familia \xAB" + v + "\xBB creada. Ahora elige sus perfiles en Administrar perfiles.");
+        again("gr-add");
+      }, null, { placeholder: "Por ejemplo: Abuelos" }) }, "Crear familia")));
+      if (gs.length) {
+        box.appendChild(h("label", null, "Este aparato muestra"));
+        box.appendChild(h(
+          "div",
+          { class: "chips wrap" },
+          [{ id: null, name: "Todas las familias" }].concat(gs).map((g) => h("button", { class: "chip" + (dev === g.id ? " on" : ""), f: "gr-dev-" + (g.id || "all"), onclick: () => {
+            S.setDevGroup(g.id);
+            toast(g.id ? "Este aparato mostrar\xE1 la familia \xAB" + g.name + "\xBB" : "Este aparato mostrar\xE1 todos los perfiles");
+            again("gr-dev-" + (g.id || "all"));
+          } }, g.name))
+        ));
+      }
+      return box;
     }
     function changePin() {
       askPin("Escribe el nuevo PIN (4 n\xFAmeros)", (first) => {
@@ -7284,6 +7417,48 @@
     }
     return s;
   }
+  var pendingUpd = false;
+  function updatePopup(st2) {
+    if (!st2 || !st2.ready && !st2.apk) {
+      pendingUpd = false;
+      return;
+    }
+    const scr = current();
+    if (scr && scr.theme === "player" || document.querySelector(".modal-bg")) {
+      pendingUpd = true;
+      return;
+    }
+    pendingUpd = false;
+    const v = st2.ready ? "w" + st2.ready.v : "a" + st2.apk.android;
+    const later = laterInfo();
+    if (later.v === v && Date.now() - later.ts < 12 * 3600 * 1e3) return;
+    if (st2.ready && scr && scr.isProfiles) return applyNow();
+    const notes = st2.ready ? st2.ready.notes : st2.apk.notes;
+    openModal([
+      h(
+        "div",
+        { class: "upd-pop" },
+        h("div", { class: "upd-badge" }, "\u2728"),
+        h("h2", { class: "modal-title" }, st2.ready ? "\xA1Hay una versi\xF3n nueva de Mi Cine!" : "Hay una versi\xF3n nueva de la app de Android"),
+        notes ? h("p", { class: "upd-notes" }, notes) : null,
+        h("p", { class: "muted small" }, st2.ready ? "Se pone en un segundo y no se pierde nada: perfiles, listas y lo visto siguen igual." : "Hay que instalarla una vez (Android te pedir\xE1 confirmaci\xF3n). No se pierde nada."),
+        h(
+          "div",
+          { class: "btns center" },
+          h("button", { class: "btn primary", f: "upd-now", onclick: () => {
+            closeModal();
+            if (st2.ready) applyNow();
+            else if (!installApk()) toast("Descarga el APK nuevo desde la p\xE1gina de Mi Cine");
+          } }, st2.ready ? "Actualizar ahora" : "Instalar"),
+          h("button", { class: "btn", f: "upd-later", onclick: () => {
+            setLater(v);
+            closeModal();
+            toast("Se pondr\xE1 sola la pr\xF3xima vez que vuelvas a la pantalla de perfiles");
+          } }, "M\xE1s tarde")
+        )
+      )
+    ], { focus: '[data-fid="upd-now"]', onClose: () => setLater(v) });
+  }
   function detectGap() {
     const d = document.createElement("div");
     d.style.cssText = "display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden";
@@ -7337,12 +7512,10 @@
     if (/[?&]reset\b/.test(location.search)) localStorage.clear();
     restart();
     setTimeout(bootOk, 4e3);
-    startAuto2((st2) => {
-      const scr = current();
-      if (st2.ready && scr && scr.isProfiles) return applyNow();
-      if (st2.ready) toast("Hay una versi\xF3n nueva de Mi Cine. Se pondr\xE1 sola al volver a la pantalla de perfiles.");
-      else if (st2.apk && shouldNagApk()) toast("Hay una actualizaci\xF3n para Android: Ajustes \u2192 Actualizaciones");
-    });
+    startAuto2((st2) => updatePopup(st2));
+    setInterval(() => {
+      if (pendingUpd) updatePopup(getState());
+    }, 15e3);
   }
   function voiceKey() {
     const scr = current();

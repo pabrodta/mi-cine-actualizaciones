@@ -1,8 +1,8 @@
 {
-  "web": 1796637846,
+  "web": 1796639437,
   "android": 3,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Búsqueda por voz: botón de micrófono en el buscador (Android y navegador) y botón de búsqueda del mando en Google TV y Fire TV",
-  "date": "2026-12-07T10:04:06.000Z"
+  "notes": "Aviso al momento cuando hay una versión nueva, con botón para actualizar. Familias para agrupar perfiles (cada aparato muestra los de su familia) y PIN propio para el perfil del administrador",
+  "date": "2026-12-07T10:30:37.000Z"
 }

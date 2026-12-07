@@ -708,3 +708,9 @@ html.touch .search.smart .search-top { gap: .4rem; }
 .voice-st { margin-bottom: 1.4rem; }
 @keyframes voicePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(143, 214, 184, .55); } 50% { box-shadow: 0 0 0 1.4rem rgba(143, 214, 184, 0); } }
 html.touch .voice-box { min-width: 0; }
+
+/* Aviso de versión nueva */
+.upd-pop { text-align: center; max-width: 44rem; }
+.upd-badge { font-size: 3.4rem; margin-bottom: .4rem; }
+.upd-notes { font-size: 1.3rem; line-height: 1.5; margin: .6rem 0 1rem; padding: 1rem 1.2rem; border-radius: 1rem; background: rgba(255,255,255,.06); text-align: left; }
+.fam-name { margin: -1rem 0 1.6rem; font-size: 1.2rem; }
