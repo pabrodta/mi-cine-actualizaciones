@@ -201,8 +201,17 @@
   function groupAges(all) {
     all.forEach((g) => {
       if (!g.kids || !g.members || !g.members.length) return;
-      const ages = g.members.map((id) => all.filter((x) => x.id === id)[0]).filter((x) => x && x.kids && x.id !== g.id).map((x) => +x.age || 18);
-      if (ages.length) g.age = Math.min.apply(null, ages);
+      const kids = g.members.map((id) => all.filter((x) => x.id === id)[0]).filter((x) => x && x.kids && x.id !== g.id);
+      if (!kids.length) return;
+      g.age = Math.max.apply(null, kids.map((x) => +x.age || 18));
+      const join = (k) => {
+        const out = [];
+        kids.forEach((x) => (x.cats && x.cats[k] || []).forEach((c) => {
+          if (out.indexOf(c) < 0) out.push(c);
+        }));
+        return out;
+      };
+      if (kids.some((x) => x.cats)) g.cats = { vod: join("vod"), series: join("series") };
     });
   }
   var S = {
@@ -268,6 +277,13 @@
       return (f.members || []).map((id) => all.filter((x) => x.id === id)[0]).filter((x) => x && x.id !== f.id);
     },
     isGroup: (p) => S.members(p).length > 0,
+    // Pone al día la edad y categorías de los grupos infantiles (al arrancar)
+    refreshGroups() {
+      const all = load("mc.profiles", []);
+      const before = JSON.stringify(all);
+      groupAges(all);
+      if (JSON.stringify(all) !== before) save("mc.profiles", all);
+    },
     // Perfiles de grupo en los que está un perfil
     groupsOf: (pid) => load("mc.profiles", []).filter((g) => (g.members || []).indexOf(pid) >= 0 && g.id !== pid),
     // ---------- Casas (grupos de perfiles por aparato) ----------
@@ -3993,7 +4009,7 @@
               "p",
               { class: "muted small" },
               "Lo que se vea aqu\xED se marca como visto tambi\xE9n en cada uno (y en su Trakt). Un t\xEDtulo sale como visto cuando lo hab\xE9is visto todos; si solo lo vio alguno, sale su inicial. ",
-              'Las recomendaciones mezclan los gustos de todos y no incluyen lo que ya haya visto alguno. Lo que dej\xE9is a medias aparece tambi\xE9n en el "Seguir viendo" de cada uno.' + (p.kids && kidsM.length ? " La edad del grupo es la del m\xE1s peque\xF1o: " + Math.min.apply(null, kidsM.map((x) => +x.age || 18)) + " a\xF1os." : "")
+              'Las recomendaciones mezclan los gustos de todos y no incluyen lo que ya haya visto alguno. Lo que dej\xE9is a medias aparece tambi\xE9n en el "Seguir viendo" de cada uno.' + (p.kids && kidsM.length ? " El grupo ve todo lo que puede ver el mayor: " + Math.max.apply(null, kidsM.map((x) => +x.age || 18)) + " a\xF1os, con las categor\xEDas permitidas de todos (se ajusta solo al guardar)." : "")
             ));
           }
         }
@@ -7996,6 +8012,7 @@
       }
       migrateProfiles();
       migrateMembers();
+      S.refreshGroups();
       migrateColors();
       let cfg = S.cfg();
       if (!cfg && enabled() && !linked()) return reset(LinkScreen(restart, () => reset(LoginScreen(afterLogin))));

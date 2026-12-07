@@ -1,8 +1,8 @@
 {
-  "web": 1796647832,
+  "web": 1796648490,
   "android": 5,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Todos los perfiles (también los niños) pueden buscar y poner actualizaciones desde el menú ☰, y en la pantalla de perfiles sale un botón cuando hay versión nueva. Al conectar Trakt: enlace a trakt.tv/activate y botón para copiar el código",
-  "date": "2026-12-07T12:50:32.000Z"
+  "notes": "Los perfiles de grupo infantiles ven todo lo permitido para el mayor: su edad y las categorías de todos sus miembros",
+  "date": "2026-12-07T13:01:30.000Z"
 }
