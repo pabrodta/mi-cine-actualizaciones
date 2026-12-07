@@ -1,8 +1,8 @@
 {
-  "web": 1796651788,
+  "web": 1796652077,
   "android": 6,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El PIN ya no se vuelve a pedir hasta cerrar la app (en el menú: «Volver a pedir el PIN»)",
-  "date": "2026-12-07T13:56:28.000Z"
+  "notes": "El PIN del administrador se pide siempre; el de cada perfil, solo la primera vez hasta cerrar la app",
+  "date": "2026-12-07T14:01:17.000Z"
 }

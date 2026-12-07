@@ -2311,25 +2311,20 @@
       }
     });
   }
-  var unlocked = { admin: false, ids: {} };
-  var pinOpen = () => unlocked.admin || Object.keys(unlocked.ids).length > 0;
+  var unlocked = {};
+  var pinOpen = () => Object.keys(unlocked).length > 0;
   function lockPins() {
-    unlocked.admin = false;
-    unlocked.ids = {};
+    unlocked = {};
   }
   function guard(onOk) {
-    if (!S.pin() || unlocked.admin) return onOk();
-    askPin("PIN del administrador", (v) => {
-      unlocked.admin = true;
-      onOk(v);
-    });
+    if (!S.pin()) onOk();
+    else askPin("PIN del administrador", onOk);
   }
   function guardProfile(p, onOk) {
     const own = S.profilePin(p);
-    if (!own || unlocked.admin || unlocked.ids[p.id]) return onOk();
+    if (!own || unlocked[p.id]) return onOk();
     askPin("PIN de " + p.name, (v) => {
-      if (S.pin() && v === S.pin()) unlocked.admin = true;
-      else unlocked.ids[p.id] = true;
+      unlocked[p.id] = true;
       onOk(v);
     }, { check: (v) => v === own || !!S.pin() && v === S.pin() });
   }
@@ -2814,7 +2809,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796650558 : 0;
+  var built = true ? 1796651788 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
