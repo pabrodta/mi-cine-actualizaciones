@@ -843,13 +843,71 @@
     return out.join("\n");
   }
 
+  // src/introdb.js
+  var BASE = "https://api.theintrodb.org/v4/media";
+  var KEY = "mc.tidb";
+  var DAY = 864e5;
+  var mem = null;
+  function store() {
+    if (!mem) mem = load(KEY, {});
+    return mem;
+  }
+  function remember(k, v) {
+    const all = store();
+    all[k] = { v, ts: Date.now() };
+    const keys = Object.keys(all);
+    if (keys.length > 400) keys.sort((a, b) => all[a].ts - all[b].ts).slice(0, keys.length - 400).forEach((x) => delete all[x]);
+    save(KEY, all);
+  }
+  var first = (l) => Array.isArray(l) && l.length ? l[0] : null;
+  function lookup(ids, season, episode, dur, movie) {
+    return __async(this, null, function* () {
+      const q = new URLSearchParams();
+      if (ids.tvdb) q.set("tvdb_id", String(ids.tvdb));
+      else if (ids.tmdb) q.set("tmdb_id", String(ids.tmdb));
+      else if (ids.imdb && /^tt\d{7,8}$/.test(ids.imdb)) q.set("imdb_id", ids.imdb);
+      else return {};
+      if (!movie) {
+        if (season == null || episode == null) return {};
+        q.set("season", String(season));
+        q.set("episode", String(episode));
+      }
+      if (dur > 300) q.set("duration_ms", String(Math.round(dur * 1e3)));
+      const k = q.toString();
+      const c = store()[k];
+      if (c && Date.now() - c.ts < (c.v && (c.v.intro || c.v.credits) ? 14 * DAY : DAY)) return c.v || {};
+      const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = setTimeout(() => ctl && ctl.abort(), 4e3);
+      try {
+        const r = yield fetch(BASE + "?" + k, { signal: ctl ? ctl.signal : void 0, headers: { Accept: "application/json" } });
+        if (r.status === 404) {
+          remember(k, null);
+          return {};
+        }
+        if (!r.ok) return {};
+        const d = yield r.json();
+        const out = {};
+        const i = first(d && d.intro);
+        if (i && i.end_ms != null) out.intro = [(i.start_ms || 0) / 1e3, i.end_ms / 1e3];
+        const cr = first(d && d.credits);
+        if (cr && cr.start_ms != null) out.credits = cr.start_ms / 1e3;
+        remember(k, out);
+        return out;
+      } catch (e) {
+        return {};
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+  }
+
   // src/api.js
   var C = null;
-  var mem = {};
+  var mem2 = {};
   var USE_PROXY = location.protocol.indexOf("http") === 0;
   function setConfig(c) {
     C = c;
-    for (const k in mem) delete mem[k];
+    for (const k in mem2) delete mem2[k];
   }
   function serverBase(server) {
     let s = String(server || C && C.server || "").trim();
@@ -887,11 +945,11 @@
     return fetchJson(url);
   }
   function cached(key, fn) {
-    if (!mem[key]) mem[key] = fn().catch((e) => {
-      delete mem[key];
+    if (!mem2[key]) mem2[key] = fn().catch((e) => {
+      delete mem2[key];
       throw e;
     });
-    return mem[key];
+    return mem2[key];
   }
   function xLogin(cfg) {
     return __async(this, null, function* () {
@@ -937,14 +995,14 @@
   var xVodCats = () => cached("vc", () => call("action=get_vod_categories").then(arr));
   var xSeriesCats = () => cached("sc", () => call("action=get_series_categories").then(arr));
   function xItems(kind, catId) {
-    const all = mem["all" + kind];
+    const all = mem2["all" + kind];
     if (catId != null && all) return all.then((list) => list.filter((i) => i.cat === String(catId)));
     const action = kind === "movie" ? "get_vod_streams" : "get_series";
     const norm6 = kind === "movie" ? normMovie : normSeries;
     return cached(
       kind + ":" + (catId == null ? "*" : catId),
       () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm6))
-    ).then((l) => catId == null ? (mem["all" + kind] = Promise.resolve(l), l) : l);
+    ).then((l) => catId == null ? (mem2["all" + kind] = Promise.resolve(l), l) : l);
   }
   var xMovieInfo = (id) => cached("vi" + id, () => call("action=get_vod_info&vod_id=" + enc(id)));
   function xSeriesInfo(id) {
@@ -1212,8 +1270,26 @@
           const c = ch.filter((x) => /(cr[eé]ditos|credits|ending|outro)\b/i.test(x.Name || ""))[0];
           if (c && at(c) > 60) out.credits = at(c);
         }
-        if (out.intro && (out.intro[1] - out.intro[0] < 5 || out.intro[1] - out.intro[0] > 600)) delete out.intro;
         out.real = !!cs;
+        if (!out.intro || !out.credits) {
+          try {
+            const sd = ep ? yield eDetails(item.id) : d;
+            const pi = sd && sd.ProviderIds || {};
+            const ids = { tvdb: pi.Tvdb || pi.tvdb, tmdb: pi.Tmdb || pi.tmdb, imdb: pi.Imdb || pi.imdb };
+            const dur = d && d.RunTimeTicks ? d.RunTimeTicks / TICKS : 0;
+            const x = yield lookup(ids, ep ? ep.season : null, ep ? ep.num : null, dur, !ep);
+            if (!out.intro && x.intro) {
+              out.intro = x.intro;
+              out.introSrc = "tidb";
+            }
+            if (!out.credits && x.credits && (!dur || x.credits < dur - 5)) {
+              out.credits = x.credits;
+              out.real = true;
+            }
+          } catch (e) {
+          }
+        }
+        if (out.intro && (out.intro[1] - out.intro[0] < 5 || out.intro[1] - out.intro[0] > 600)) delete out.intro;
         return out;
       })).catch(() => ({}));
     });
@@ -1223,7 +1299,7 @@
     return cached("bs", () => eGet("/Users/" + C.userId + "/Items", "IncludeItemTypes=BoxSet&Recursive=true&EnableImageTypes=None&EnableUserData=false").then((d) => (d && d.Items || []).map((x) => ({ id: x.Id, name: x.Name || "" })))).catch(() => []);
   }
   function boxSetItems(id) {
-    return cached("bsi" + id, () => eGet("/Users/" + C.userId + "/Items", "ParentId=" + enc(id) + "&IncludeItemTypes=Movie&Recursive=true&EnableImageTypes=None&EnableUserData=false").then((d) => (d && d.Items || []).map((x) => "m" + x.Id))).catch(() => []);
+    return cached("bsi2" + id, () => eGet("/Users/" + C.userId + "/Items", "ParentId=" + enc(id) + "&IncludeItemTypes=Movie,Series&Recursive=true&EnableImageTypes=None&EnableUserData=false").then((d) => (d && d.Items || []).map((x) => (x.Type === "Series" ? "s" : "m") + x.Id))).catch(() => []);
   }
   function searchPeople(q) {
     return __async(this, null, function* () {
@@ -2151,7 +2227,7 @@
   // src/nav.js
   var root = () => document.getElementById("app");
   var stack = [];
-  var KEY = {
+  var KEY2 = {
     LEFT: 37,
     UP: 38,
     RIGHT: 39,
@@ -2336,9 +2412,9 @@
     const horiz = dir === "left" || dir === "right";
     if (cur.classList.contains("row-title") && (dir === "down" || dir === "right")) {
       const row = cur.closest(".row");
-      const first = row && row.querySelector(".row-items [data-f]");
-      if (first) {
-        focusEl(first);
+      const first2 = row && row.querySelector(".row-items [data-f]");
+      if (first2) {
+        focusEl(first2);
         return;
       }
     }
@@ -2409,7 +2485,7 @@
       const s = current();
       const a = document.activeElement;
       const inInput = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
-      if (!modalEl && backHook && (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE && !inInput) && backHook() === true) {
+      if (!modalEl && backHook && (k === KEY2.BACK || k === KEY2.ESC || k === KEY2.BACKSPACE && !inInput) && backHook() === true) {
         e.preventDefault();
         return;
       }
@@ -2421,19 +2497,19 @@
         e.preventDefault();
         return;
       }
-      if (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE && !inInput) {
+      if (k === KEY2.BACK || k === KEY2.ESC || k === KEY2.BACKSPACE && !inInput) {
         e.preventDefault();
         back();
         return;
       }
-      if (inInput && (k === KEY.LEFT || k === KEY.RIGHT)) return;
+      if (inInput && (k === KEY2.LEFT || k === KEY2.RIGHT)) return;
       const dir = { 37: "left", 38: "up", 39: "right", 40: "down" }[k];
       if (dir) {
         e.preventDefault();
         move(dir);
         return;
       }
-      if (k === KEY.ENTER && a && a.hasAttribute && a.hasAttribute("data-f") && !inInput) {
+      if (k === KEY2.ENTER && a && a.hasAttribute && a.hasAttribute("data-f") && !inInput) {
         e.preventDefault();
         a.click();
       }
@@ -2464,8 +2540,8 @@
     modalEl._onKey = opts && opts.onKey;
     modalEl._prev = document.activeElement;
     document.body.appendChild(modalEl);
-    const first = modalEl.querySelector(opts && opts.focus ? opts.focus : "[data-f]");
-    if (first) focusEl(first);
+    const first2 = modalEl.querySelector(opts && opts.focus ? opts.focus : "[data-f]");
+    if (first2) focusEl(first2);
     return modalEl;
   }
   function closeModal() {
@@ -2517,7 +2593,7 @@
   }
 
   // src/trakt.js
-  var BASE = () => window.MICINE_TRAKT_BASE || "https://api.trakt.tv";
+  var BASE2 = () => window.MICINE_TRAKT_BASE || "https://api.trakt.tv";
   var OOB = "urn:ietf:wg:oauth:2.0:oob";
   var enc3 = encodeURIComponent;
   function creds() {
@@ -2603,7 +2679,7 @@
   function req(method, path, body, token2, base3) {
     const headers = { "Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": creds().id };
     if (token2) headers.Authorization = "Bearer " + token2;
-    return fetchJson((base3 || BASE()) + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
+    return fetchJson((base3 || BASE2()) + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
   }
   var AUTH_ALT = "https://auth.trakt.tv";
   var authBase = null;
@@ -2691,7 +2767,7 @@
       return t.access_token;
     });
   }
-  function lookup(item) {
+  function lookup2(item) {
     return __async(this, null, function* () {
       const cache2 = load("mc.traktids", {});
       if (cache2[item.key] !== void 0) return cache2[item.key];
@@ -2707,7 +2783,7 @@
   }
   function mediaBody(item, ep) {
     return __async(this, null, function* () {
-      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
+      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup2(item);
       if (!ids) return null;
       const base3 = { title: item.title, ids };
       if (item.year) base3.year = item.year;
@@ -2822,7 +2898,7 @@
   }
   function historyBody(item, eps) {
     return __async(this, null, function* () {
-      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
+      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup2(item);
       if (!ids) return null;
       const base3 = { title: item.title, ids };
       if (item.year) base3.year = item.year;
@@ -2898,7 +2974,7 @@
         id = r && r[0] && r[0][type] && r[0][type].ids ? r[0][type].ids.trakt : null;
       }
       if (!id) {
-        const l = yield lookup(item).catch(() => null);
+        const l = yield lookup2(item).catch(() => null);
         id = l && l.trakt;
       }
       cache2[ck] = id || null;
@@ -3163,9 +3239,9 @@
   function setSeenCheck(fn) {
     seenFn = fn;
   }
-  function refreshSeenBadges(root2) {
+  function refreshSeenBadges(root3) {
     if (!seenFn) return;
-    Array.prototype.forEach.call((root2 || document).querySelectorAll(".card[data-fid]:not(.more)"), (c) => {
+    Array.prototype.forEach.call((root3 || document).querySelectorAll(".card[data-fid]:not(.more)"), (c) => {
       const key = c.getAttribute("data-fid").split(":").pop();
       const v = seenFn({ key });
       const on = v === true;
@@ -3266,7 +3342,7 @@
           press(String(e.keyCode - 96));
           return true;
         }
-        if (e.keyCode === KEY.BACKSPACE) {
+        if (e.keyCode === KEY2.BACKSPACE) {
           press("del");
           return true;
         }
@@ -3776,10 +3852,10 @@
   // src/update.js
   var UPDATE_BASE = "https://raw.githubusercontent.com/pabrodta/mi-cine-actualizaciones/main/";
   var base2 = () => window.MICINE_UPDATE_BASE || UPDATE_BASE;
-  var KEY2 = "mc.upd";
+  var KEY3 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796671209 : 0;
+  var built = true ? 1796671826 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -3817,7 +3893,7 @@
   }
   function stored() {
     try {
-      const u = JSON.parse(localStorage.getItem(KEY2) || "null");
+      const u = JSON.parse(localStorage.getItem(KEY3) || "null");
       return u && u.v > webVersion() ? u : null;
     } catch (e) {
       return null;
@@ -3863,7 +3939,7 @@
           const [js, css] = yield Promise.all([get2(base2() + "bundle.js", true), get2(base2() + "style.css", true)]);
           if (js.length < 2e4 || js.indexOf("MiCine") < 0 || css.length < 2e3) throw new Error("La descarga lleg\xF3 incompleta");
           try {
-            localStorage.setItem(KEY2, JSON.stringify({ v: v.web, js, css, notes: v.notes || "" }));
+            localStorage.setItem(KEY3, JSON.stringify({ v: v.web, js, css, notes: v.notes || "" }));
           } catch (e) {
             throw new Error("No hay espacio para guardar la actualizaci\xF3n");
           }
@@ -4947,10 +5023,10 @@
       ], { focus: '[data-f="cp-save"]' });
     }
     function changePin() {
-      askPin("Escribe el nuevo PIN (4 n\xFAmeros)", (first) => {
+      askPin("Escribe el nuevo PIN (4 n\xFAmeros)", (first2) => {
         askPin("Repite el nuevo PIN", (second) => {
-          if (first !== second) return toast("Los PIN no coinciden");
-          S.setPin(first);
+          if (first2 !== second) return toast("Los PIN no coinciden");
+          S.setPin(first2);
           toast("PIN guardado");
           replace(SettingsScreen(curFid(), profile, opts));
         }, { check: false });
@@ -6241,13 +6317,13 @@
   }
 
   // src/es.js
-  var KEY3 = "mc.es";
-  var cache = load(KEY3, {});
+  var KEY4 = "mc.es";
+  var cache = load(KEY4, {});
   function put2(k, v) {
     cache[k] = v;
     const keys = Object.keys(cache);
     if (keys.length > 400) keys.slice(0, keys.length - 400).forEach((x) => delete cache[x]);
-    save(KEY3, cache);
+    save(KEY4, cache);
   }
   var EN = /\b(the|and|with|his|her|their|when|who|after|from|into|must)\b/gi;
   var looksEnglish = (t) => (String(t || "").match(EN) || []).length >= 3;
@@ -6517,7 +6593,7 @@
   }
 
   // src/saga.js
-  var mem2 = {};
+  var mem3 = {};
   var fold = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   var ROMAN = "(?:i{1,3}|iv|v|vi{1,3}|ix|x)";
   function baseTitle(t) {
@@ -6567,8 +6643,8 @@
   }
   function sagaOf(item) {
     if (!item || item.kind !== "movie") return Promise.resolve([]);
-    if (mem2[item.key]) return mem2[item.key];
-    mem2[item.key] = (() => __async(null, null, function* () {
+    if (mem3[item.key]) return mem3[item.key];
+    mem3[item.key] = (() => __async(null, null, function* () {
       const all = yield items("movie", null);
       const byKey = {};
       all.forEach((i) => byKey[i.key] = i);
@@ -6581,7 +6657,7 @@
       const when = (i) => i.premiere || (i.year ? Date.UTC(i.year, 6, 1) : 0);
       return list.sort((x, y) => when(x) - when(y) || fold(x.title).localeCompare(fold(y.title)));
     }))().catch(() => []);
-    return mem2[item.key];
+    return mem3[item.key];
   }
   function nextInSaga(item, allowed) {
     return __async(this, null, function* () {
@@ -6589,6 +6665,37 @@
       const i = list.findIndex((x) => x.key === item.key);
       return i >= 0 && list[i + 1] ? list[i + 1] : null;
     });
+  }
+  var root2 = (t) => {
+    const w = words(String(t || "").replace(/\(\d{4}\)/g, " "));
+    return w.length >= 2 ? w.slice(0, 2).join(" ") : w.length && w[0].length >= 4 ? w[0] : "";
+  };
+  var sameRoot = (r, t) => {
+    if (!r) return false;
+    const w = words(String(t || "").replace(/\(\d{4}\)/g, " "));
+    return w.slice(0, r.split(" ").length).join(" ") === r;
+  };
+  var fmem = {};
+  function franchiseOf(item) {
+    if (!item || item.kind !== "series") return Promise.resolve([]);
+    if (fmem[item.key]) return fmem[item.key];
+    fmem[item.key] = (() => __async(null, null, function* () {
+      const [movies, series] = yield Promise.all([items("movie", null), items("series", null)]);
+      const all = series.concat(movies);
+      const byKey = {};
+      all.forEach((i) => byKey[i.key] = i);
+      const keys = {};
+      (yield fromBoxSets(item).catch(() => [])).forEach((k) => keys[k] = 1);
+      const r = root2(item.title);
+      all.forEach((i) => {
+        if (sameRoot(r, i.title)) keys[i.key] = 1;
+      });
+      delete keys[item.key];
+      const when = (i) => i.premiere || (i.year ? Date.UTC(i.year, 6, 1) : 0);
+      const list = Object.keys(keys).map((k) => byKey[k]).filter(Boolean);
+      return list.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === "series" ? -1 : 1) || when(x) - when(y) || fold(x.title).localeCompare(fold(y.title)));
+    }))().catch(() => []);
+    return fmem[item.key];
   }
 
   // src/upnext.js
@@ -6807,7 +6914,7 @@
         else back();
       },
       onKey(e) {
-        if (e.keyCode === KEY.BACK || e.keyCode === KEY.ESC) back();
+        if (e.keyCode === KEY2.BACK || e.keyCode === KEY2.ESC) back();
         return true;
       },
       destroy() {
@@ -7024,28 +7131,28 @@
           if (n.kind === "ep") nextEp = n.ep;
           buildNext();
         });
-        const root2 = h("div", { class: "player" }, video, spin, stateEl, seekLbl, overlay, subEl, skipEl, nextEl, msgEl);
+        const root3 = h("div", { class: "player" }, video, spin, stateEl, seekLbl, overlay, subEl, skipEl, nextEl, msgEl);
         let lastMove = 0;
-        root2.addEventListener("mousemove", () => {
+        root3.addEventListener("mousemove", () => {
           const now = Date.now();
           if (now - lastMove > 250) {
             lastMove = now;
             if (!dragging) flash();
           }
         });
-        return root2;
+        return root3;
       },
       onKey(e) {
         const k = e.keyCode;
-        const isBack = k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE;
+        const isBack = k === KEY2.BACK || k === KEY2.ESC || k === KEY2.BACKSPACE;
         if (cardShown) {
-          if (k === KEY.ENTER) {
+          if (k === KEY2.ENTER) {
             if (sel === 0) goNext();
             else closeCard();
             return true;
           }
-          if (k === KEY.LEFT || k === KEY.RIGHT) {
-            sel = k === KEY.LEFT ? 0 : 1;
+          if (k === KEY2.LEFT || k === KEY2.RIGHT) {
+            sel = k === KEY2.LEFT ? 0 : 1;
             countdownEnd = 0;
             paintNext();
             return true;
@@ -7056,7 +7163,7 @@
             return true;
           }
         } else if (skipShown) {
-          if (k === KEY.ENTER) {
+          if (k === KEY2.ENTER) {
             skipIntro();
             return true;
           }
@@ -7066,35 +7173,35 @@
             return true;
           }
         }
-        if (isBack || k === KEY.STOP) {
+        if (isBack || k === KEY2.STOP) {
           exit();
           return true;
         }
-        if (k === KEY.ENTER || k === KEY.PLAYPAUSE) {
+        if (k === KEY2.ENTER || k === KEY2.PLAYPAUSE) {
           togglePlay();
           return true;
         }
-        if (k === KEY.PLAY) {
+        if (k === KEY2.PLAY) {
           video.play();
           return true;
         }
-        if (k === KEY.PAUSE) {
+        if (k === KEY2.PAUSE) {
           video.pause();
           return true;
         }
-        if (k === KEY.LEFT || k === KEY.RW) {
+        if (k === KEY2.LEFT || k === KEY2.RW) {
           seekBy(accel(k, -10));
           return true;
         }
-        if (k === KEY.RIGHT || k === KEY.FF) {
+        if (k === KEY2.RIGHT || k === KEY2.FF) {
           seekBy(accel(k, 30));
           return true;
         }
-        if (k === KEY.DOWN && overlay.classList.contains("show")) {
+        if (k === KEY2.DOWN && overlay.classList.contains("show")) {
           optionsMenu();
           return true;
         }
-        if (k === KEY.UP || k === KEY.DOWN) {
+        if (k === KEY2.UP || k === KEY2.DOWN) {
           flash();
           return true;
         }
@@ -7207,8 +7314,8 @@
         closeModal();
         flash();
       } }, "Cerrar")));
-      const first = focusSec === "voice" ? '[data-fid^="vo-"].on' : focusSec === "quality" ? '[data-fid^="q-"].on' : ".chip.on";
-      openModal(out, { focus: first, cls: "lang-modal" });
+      const first2 = focusSec === "voice" ? '[data-fid^="vo-"].on' : focusSec === "quality" ? '[data-fid^="q-"].on' : ".chip.on";
+      openModal(out, { focus: first2, cls: "lang-modal" });
     }
     function boostRow() {
       const lvl = h("span", { class: "boost-lvl" });
@@ -7500,7 +7607,7 @@
         metaEl = h("div", { class: "meta" }, releaseLabel(item, true) ? h("span", { title: "Fecha de estreno" }, (item.premiere ? "Estreno: " : "") + releaseLabel(item, true)) : null, item.rating ? h("span", { class: "star" }, "\u2605 " + item.rating.toFixed(1)) : null);
         actions = h("div", { class: "actions" });
         epBox = h("div", { class: "episodes" });
-        seasonBox = h("div", { class: "chips seasons" });
+        seasonBox = h("div", { class: "seasons" });
         drawActions();
         load2();
         return h(
@@ -7592,6 +7699,7 @@
     }
     function drawSaga() {
       return __async(this, null, function* () {
+        if (item.kind === "series") return drawFranchise();
         if (item.kind !== "movie") return;
         const list = (yield sagaOf(item)).filter((i) => i.key === item.key || isAllowed(profile, i));
         if (list.length < 2 || !document.body.contains(sagaBox)) return;
@@ -7606,6 +7714,26 @@
           h("div", { class: "hscroll row-items" }, list.map((i, k) => card(i, (x) => x.key === item.key ? null : push2(DetailScreen(profile, x)), {
             fid: "saga:" + i.key,
             sub: k + 1 + "\xAA" + (k === n ? " \xB7 Esta" : i.year ? " \xB7 " + i.year : "")
+          })))
+        ));
+      });
+    }
+    function drawFranchise() {
+      return __async(this, null, function* () {
+        const list = (yield franchiseOf(item)).filter((i) => isAllowed(profile, i));
+        if (!list.length || !document.body.contains(sagaBox)) return;
+        list.forEach((i) => sagaKeys[i.key] = 1);
+        const nS = list.filter((i) => i.kind === "series").length;
+        const nM = list.length - nS;
+        const what = [nS ? nS + (nS === 1 ? " serie" : " series") : "", nM ? nM + (nM === 1 ? " pel\xEDcula" : " pel\xEDculas") : ""].filter(Boolean).join(" y ");
+        sagaBox.innerHTML = "";
+        sagaBox.appendChild(h(
+          "section",
+          { class: "row saga-row" },
+          h("h2", null, "De la misma saga (" + what + ")"),
+          h("div", { class: "hscroll row-items" }, list.map((i) => card(i, (x) => push2(DetailScreen(profile, x)), {
+            fid: "saga:" + i.key,
+            sub: (i.kind === "series" ? "Serie" : "Pel\xEDcula") + (i.year ? " \xB7 " + i.year : "")
           })))
         ));
       });
@@ -7759,23 +7887,36 @@
       const had = seasonBox.contains(document.activeElement) && document.activeElement.getAttribute("data-fid");
       seasonBox.innerHTML = "";
       if (keys.length > 1) {
-        keys.forEach((k) => seasonBox.appendChild(h("button", { class: "chip" + (k === season ? " on" : ""), f: "season" + k, onclick: () => {
+        seasonBox.appendChild(h("div", { class: "hscroll season-tabs" }, keys.map((k) => h("button", { class: "chip" + (k === season ? " on" : ""), f: "season" + k, onclick: () => {
           season = k;
           drawSeasons();
           drawEpisodes();
           if (info && !profile.kids) loadEpEs();
-        } }, "Temporada " + k)));
+        } }, +k === 0 ? "Especiales" : "Temporada " + k))));
       }
       const eps = (seasons && seasons[season] || []).map((e) => epData(e, season));
       if (eps.length) {
-        const all = eps.every((e) => isEpSeen(profile, item, e));
-        seasonBox.appendChild(h("button", { class: "chip season-seen" + (all ? " on" : ""), f: "season-seen", onclick: () => {
-          markEpisodes(profile, item, eps, allEpisodes(), !all, keys.length > 1 ? "temporada " + season : null);
-          drawSeasons();
-          drawEpisodes();
-          drawActions();
-        } }, icon(all ? "seen" : "check"), all ? "Temporada vista" : "Marcar temporada vista"));
+        const nSeen = eps.filter((e) => isEpSeen(profile, item, e)).length;
+        const all = nSeen === eps.length;
+        seasonBox.appendChild(h(
+          "div",
+          { class: "season-head" },
+          h(
+            "div",
+            { class: "season-name" },
+            keys.length > 1 ? +season === 0 ? "Especiales" : "Temporada " + season : "Episodios",
+            h("span", { class: "muted" }, eps.length + " episodios" + (nSeen ? " \xB7 " + (all ? "todos vistos" : nSeen + " vistos") : ""))
+          ),
+          h("button", { class: "chip small season-seen" + (all ? " on" : ""), f: "season-seen", onclick: () => {
+            markEpisodes(profile, item, eps, allEpisodes(), !all, keys.length > 1 ? "temporada " + season : null);
+            drawSeasons();
+            drawEpisodes();
+            drawActions();
+          } }, icon(all ? "seen" : "check"), all ? "Temporada vista" : "Marcar temporada vista")
+        ));
       }
+      const on = seasonBox.querySelector(".season-tabs .chip.on");
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
       if (had) {
         const t = seasonBox.querySelector('[data-fid="' + had + '"]');
         if (t) focusEl(t);
@@ -7823,21 +7964,25 @@
               isSeenEp && !cur ? h("div", { class: "seen" }, icon("check"), "Visto") : null
             )
           ),
-          h("button", { class: "chip ep-seen" + (isSeenEp ? " on" : ""), f: "epseen" + ep.id, title: isSeenEp ? "Marcar como no visto" : "Marcar como visto", onclick: () => {
-            if (isSeenEp && seen[ep.id]) {
-              const pr = S.progress(profile.id)[item.key];
-              if (pr && pr.seen) {
-                delete pr.seen[ep.id];
-                S.setProgress(profile.id, item.key, pr);
+          h(
+            "div",
+            { class: "ep-acts" },
+            h("button", { class: "ep-btn ep-seen" + (isSeenEp ? " on" : ""), f: "epseen" + ep.id, title: isSeenEp ? "Visto (pulsa para quitarlo)" : "Marcar como visto", "aria-label": isSeenEp ? "Marcar como no visto" : "Marcar como visto", onclick: () => {
+              if (isSeenEp && seen[ep.id]) {
+                const pr = S.progress(profile.id)[item.key];
+                if (pr && pr.seen) {
+                  delete pr.seen[ep.id];
+                  S.setProgress(profile.id, item.key, pr);
+                }
               }
-            }
-            markEpisodes(profile, item, [ep], allEpisodes(), !isSeenEp, "T" + ep.season + " E" + ep.num);
-            drawEpisodes();
-            drawSeasons();
-            drawActions();
-          } }, icon(isSeenEp ? "seen" : "check"), isSeenEp ? "Visto" : "Marcar"),
-          // Este y todos los anteriores (para series que ya se iban viendo antes)
-          isSeenEp ? null : h("button", { class: "chip ep-upto", f: "epupto" + ep.id, title: "Marcar como vistos este cap\xEDtulo y todos los anteriores", onclick: () => seenUpTo(ep) }, "Visto hasta aqu\xED")
+              markEpisodes(profile, item, [ep], allEpisodes(), !isSeenEp, "T" + ep.season + " E" + ep.num);
+              drawEpisodes();
+              drawSeasons();
+              drawActions();
+            } }, icon(isSeenEp ? "seen" : "check"), h("span", null, isSeenEp ? "Visto" : "Marcar")),
+            // Este y todos los anteriores (para series que ya se iban viendo antes)
+            isSeenEp ? null : h("button", { class: "ep-btn ep-upto", f: "epupto" + ep.id, title: "Marcar como vistos este cap\xEDtulo y todos los anteriores", onclick: () => seenUpTo(ep) }, h("span", null, "Hasta aqu\xED"))
+          )
         ));
       });
       if (had) {
@@ -8135,7 +8280,7 @@
   }
   var HK = (pid) => "mc.shist." + pid;
   var history = (pid) => load(HK(pid), []);
-  function remember(pid, q) {
+  function remember2(pid, q) {
     q = String(q || "").trim();
     if (q.length < 2) return;
     const l = history(pid).filter((x) => norm5(x.q) !== norm5(q));
@@ -9137,13 +9282,13 @@
       let peopleT = null;
       const setQ = (q) => {
         input.value = q;
-        remember(profile.id, q);
+        remember2(profile.id, q);
         run();
       };
       const chip = (label2, fn, cls, ic) => h("button", { class: "chip " + (cls || ""), f: "sq-" + (cls || "c") + "-" + label2, onclick: fn }, ic ? icon(ic) : null, label2);
       const section = (title, el) => h("section", { class: "search-sec" }, h("h2", null, title), el);
       const openFromSearch = (i) => {
-        remember(profile.id, input.value);
+        remember2(profile.id, input.value);
         open(i);
       };
       function drawEmpty() {
@@ -9205,7 +9350,7 @@
             searchPeople(r.f.text.join(" ")).then((ps) => __async(null, null, function* () {
               if (searchQ !== input.value || !ps.length) return;
               peopleBox.appendChild(section("Personas", h("div", { class: "hscroll row-items people-row" }, ps.map((p) => personCard(p, () => {
-                remember(profile.id, input.value);
+                remember2(profile.id, input.value);
                 push2(PersonScreen(profile, p));
               })))));
               const who = ps.filter((p) => r.f.text.every((w) => norm5(p.name).indexOf(w) >= 0))[0];
@@ -9276,7 +9421,7 @@
             const q = t.trim().replace(/[.¿?¡!]+$/g, "");
             if (box && document.body.contains(box)) closeModal();
             input.value = q;
-            remember(profile.id, q);
+            remember2(profile.id, q);
             run();
             setTimeout(() => {
               const f = out.querySelector(".grid [data-f]");
@@ -9300,7 +9445,7 @@
         if (e.keyCode === 13) {
           e.preventDefault();
           e.stopPropagation();
-          remember(profile.id, input.value);
+          remember2(profile.id, input.value);
           const f = out.querySelector(".grid [data-f]") || out.querySelector("[data-f]");
           if (f) focusEl(f);
         }
@@ -9637,7 +9782,7 @@
     return !!window.webOS || /Web0S|webOS|SmartTV|SMART-TV|AFT|BRAVIA|GoogleTV|Android TV/i.test(navigator.userAgent);
   }
   function sizeUI() {
-    const root2 = document.documentElement;
+    const root3 = document.documentElement;
     const w = window.innerWidth;
     const hgt = window.innerHeight;
     const tv = isTV();
@@ -9646,10 +9791,10 @@
     let base3;
     if (tv || !touch && w >= 1200) base3 = w / 120;
     else base3 = Math.max(9, Math.min(w / (portrait ? 40 : 80), 15));
-    root2.style.fontSize = base3 + "px";
-    root2.classList.toggle("tv", tv);
-    root2.classList.toggle("touch", !tv && (touch || w < 1200));
-    root2.classList.toggle("portrait", portrait);
+    root3.style.fontSize = base3 + "px";
+    root3.classList.toggle("tv", tv);
+    root3.classList.toggle("touch", !tv && (touch || w < 1200));
+    root3.classList.toggle("portrait", portrait);
   }
   function initCloud() {
     setSaveHook(changed);

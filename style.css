@@ -177,7 +177,25 @@ body.kids .grid .card { width: 14rem; }
 .kid-access { width: 100%; margin-top: 1.5rem; }
 .kid-access .muted { margin-bottom: .6rem; }
 .series-box { position: relative; padding: 0 6rem; }
-.seasons { margin: 1rem 0 1.5rem; }
+.seasons { margin: 1rem 0 1.2rem; }
+.season-tabs { display: flex; gap: .6rem; padding: .4rem .2rem .6rem; }
+html.nogap .season-tabs > * + * { margin-left: .6rem; }
+.season-tabs .chip { flex: none; white-space: nowrap; }
+.season-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; max-width: 100rem; width: 100%; box-sizing: border-box; margin-top: .8rem; padding-bottom: .8rem; border-bottom: 1px solid var(--line); }
+.season-name { font-size: 1.6rem; font-weight: 700; display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; }
+.season-name .muted { font-size: 1.05rem; font-weight: 400; }
+.ep-acts { flex: none; display: flex; flex-direction: column; gap: .5rem; width: 7.5rem; }
+html.nogap .ep-acts > * + * { margin-top: .5rem; }
+.ep-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; padding: .55rem .3rem; border-radius: .9rem; background: var(--bg2); color: var(--muted); font-size: .9rem; border: 2px solid transparent; }
+.ep-btn .ico { width: 1.5rem; height: 1.5rem; }
+.ep-btn.on { color: var(--ok); }
+.ep-btn.ep-upto { font-size: .85rem; padding: .45rem .3rem; }
+.ep-btn:focus { background: var(--focus-bg); color: var(--focus-ink); border-color: var(--focus-ring); transform: scale(1.06); }
+html.touch .ep-acts { width: 5.6rem; }
+html.touch .ep-thumb { width: 9.5rem; height: 5.6rem; }
+html.touch .episode { gap: .9rem; padding: .6rem; }
+html.touch .ep-title { font-size: 1.1rem; }
+html.touch .ep-plot { font-size: .95rem; }
 .episodes { display: flex; flex-direction: column; gap: .8rem; max-width: 100rem; }
 .episode { display: flex; gap: 1.5rem; padding: .8rem; border-radius: var(--radius); background: var(--bg2); align-items: center; }
 .episode:focus { background: var(--focus-bg); color: var(--focus-ink); transform: scale(1.02); }
@@ -541,9 +559,7 @@ html.touch body.theme-glass .detail-main { padding-top: 2rem; }
 .btn.on:focus .ico { color: inherit; }
 .ep-row { display: flex; align-items: center; gap: 1rem; max-width: 100rem; }
 .ep-row .episode { flex: 1; min-width: 0; }
-.ep-row .ep-seen { flex: none; min-width: 9rem; justify-content: center; }
 .episode.was-seen .ep-thumb { opacity: .6; }
-.chip.season-seen { margin-left: 1.5rem; }
 html.nogap .ep-row > * + * { margin-left: 1rem; }
 .cat .ico { width: 1.2rem; height: 1.2rem; margin-right: .5rem; vertical-align: -0.15rem; color: #ff9fb8; }
 .cat-count { float: right; color: var(--muted); font-weight: 400; font-size: 1rem; margin-top: .15rem; }
@@ -840,9 +856,6 @@ html.touch .p-skip, html.touch .p-next { right: 1rem; bottom: 7.5rem; }
 .p-skip, .p-next { bottom: 6rem; transition: bottom .2s; }
 .p-overlay.show ~ .p-skip, .p-overlay.show ~ .p-next { bottom: 12.5rem; }
 html.touch .p-overlay.show ~ .p-skip, html.touch .p-overlay.show ~ .p-next { bottom: 10rem; }
-.ep-row .ep-upto { flex: none; justify-content: center; opacity: .85; }
-html.touch .ep-row { flex-wrap: wrap; }
-html.touch .ep-row .episode { flex-basis: 100%; }
 
 /* Elegir varias en el catálogo */
 body.picking .card[data-key] { position: relative; }

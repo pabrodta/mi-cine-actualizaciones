@@ -1,8 +1,8 @@
 {
-  "web": 1796671826,
-  "android": 12,
+  "web": 1796672452,
+  "android": 13,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Los auriculares que pausan al quitarte uno ya paran la película, y el menú dice si el vídeo tiene la intro marcada (app de Android 12)",
-  "date": "2026-12-07T19:30:26.000Z"
+  "notes": "Saltar intro con TheIntroDB, fila «De la misma saga» en las series y episodios más claros (app de Android 13)",
+  "date": "2026-12-07T19:40:52.000Z"
 }
