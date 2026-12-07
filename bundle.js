@@ -3034,6 +3034,10 @@
         const asked = {};
         devRequests().forEach((r) => asked[r.uid] = 1);
         list.innerHTML = "";
+        const myCasas = me && me.groups && me.groups.length ? me.groups : null;
+        const mineOrMyHouse = (d) => d.me || me && d.place === "o:" + me.id || !!myCasas && myCasas.some((g) => d.place === "c:" + g);
+        if (!admin && myCasas) devs = devs.filter(mineOrMyHouse);
+        if (!devs.length) list.appendChild(h("p", { class: "muted" }, "No hay aparatos de tu casa."));
         devs.forEach((d) => {
           const mine = admin || d.me || d.place === "o:" + (me && me.id) || me && d.byName === me.name;
           list.appendChild(h(
@@ -3115,7 +3119,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796664291 : 0;
+  var built = true ? 1796665242 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
