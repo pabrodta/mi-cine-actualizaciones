@@ -50,6 +50,10 @@
   }
   var P = {
     play: '<path d="M8 5v14l11-7z"/>',
+    pause: '<path d="M6.5 5h3.5v14H6.5zm7.5 0h3.5v14H14z"/>',
+    replay: '<path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/>',
+    voice: '<path d="M9 13c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zm6.08-7.95c.84 1.18.84 2.71 0 3.89l1.68 1.69c2.02-2.02 2.02-5.07 0-7.27l-1.68 1.69zM20.42 2l-1.63 1.63c2.77 3.02 2.77 7.56 0 10.74L20.42 16c3.9-3.89 3.91-9.95 0-14z"/>',
+    hd: '<path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 12H9.5v-2h-2v2H6V9h1.5v2.5h2V9H11v6zm2-6h4c.55 0 1 .45 1 1v4c0 .55-.45 1-1 1h-4V9zm1.5 4.5h2v-3h-2v3z"/>',
     plus: '<path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/>',
     check: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
     search: '<path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>',
@@ -1058,19 +1062,22 @@
   function staticUrl(id, src, playSession) {
     return serverBase() + "/emby/Videos/" + id + "/stream" + (src && src.Container ? "." + src.Container.split(",")[0] : "") + "?Static=true" + (src ? "&MediaSourceId=" + enc(src.Id) : "") + "&X-Emby-Token=" + enc(C.token) + "&DeviceId=" + enc(deviceId()) + (playSession ? "&PlaySessionId=" + enc(playSession) : "");
   }
-  function profileFor(native) {
-    if (!native && !(window.webOS || window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent))) return WEB_PROFILE;
+  function profileFor(native, maxBitrate2) {
+    const tv = native || !!(window.webOS || window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent));
+    if (!tv && !maxBitrate2) return WEB_PROFILE;
     const p = JSON.parse(JSON.stringify(WEB_PROFILE));
-    p.TranscodingProfiles[0].VideoCodec = "h264,hevc";
+    if (tv) p.TranscodingProfiles[0].VideoCodec = "h264,hevc";
+    if (maxBitrate2) p.MaxStreamingBitrate = p.MaxStaticBitrate = maxBitrate2;
     return p;
   }
   function ePlayUrl(id, startSec, native, opt) {
     return __async(this, null, function* () {
       opt = opt || {};
+      const mb = opt.maxBitrate || 0;
       const info = (extra) => ePost(
         "/Items/" + id + "/PlaybackInfo",
-        "UserId=" + enc(C.userId) + "&StartTimeTicks=" + (native && !extra ? Math.floor((startSec || 0) * TICKS) : 0) + "&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=120000000" + (extra || ""),
-        JSON.stringify({ DeviceProfile: profileFor(native) }),
+        "UserId=" + enc(C.userId) + "&StartTimeTicks=" + (native && !extra ? Math.floor((startSec || 0) * TICKS) : 0) + "&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=" + (mb || 12e7) + (extra || ""),
+        JSON.stringify({ DeviceProfile: profileFor(native, mb) }),
         true
       );
       let src = null;
@@ -1087,13 +1094,15 @@
       const ch = src && opt.pref ? choose(src.MediaStreams, opt.pref, opt.pick) : null;
       const otherAudio = !!(ch && ch.audio && ch.defAudio && ch.audio.Index !== ch.defAudio.Index);
       const burn = !!(ch && ch.sub && !ch.textSub);
-      if (otherAudio || burn) {
+      const tooBig = !!(mb && src && (!src.Bitrate || src.Bitrate > mb));
+      if (src && (otherAudio || burn || tooBig)) {
         try {
-          const d2 = yield info("&MediaSourceId=" + enc(src.Id) + "&AudioStreamIndex=" + ch.audio.Index + (burn ? "&SubtitleStreamIndex=" + ch.sub.Index : "") + "&EnableDirectPlay=false&EnableDirectStream=false");
+          const d2 = yield info("&MediaSourceId=" + enc(src.Id) + (ch && ch.audio ? "&AudioStreamIndex=" + ch.audio.Index : "") + (burn ? "&SubtitleStreamIndex=" + ch.sub.Index : "") + "&EnableDirectPlay=false&EnableDirectStream=false");
           const s2 = d2 && d2.MediaSources && d2.MediaSources[0];
           if (s2 && s2.TranscodingUrl) {
             url = serverBase() + "/emby" + (s2.TranscodingUrl.charAt(0) === "/" ? "" : "/") + s2.TranscodingUrl.replace(/^\/emby/i, "");
-            if (!/AudioStreamIndex=/i.test(url)) url += "&AudioStreamIndex=" + ch.audio.Index;
+            if (ch && ch.audio && !/AudioStreamIndex=/i.test(url)) url += "&AudioStreamIndex=" + ch.audio.Index;
+            if (mb && !/VideoBitrate=/i.test(url)) url += "&VideoBitrate=" + Math.max(5e5, mb - 4e5);
             if (burn && !/SubtitleStreamIndex=/i.test(url)) url += "&SubtitleStreamIndex=" + ch.sub.Index + "&SubtitleMethod=Encode";
             session = d2.PlaySessionId || session;
             transcoding = true;
@@ -1116,7 +1125,7 @@
       if (ch) body.SubtitleStreamIndex = ch.sub ? ch.sub.Index : -1;
       ePost("/Sessions/Playing", "", JSON.stringify(body), true).catch(() => {
       });
-      return { url, subUrl, choice: ch, transcoding };
+      return { url, subUrl, choice: ch, transcoding, bitrate: src && src.Bitrate ? src.Bitrate : 0, video: src ? (src.MediaStreams || []).filter((x) => x.Type === "Video")[0] || null : null, audio: ch && ch.audio ? ch.audio : src ? (src.MediaStreams || []).filter((x) => x.Type === "Audio")[0] || null : null };
     });
   }
   function fetchText(url, ms2) {
@@ -2176,9 +2185,14 @@
     if (s && s.onKey) s.onKey({ keyCode: code, preventDefault() {
     } });
   }
-  function nativeDone(pos, dur, ended, choice) {
+  function nativeDone(pos, dur, ended, choice, extra) {
     const s = current();
-    if (s && s.onNativeDone) s.onNativeDone(pos, dur, ended, choice);
+    let x = {};
+    try {
+      x = extra ? JSON.parse(extra) : {};
+    } catch (e) {
+    }
+    if (s && s.onNativeDone) s.onNativeDone(pos, dur, ended, choice, x);
   }
 
   // src/components.js
@@ -2594,6 +2608,48 @@
   function dropRequest(uid2) {
     save("mc.devreq", devRequests().filter((r) => r.uid !== uid2));
   }
+  function linkDevice(me, admin) {
+    approve2(me, admin);
+  }
+  function pickPlace(me, admin, cur, done2) {
+    const gs = S.groups();
+    const people = admin ? S.profiles().filter((p) => !p.kids && !S.isGroup(p)) : [me];
+    const myCasas = me && me.groups && me.groups.length ? gs.filter((g) => me.groups.indexOf(g.id) >= 0) : gs;
+    const casas = admin ? gs : myCasas;
+    const opts = people.map((p) => ({ place: "o:" + p.id, label: admin && p.id !== me.id ? "Personal de " + p.name : "Solo m\xEDo (" + p.name + ")", hint: "m\xF3vil o tableta" })).concat(casas.map((g) => ({ place: "c:" + g.id, label: "Casa: " + g.name, hint: "tele" })));
+    if (admin || !gs.length) opts.push({ place: "all", label: gs.length ? "Todas las casas" : "De toda la familia", hint: "tele" });
+    openModal([
+      h("h2", { class: "modal-title" }, "\xBFDe qui\xE9n es este aparato?"),
+      h("p", { class: "muted small" }, "Uno personal (tu m\xF3vil) muestra tu perfil y tus perfiles de grupo. Uno de casa (la tele) muestra los perfiles de esa casa."),
+      h("div", { class: "chips wrap" }, opts.map((o) => h("button", { class: "chip" + (o.place === cur ? " on" : ""), f: "pl-" + o.place.replace(":", "-"), onclick: () => {
+        closeModal();
+        done2(o.place);
+      } }, o.label))),
+      h("div", { class: "btns" }, h("button", { class: "btn", f: "pl-cancel", onclick: () => closeModal() }, "Cancelar"))
+    ]);
+  }
+  function approve2(me, admin) {
+    askText("Vincular aparato", "", "Seguir", (v) => {
+      const node = openModal([spinner("Buscando el aparato\u2026")]);
+      peek(v).then((d) => {
+        if (document.body.contains(node)) closeModal();
+        askText("Nombre del aparato", d.name, "Seguir", (name) => pickPlace(me, admin, null, (place) => __async(null, null, function* () {
+          const n2 = openModal([spinner("Vinculando\u2026")]);
+          try {
+            const nm = yield approve(d.code, { name, place, by: me ? me.name : "" });
+            if (document.body.contains(n2)) closeModal();
+            toast("\xAB" + nm + "\xBB ya est\xE1 en la cuenta de familia (" + placeText(place) + ")");
+          } catch (e) {
+            if (document.body.contains(n2)) closeModal();
+            toast(e.message);
+          }
+        })), null, { placeholder: "Por ejemplo: Tele del sal\xF3n", maxlength: 40, empty: "Escribe un nombre", hint: "Para reconocerlo en la lista de aparatos." });
+      }, (e) => {
+        if (document.body.contains(node)) closeModal();
+        toast(e.message);
+      });
+    }, null, { placeholder: "000000", type: "tel", inputmode: "numeric", maxlength: 7, code: true, empty: "Escribe el c\xF3digo", hint: "Escribe el c\xF3digo de 6 n\xFAmeros que se ve en el aparato nuevo." });
+  }
   function familySection(rerender, profile) {
     if (!enabled()) return null;
     const me = profile ? S.profile(profile.id) || profile : S.admin();
@@ -2647,7 +2703,7 @@
     box.appendChild(h(
       "div",
       { class: "btns" },
-      h("button", { class: "btn primary", f: "fam-link", onclick: () => admin ? guard(approve2) : approve2() }, "Vincular aparato"),
+      h("button", { class: "btn primary", f: "fam-link", onclick: () => admin ? guard(() => linkDevice(me, true)) : linkDevice(me, false) }, "Vincular aparato"),
       h("button", { class: "btn", f: "fam-devs", onclick: devicesModal }, "Aparatos vinculados"),
       h("button", { class: "btn", f: "fam-sync", onclick: syncNow }, "Sincronizar ahora"),
       admin ? h("button", { class: "btn", f: "fam-rec", onclick: () => guard(() => confirmBox("\xBFCrear un c\xF3digo de recuperaci\xF3n nuevo? El anterior dejar\xE1 de valer.", "Crear", newRec)) }, "C\xF3digo de recuperaci\xF3n nuevo") : null
@@ -2665,45 +2721,6 @@
           toast("No se pudo crear: " + e.message);
         }
       });
-    }
-    function pickPlace(cur, done2) {
-      const gs = S.groups();
-      const people = admin ? S.profiles().filter((p) => !p.kids && !S.isGroup(p)) : [me];
-      const myCasas = me && me.groups && me.groups.length ? gs.filter((g) => me.groups.indexOf(g.id) >= 0) : gs;
-      const casas = admin ? gs : myCasas;
-      const opts = people.map((p) => ({ place: "o:" + p.id, label: admin && p.id !== me.id ? "Personal de " + p.name : "Solo m\xEDo (" + p.name + ")", hint: "m\xF3vil o tableta" })).concat(casas.map((g) => ({ place: "c:" + g.id, label: "Casa: " + g.name, hint: "tele" })));
-      if (admin || !gs.length) opts.push({ place: "all", label: gs.length ? "Todas las casas" : "De toda la familia", hint: "tele" });
-      openModal([
-        h("h2", { class: "modal-title" }, "\xBFDe qui\xE9n es este aparato?"),
-        h("p", { class: "muted small" }, "Uno personal (tu m\xF3vil) muestra tu perfil y tus perfiles de grupo. Uno de casa (la tele) muestra los perfiles de esa casa."),
-        h("div", { class: "chips wrap" }, opts.map((o) => h("button", { class: "chip" + (o.place === cur ? " on" : ""), f: "pl-" + o.place.replace(":", "-"), onclick: () => {
-          closeModal();
-          done2(o.place);
-        } }, o.label))),
-        h("div", { class: "btns" }, h("button", { class: "btn", f: "pl-cancel", onclick: () => closeModal() }, "Cancelar"))
-      ]);
-    }
-    function approve2() {
-      askText("Vincular aparato", "", "Seguir", (v) => {
-        const node = openModal([spinner("Buscando el aparato\u2026")]);
-        peek(v).then((d) => {
-          if (document.body.contains(node)) closeModal();
-          askText("Nombre del aparato", d.name, "Seguir", (name) => pickPlace(null, (place) => __async(null, null, function* () {
-            const n2 = openModal([spinner("Vinculando\u2026")]);
-            try {
-              const nm = yield approve(d.code, { name, place, by: me ? me.name : "" });
-              if (document.body.contains(n2)) closeModal();
-              toast("\xAB" + nm + "\xBB ya est\xE1 en la cuenta de familia (" + placeText(place) + ")");
-            } catch (e) {
-              if (document.body.contains(n2)) closeModal();
-              toast(e.message);
-            }
-          })), null, { placeholder: "Por ejemplo: Tele del sal\xF3n", maxlength: 40, empty: "Escribe un nombre", hint: "Para reconocerlo en la lista de aparatos." });
-        }, (e) => {
-          if (document.body.contains(node)) closeModal();
-          toast(e.message);
-        });
-      }, null, { placeholder: "000000", type: "tel", inputmode: "numeric", maxlength: 7, code: true, empty: "Escribe el c\xF3digo", hint: "Escribe el c\xF3digo de 6 n\xFAmeros que se ve en el aparato nuevo." });
     }
     function devicesModal(focusFid) {
       return __async(this, null, function* () {
@@ -2747,7 +2764,7 @@
                 toast(e.message);
               }
             }), null, { maxlength: 40 }) }, "Nombre") : null,
-            admin ? h("button", { class: "btn small", f: "dev-pl-" + d.uid, onclick: () => pickPlace(d.place, (place) => __async(null, null, function* () {
+            admin ? h("button", { class: "btn small", f: "dev-pl-" + d.uid, onclick: () => pickPlace(me, admin, d.place, (place) => __async(null, null, function* () {
               try {
                 yield editDevice(d.uid, { place });
                 toast("\xAB" + d.name + "\xBB: " + placeText(place));
@@ -2809,7 +2826,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796651788 : 0;
+  var built = true ? 1796656764 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -4177,6 +4194,7 @@
             "div",
             { class: "btns center" },
             h("button", { class: "btn ghost", f: "manage", onclick: toggle }, editing ? "Listo" : "Administrar perfiles"),
+            !editing && linked() ? h("button", { class: "btn ghost", f: "p-link", onclick: linkNew }, icon("link"), "Vincular aparato") : null,
             !editing && hasUpdate() ? h("button", { class: "btn primary", f: "p-upd", onclick: updatesModal }, "\u2728 Actualizar Mi Cine") : null
           )
         );
@@ -4200,6 +4218,19 @@
           rerender("manage");
         });
       }
+    }
+    function linkNew() {
+      const adults = S.profiles().filter((p) => !p.kids && !S.isGroup(p));
+      const who = (v) => {
+        if (S.pin() && v === S.pin()) return { me: S.admin() || adults[0], admin: true };
+        const p = adults.filter((x) => x.pin && x.pin === v)[0];
+        return p ? { me: p, admin: S.isAdmin(p) } : null;
+      };
+      if (!S.pin() && !adults.some((x) => x.pin)) return linkDevice(S.admin() || adults[0], true);
+      askPin("PIN de un adulto", (v) => {
+        const w = who(v);
+        linkDevice(w.me, w.admin);
+      }, { check: (v) => !!who(v), hint: "Para vincular un aparato nuevo" });
     }
     function pick(p) {
       if (editing) return push2(ProfileEditScreen(p));
@@ -5192,6 +5223,161 @@
     return s;
   }
 
+  // src/playback.js
+  var QUALITY = [
+    ["auto", "Autom\xE1tica", "La mejor posible; si se para, baja sola"],
+    ["max", "Original siempre", "Nunca baja, aunque se pare"],
+    [2e7, "Alta (20 Mbps)", ""],
+    [1e7, "Full HD (10 Mbps)", ""],
+    [6e6, "HD (6 Mbps)", ""],
+    [3e6, "Media (3 Mbps)", ""],
+    [15e5, "Baja (1,5 Mbps)", "Para conexiones muy lentas"]
+  ];
+  var VOICE = [
+    [0, "Normal", "El sonido tal cual"],
+    [1, "Voz clara", "Di\xE1logos m\xE1s claros y menos diferencia entre explosiones y susurros"],
+    [2, "Voz clara + volumen", "Lo mismo y adem\xE1s m\xE1s volumen"]
+  ];
+  function quality() {
+    const q = load("mc.quality", "auto");
+    return QUALITY.some((x) => x[0] === q) ? q : "auto";
+  }
+  function setQuality(q) {
+    save("mc.quality", q);
+    autoCap = 0;
+  }
+  var voice = () => {
+    const v = +load("mc.voice", 0);
+    return v === 1 || v === 2 ? v : 0;
+  };
+  var setVoice = (v) => save("mc.voice", v);
+  var autoCap = 0;
+  var LADDER = [2e7, 1e7, 6e6, 3e6, 15e5];
+  function maxBitrate() {
+    const q = quality();
+    if (q === "auto") return autoCap;
+    if (q === "max") return 0;
+    return q;
+  }
+  var isAuto = () => quality() === "auto";
+  function stepDown(sourceBitrate) {
+    const cur = autoCap || (sourceBitrate || 4e7);
+    const next = LADDER.filter((b) => b < cur * 0.85)[0];
+    if (!next) return false;
+    autoCap = next;
+    return true;
+  }
+  function qualityLabel(b) {
+    const x = QUALITY.filter((q) => q[0] === b)[0];
+    return x ? x[1] : b ? (b / 1e6).toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " Mbps" : "Original";
+  }
+  function streamInfo(r) {
+    const out = [];
+    const v = r && r.video;
+    if (v) {
+      const w = v.Width || 0;
+      const hgt = v.Height || 0;
+      out.push(w >= 3200 || hgt >= 1800 ? "4K" : w >= 1800 || hgt >= 1e3 ? "Full HD" : w >= 1200 || hgt >= 700 ? "HD" : hgt ? hgt + "p" : "");
+      const range = String(v.VideoRange || "") + " " + String(v.VideoRangeType || "") + " " + String(v.DisplayTitle || "");
+      if (/dovi|dolby ?vision/i.test(range)) out.push("Dolby Vision");
+      else if (/hdr10\+/i.test(range)) out.push("HDR10+");
+      else if (/hdr|hlg|pq/i.test(range)) out.push("HDR");
+      if (v.Codec) out.push(String(v.Codec).toUpperCase().replace("H264", "H.264").replace("HEVC", "HEVC (H.265)"));
+    }
+    const a = r && r.audio;
+    if (a) {
+      const t = [a.Codec, a.Profile, a.Title, a.DisplayTitle].filter(Boolean).join(" ");
+      let s = /atmos/i.test(t) ? "Dolby Atmos" : /truehd/i.test(t) ? "Dolby TrueHD" : /dts/i.test(t) ? "DTS" : /eac3/i.test(t) ? "Dolby Digital Plus" : /ac3/i.test(t) ? "Dolby Digital" : a.Codec ? String(a.Codec).toUpperCase() : "";
+      if (a.Channels) s += (s ? " " : "") + (a.Channels >= 8 ? "7.1" : a.Channels >= 6 ? "5.1" : a.Channels === 2 ? "est\xE9reo" : a.Channels + " canales");
+      if (s) out.push(s);
+    }
+    if (r && r.transcoding) out.push("convertido por el servidor" + (r.cap ? " (m\xE1x. " + qualityLabel(r.cap) + ")" : ""));
+    else if (r) out.push("archivo original");
+    return out.filter(Boolean).join(" \xB7 ");
+  }
+
+  // src/dialog.js
+  function supported() {
+    return !!(window.AudioContext || window.webkitAudioContext);
+  }
+  var LEVELS = {
+    1: { side: 0.55, low: -5, pres: 5, thr: -28, ratio: 3, gain: 1.5 },
+    2: { side: 0.45, low: -6, pres: 6, thr: -32, ratio: 4, gain: 2.6 }
+  };
+  function attach(video, level) {
+    const L = LEVELS[level];
+    if (!L || !supported()) return null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const src = ctx.createMediaElementSource(video);
+    const split = ctx.createChannelSplitter(2);
+    const merge2 = ctx.createChannelMerger(2);
+    src.channelCountMode = "explicit";
+    const g = (v) => {
+      const n = ctx.createGain();
+      n.gain.value = v;
+      return n;
+    };
+    const a = (1 + L.side) / 2;
+    const b = (1 - L.side) / 2;
+    const ll = g(a);
+    const rl = g(b);
+    const lr = g(b);
+    const rr = g(a);
+    src.connect(split);
+    split.connect(ll, 0);
+    split.connect(rl, 1);
+    split.connect(lr, 0);
+    split.connect(rr, 1);
+    ll.connect(merge2, 0, 0);
+    rl.connect(merge2, 0, 0);
+    lr.connect(merge2, 0, 1);
+    rr.connect(merge2, 0, 1);
+    const low2 = ctx.createBiquadFilter();
+    low2.type = "lowshelf";
+    low2.frequency.value = 180;
+    low2.gain.value = L.low;
+    const pres = ctx.createBiquadFilter();
+    pres.type = "peaking";
+    pres.frequency.value = 2600;
+    pres.Q.value = 0.9;
+    pres.gain.value = L.pres;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = L.thr;
+    comp.ratio.value = L.ratio;
+    comp.knee.value = 12;
+    comp.attack.value = 0.01;
+    comp.release.value = 0.25;
+    const vol = g(L.gain);
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -2;
+    lim.ratio.value = 20;
+    lim.knee.value = 0;
+    lim.attack.value = 2e-3;
+    lim.release.value = 0.1;
+    merge2.connect(low2);
+    low2.connect(pres);
+    pres.connect(comp);
+    comp.connect(vol);
+    vol.connect(lim);
+    lim.connect(ctx.destination);
+    const wake = () => {
+      if (ctx.state === "suspended" && ctx.resume) ctx.resume();
+    };
+    video.addEventListener("play", wake);
+    wake();
+    return {
+      ctx,
+      close() {
+        video.removeEventListener("play", wake);
+        try {
+          ctx.close();
+        } catch (e) {
+        }
+      }
+    };
+  }
+
   // src/screens/player.js
   function PlayerScreen(profile, item, ep, startAt, pick) {
     if (window.AndroidApp && window.AndroidApp.nativePlayer && window.AndroidApp.nativePlayer()) {
@@ -5200,7 +5386,7 @@
     return HtmlPlayer(profile, item, ep, startAt, pick);
   }
   function playOpts(profile, item, pick) {
-    return { pref: Object.assign(prefs(profile), titlePick(profile, item) || {}), pick: pick || null };
+    return { pref: Object.assign(prefs(profile), titlePick(profile, item) || {}), pick: pick || null, maxBitrate: maxBitrate() };
   }
   function langOptions(ch) {
     if (!ch) return [];
@@ -5236,6 +5422,7 @@
   }
   function NativePlayer(profile, item, ep, startAt, pick) {
     let ch = null;
+    let info = null;
     let opts = [];
     const trakt = scrobbler(profile, item, ep);
     let nextEp = null;
@@ -5274,7 +5461,23 @@
             ch = r.choice;
             opts = langOptions(ch);
             const A2 = window.AndroidApp;
-            if (A2.playEx) A2.playEx(JSON.stringify({ url: r.url, start: startAt || 0, title: item.title, sub, subs: r.subUrl || "", opts: opts.map((o) => (o.on ? "\u2713 " : "    ") + o.label) }));
+            info = r;
+            info.cap = maxBitrate();
+            const canQ = "video" in r;
+            const qi = QUALITY.map((q) => q[0]).indexOf(quality());
+            if (A2.playEx) A2.playEx(JSON.stringify({
+              url: r.url,
+              start: startAt || 0,
+              title: item.title,
+              sub,
+              subs: r.subUrl || "",
+              opts: opts.map((o) => (o.on ? "\u2713 " : "    ") + o.label),
+              voice: voice(),
+              auto: canQ && isAuto(),
+              info: canQ ? streamInfo(r) : "",
+              qopts: canQ ? QUALITY.map((q) => q[1] + (q[0] === "auto" && info.cap ? " (ahora " + qualityLabel(info.cap) + ")" : "")) : null,
+              qcur: qi
+            }));
             else A2.play(r.url, startAt || 0, item.title, sub);
           },
           (e) => {
@@ -5285,9 +5488,23 @@
           }
         );
       },
-      onNativeDone(pos, dur, ended, choice) {
+      onNativeDone(pos, dur, ended, choice, x) {
         if (gone) return;
         stopped(pos);
+        x = x || {};
+        if (x.voice != null) setVoice(+x.voice || 0);
+        const again = (m) => {
+          save2(pos, dur, false);
+          msg.textContent = m;
+          setTimeout(() => {
+            if (!gone) replace(PlayerScreen(profile, item, ep, pos, pick));
+          }, 300);
+        };
+        if (x.quality != null && QUALITY[x.quality]) {
+          setQuality(QUALITY[x.quality][0]);
+          return again("Cambiando la calidad\u2026");
+        }
+        if (x.lower && info && stepDown(info.bitrate)) return again("Bajando la calidad a " + qualityLabel(maxBitrate()) + "\u2026");
         if (choice != null && choice >= 0 && opts[choice] && ch) {
           save2(pos, dur, false);
           const np = rememberPick(profile, item, ch, opts[choice]);
@@ -5319,7 +5536,16 @@
   function HtmlPlayer(profile, item, ep, startAt, pick) {
     let ch = null;
     let cues = null;
-    let subEl, langBtn;
+    let subEl, langBtn, voiceBtn, qualBtn, playBtn;
+    let info = null;
+    let audio = null;
+    let voiceOff = false;
+    let played = false;
+    let lastSeekAt = 0;
+    let stalls = [];
+    let stallT = null;
+    let lowering = false;
+    let endEl;
     let video, overlay, bar, track, thumb, seekLbl, timeEl, durEl, stateEl, msgEl, hideT, saveT, seekT;
     let dragging = false;
     let onWinMove = null;
@@ -5337,18 +5563,23 @@
       theme: "player",
       render() {
         video = h("video", { autoplay: true, preload: "auto" });
+        const voiceLvl = voice();
+        const wantVoice = voiceLvl > 0 && supported();
         playUrl(item, ep, startAt || 0, false, playOpts(profile, item, pick)).then(
           (r) => {
             if (gone) return;
+            info = r;
+            info.cap = maxBitrate();
+            if (wantVoice) video.crossOrigin = "anonymous";
             video.src = r.url;
             ch = r.choice;
-            if (langOptions(ch).length) langBtn.style.display = "";
             if (r.subUrl) {
               fetchText(r.subUrl).then((t) => {
                 cues = parseVtt(t);
                 drawSub();
               }, (e) => console.warn("Subt\xEDtulos", e && e.message));
             }
+            paintButtons();
           },
           (e) => {
             msgEl.textContent = "No se pudo abrir el v\xEDdeo: " + e.message;
@@ -5358,37 +5589,67 @@
         bar = h("i");
         thumb = h("b", { class: "p-thumb" });
         seekLbl = h("div", { class: "p-seek" });
-        track = h("div", { class: "p-bar" }, bar, thumb);
+        track = h("div", { class: "p-bar" }, h("div", { class: "p-bar-in" }, bar), thumb);
         bindScrub(track);
-        timeEl = h("span", null, "0:00");
-        durEl = h("span", null, "");
+        timeEl = h("span", { class: "p-now" }, "0:00");
+        durEl = h("span", { class: "p-dur" }, "");
+        endEl = h("span", { class: "p-end" }, "");
         stateEl = h("div", { class: "p-state" });
         msgEl = h("div", { class: "p-msg" });
         subEl = h("div", { class: "p-subs" });
-        langBtn = h("button", { class: "p-lang", style: { display: "none" }, onclick: (e) => {
+        const pbtn = (cls, label2, ic, fn, txt2) => h("button", { class: "p-btn " + cls, title: label2, "aria-label": label2, onclick: (e) => {
           e.stopPropagation();
-          langMenu();
-        } }, icon("chat"), "Idioma");
+          fn();
+          flash();
+        } }, icon(ic), txt2 ? h("em", null, txt2) : null);
+        playBtn = pbtn("p-play", "Pausa", "pause", () => togglePlay());
+        langBtn = h("button", { class: "p-pill", title: "Idioma y subt\xEDtulos", onclick: (e) => {
+          e.stopPropagation();
+          optionsMenu("lang");
+        } }, icon("chat"), h("span", null, "Idioma"));
+        voiceBtn = h("button", { class: "p-pill", title: "Voz clara", onclick: (e) => {
+          e.stopPropagation();
+          optionsMenu("voice");
+        } }, icon("voice"), h("span", null, "Voz"));
+        qualBtn = h("button", { class: "p-pill", title: "Calidad", onclick: (e) => {
+          e.stopPropagation();
+          optionsMenu("quality");
+        } }, icon("hd"), h("span", null, "Calidad"));
         overlay = h(
           "div",
           { class: "p-overlay show" },
           h(
             "div",
             { class: "p-top" },
-            h("div", { class: "p-title" }, item.title),
-            ep ? h("div", { class: "p-sub" }, "Temporada " + ep.season + " \xB7 Episodio " + ep.num + (ep.title ? " \xB7 " + ep.title : "")) : null
+            h("button", { class: "p-btn p-back", title: "Salir", "aria-label": "Salir", onclick: (e) => {
+              e.stopPropagation();
+              exit();
+            } }, icon("back")),
+            h(
+              "div",
+              { class: "p-titles" },
+              h("div", { class: "p-title" }, item.title),
+              ep ? h("div", { class: "p-sub" }, "Temporada " + ep.season + " \xB7 Episodio " + ep.num + (ep.title ? " \xB7 " + ep.title : "")) : null
+            )
           ),
           h(
             "div",
             { class: "p-bottom" },
+            h("div", { class: "p-times" }, timeEl, h("span", { class: "p-right-times" }, endEl, durEl)),
             track,
-            h("div", { class: "p-times" }, timeEl, durEl),
             h(
               "div",
               { class: "p-row" },
-              h("div", { class: "p-help" }, "OK: pausa   \u25C0 \u221210 s   \u25B6 +30 s (mant\xE9n pulsado: m\xE1s r\xE1pido)   \u25BC: idioma y subt\xEDtulos   Atr\xE1s: salir"),
-              langBtn
-            )
+              h(
+                "div",
+                { class: "p-left" },
+                pbtn("p-rw", "Atr\xE1s 10 segundos", "replay", () => seekBy(-10), "10"),
+                playBtn,
+                pbtn("p-ff", "Adelante 30 segundos", "replay", () => seekBy(30), "30")
+              ),
+              h("div", { class: "p-right" }, langBtn, voiceBtn, qualBtn)
+            ),
+            h("div", { class: "p-help" }, "OK pausa  \xB7  \u25C0 \u25B6 saltar (mant\xE9n pulsado: m\xE1s r\xE1pido)  \xB7  \u25BC idioma, voz y calidad  \xB7  Atr\xE1s salir")
           )
         );
         const spin = h("div", { class: "p-spin" }, h("div", { class: "spin" }));
@@ -5399,16 +5660,35 @@
           draw();
           drawSub();
         });
-        video.addEventListener("waiting", () => spin.classList.add("show"));
+        video.addEventListener("seeking", () => {
+          lastSeekAt = Date.now();
+        });
+        video.addEventListener("waiting", () => {
+          spin.classList.add("show");
+          stalled();
+        });
         video.addEventListener("playing", () => {
           spin.classList.remove("show");
           stateEl.innerHTML = "";
           flash();
+          paintPlay();
+          clearTimeout(stallT);
+          if (!played) {
+            played = true;
+            if (wantVoice && video.crossOrigin && !audio) {
+              try {
+                audio = attach(video, voiceLvl);
+              } catch (e) {
+                console.warn("Voz clara", e && e.message);
+              }
+            }
+          }
           if (trakt) trakt.start(pct());
         });
         video.addEventListener("canplay", () => spin.classList.remove("show"));
         video.addEventListener("pause", () => {
           if (trakt && !gone) trakt.pause(pct());
+          paintPlay();
           stateEl.innerHTML = "";
           stateEl.appendChild(icon("play", "big"));
           showOverlay(true);
@@ -5416,6 +5696,13 @@
         video.addEventListener("ended", onEnded);
         video.addEventListener("error", () => {
           spin.classList.remove("show");
+          if (video.crossOrigin && !played && info) {
+            video.removeAttribute("crossorigin");
+            video.src = info.url;
+            voiceOff = true;
+            toast("\xABVoz clara\xBB no funciona con este servidor en esta tele: se oye normal");
+            return;
+          }
           msgEl.textContent = "No se pudo reproducir este t\xEDtulo. Puede que el servidor no responda o que el formato no sea compatible con esta tele.";
           msgEl.classList.add("show");
         });
@@ -5463,8 +5750,8 @@
           seekBy(accel(k, 30));
           return true;
         }
-        if (k === KEY.DOWN && overlay.classList.contains("show") && langOptions(ch).length) {
-          langMenu();
+        if (k === KEY.DOWN && overlay.classList.contains("show")) {
+          optionsMenu();
           return true;
         }
         if (k === KEY.UP || k === KEY.DOWN) {
@@ -5483,6 +5770,8 @@
         clearInterval(saveT);
         clearTimeout(hideT);
         clearTimeout(seekT);
+        clearTimeout(stallT);
+        if (audio) audio.close();
         try {
           video.pause();
           video.removeAttribute("src");
@@ -5503,31 +5792,82 @@
       subEl.innerHTML = "";
       t.split("\n").forEach((l) => subEl.appendChild(h("span", null, l)));
     }
-    function langMenu() {
-      const opts = langOptions(ch);
-      if (!opts.length) return;
+    function paintPlay() {
+      if (!playBtn) return;
+      playBtn.innerHTML = "";
+      playBtn.appendChild(icon(video.paused ? "play" : "pause"));
+      playBtn.title = video.paused ? "Continuar" : "Pausa";
+      playBtn.setAttribute("aria-label", playBtn.title);
+    }
+    function paintButtons() {
+      langBtn.style.display = langOptions(ch).length ? "" : "none";
+      voiceBtn.classList.toggle("on", voice() > 0 && !voiceOff);
+      voiceBtn.style.display = supported() ? "" : "none";
+      qualBtn.style.display = info && "video" in info ? "" : "none";
+      qualBtn.classList.toggle("on", !!(info && info.cap));
+    }
+    function reopen(np) {
+      saveProgress();
+      replace(PlayerScreen(profile, item, ep, video.currentTime, np === void 0 ? pick : np));
+    }
+    function stalled() {
+      if (!played || Date.now() - lastSeekAt < 4e3) return;
+      const now = Date.now();
+      stalls = stalls.filter((t) => now - t < 12e4).concat([now]);
+      if (stalls.length >= 3) return lower();
+      clearTimeout(stallT);
+      stallT = setTimeout(lower, 8e3);
+    }
+    function lower() {
+      if (lowering || gone || !isAuto() || !info || !("video" in info)) return;
+      if (!stepDown(info.bitrate)) return;
+      lowering = true;
+      msgEl.textContent = "La conexi\xF3n va lenta: bajo la calidad a " + qualityLabel(maxBitrate()) + " para que no se pare\u2026";
+      msgEl.classList.add("show");
+      setTimeout(() => {
+        if (!gone) reopen();
+      }, 1500);
+    }
+    function optionsMenu(focusSec) {
       showOverlay(true);
-      const btn = (o) => h("button", { class: "chip" + (o.on ? " on" : ""), f: "lg-" + o.kind + o.idx, onclick: () => {
+      const opts = langOptions(ch);
+      const langBtnFor = (o) => h("button", { class: "chip" + (o.on ? " on" : ""), f: "lg-" + o.kind + o.idx, onclick: () => {
         closeModal();
         if (o.on) return flash();
-        const np = rememberPick(profile, item, ch, o);
-        saveProgress();
-        replace(PlayerScreen(profile, item, ep, video.currentTime, np));
+        reopen(rememberPick(profile, item, ch, o));
       } }, (o.on ? "\u2713 " : "") + o.label.replace(/^[^:]+: /, ""));
       const au = opts.filter((o) => o.kind === "a");
       const sb = opts.filter((o) => o.kind === "s");
-      openModal([
-        h("h2", { class: "modal-title" }, "Idioma y subt\xEDtulos"),
-        au.length ? h("label", null, "Audio") : null,
-        au.length ? h("div", { class: "chips wrap" }, au.map(btn)) : null,
-        sb.length ? h("label", null, "Subt\xEDtulos") : null,
-        sb.length ? h("div", { class: "chips wrap" }, sb.map(btn)) : null,
-        h("p", { class: "muted small" }, "Se recuerda para esta " + (ep ? "serie" : "pel\xEDcula") + ". El idioma de siempre se cambia en Ajustes."),
-        h("div", { class: "btns" }, h("button", { class: "btn", f: "lg-close", onclick: () => {
+      const vNow = voiceOff ? 0 : voice();
+      const qNow = quality();
+      const out = [h("h2", { class: "modal-title" }, "Opciones")];
+      if (au.length) out.push(h("label", null, "Audio"), h("div", { class: "chips wrap" }, au.map(langBtnFor)));
+      if (sb.length) out.push(h("label", null, "Subt\xEDtulos"), h("div", { class: "chips wrap" }, sb.map(langBtnFor)));
+      if (au.length || sb.length) out.push(h("p", { class: "muted small" }, "El idioma se recuerda para esta " + (ep ? "serie" : "pel\xEDcula") + "."));
+      if (supported()) {
+        out.push(h("label", null, "Sonido"), h("div", { class: "chips wrap" }, VOICE.map(([v, l]) => h("button", { class: "chip" + (vNow === v ? " on" : ""), f: "vo-" + v, onclick: () => {
           closeModal();
-          flash();
-        } }, "Cerrar"))
-      ], { focus: ".chip.on", cls: "lang-modal" });
+          if (vNow === v) return flash();
+          setVoice(v);
+          reopen();
+        } }, (vNow === v ? "\u2713 " : "") + l))));
+        out.push(h("p", { class: "muted small" }, (VOICE.filter((x) => x[0] === (vNow || 1))[0] || [])[2] + ". Se guarda en este aparato."));
+      }
+      if (info && "video" in info) {
+        out.push(h("label", null, "Calidad"), h("div", { class: "chips wrap" }, QUALITY.map(([q, l]) => h("button", { class: "chip" + (qNow === q ? " on" : ""), f: "q-" + q, onclick: () => {
+          closeModal();
+          if (qNow === q && q !== "auto") return flash();
+          setQuality(q);
+          reopen();
+        } }, (qNow === q ? "\u2713 " : "") + l))));
+        out.push(h("p", { class: "muted small" }, (qNow === "auto" ? "Autom\xE1tica: empieza con la mejor y, si se para por la conexi\xF3n, baja sola. " : "") + "Ahora: " + streamInfo(info) + "."));
+      }
+      out.push(h("div", { class: "btns" }, h("button", { class: "btn", f: "op-close", onclick: () => {
+        closeModal();
+        flash();
+      } }, "Cerrar")));
+      const first = focusSec === "voice" ? '[data-fid^="vo-"].on' : focusSec === "quality" ? '[data-fid^="q-"].on' : ".chip.on";
+      openModal(out, { focus: first, cls: "lang-modal" });
     }
     function togglePlay() {
       if (video.paused) video.play();
@@ -5540,7 +5880,10 @@
         const w = Math.min(100, t / d * 100) + "%";
         bar.style.width = w;
         thumb.style.left = w;
-        durEl.textContent = "-" + fmtTime(d - t);
+        const left = Math.max(0, d - t);
+        durEl.textContent = "\u2212" + fmtTime(left);
+        const end = new Date(Date.now() + left / (video.playbackRate || 1) * 1e3);
+        endEl.textContent = "Termina a las " + end.getHours() + ":" + (end.getMinutes() < 10 ? "0" : "") + end.getMinutes();
       }
       timeEl.textContent = fmtTime(t);
     }
@@ -6893,6 +7236,26 @@
 
   // src/screens/home.js
   var ROW_MAX = 40;
+  function updBtn() {
+    const b = h("button", { class: "tab icon-only upd-btn", f: "tab-upd", title: "Buscar actualizaciones", "aria-label": "Buscar actualizaciones", onclick: () => {
+      updatesModal();
+      if (!hasUpdate()) check(true).catch(() => {
+      });
+    } }, icon("update"), h("i", { class: "upd-dot" }));
+    const paint = () => {
+      b.classList.toggle("has", hasUpdate());
+      b.title = hasUpdate() ? "Hay una versi\xF3n nueva de Mi Cine" : "Buscar actualizaciones";
+      b.setAttribute("aria-label", b.title);
+    };
+    paint();
+    const off = onChange(() => {
+      const on = document.body.contains(b);
+      if (b._was && !on) return off();
+      if (on) b._was = true;
+      paint();
+    });
+    return b;
+  }
   function openSettings(profile) {
     if (S.isAdmin(profile)) guard(() => push2(SettingsScreen(null, profile)));
     else push2(SettingsScreen(null, profile));
@@ -6971,6 +7334,7 @@
           ),
           h("div", { class: "spacer" }),
           h("button", { class: "tab search-btn" + (tab === "search" ? " on" : ""), f: "tab-search", title: "Buscar", onclick: () => setTab("search") }, icon("search"), h("span", null, "Buscar")),
+          updBtn(),
           !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-layout", title: "Ordenar inicio", onclick: () => push2(HomeLayoutScreen(profile)) }, icon("sliders")) : null,
           !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-settings", title: "Ajustes", onclick: () => openSettings(profile) }, icon("gear")) : null,
           h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles(true) }, avatar(profile), h("span", null, profile.name))
