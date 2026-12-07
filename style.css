@@ -1116,3 +1116,10 @@ html.touch .theme-micine .tab.on { margin: 0 .1rem; }
 html.touch .theme-micine .drawer-item:focus:not(.on) { background: none; color: var(--text); }
 html.touch .theme-micine .drawer-item.on:focus { background: rgba(34, 211, 238, .12); color: var(--accent-light); box-shadow: inset .25rem 0 0 var(--accent-primary); }
 html.touch .filter-bar .fb-v { max-width: 14rem; }
+
+/* Isotipo (el dibujo sin letras) + el nombre escrito: barra de arriba y menú lateral */
+.brand-iso { display: block; height: 3.4rem; width: auto; margin: -.4rem 0; filter: drop-shadow(0 0 .6rem rgba(34, 211, 238, .25)); }
+.brand.logo.small { gap: .5rem; }
+.drawer-brand .brand-iso { height: 5rem; margin: -.6rem 0; }
+html.touch .topbar .brand.logo.small .brand-iso { display: block; height: 2.8rem; }
+html.touch .topbar .brand.logo.small { font-size: 1.9rem; }

@@ -1,8 +1,8 @@
 {
-  "web": 1796679779,
-  "android": 17,
+  "web": 1796680145,
+  "android": 18,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Diseño más limpio: Orden y Filtros en vez de muchos botones, colores de perfil a juego con el tema, logo grande en el menú lateral y solo el nombre arriba en el móvil",
-  "date": "2026-12-07T21:42:59.000Z"
+  "notes": "Isotipo de MiCine en la barra de arriba, el menú lateral y los iconos de Android (adaptable a la forma de cada móvil), Google TV y la tele LG (app de Android 18)",
+  "date": "2026-12-07T21:49:05.000Z"
 }
