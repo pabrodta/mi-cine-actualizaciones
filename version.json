@@ -1,8 +1,8 @@
 {
-  "web": 1796661173,
-  "android": 8,
+  "web": 1796661336,
+  "android": 9,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Cada perfil puede elegir su propio tema (Pastel, Cristal o el de la casa)",
-  "date": "2026-12-07T16:32:53.000Z"
+  "notes": "Voz clara + volumen: ahora se puede subir o bajar la ampliación del volumen con − y +",
+  "date": "2026-12-07T16:35:36.000Z"
 }

@@ -3024,7 +3024,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796658340 : 0;
+  var built = true ? 1796661173 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -5463,6 +5463,13 @@
     return v === 1 || v === 2 ? v : 0;
   };
   var setVoice = (v) => save("mc.voice", v);
+  var BOOST_MAX = 6;
+  var boost = () => {
+    const b = Math.round(+load("mc.boost", 3));
+    return b >= 1 && b <= BOOST_MAX ? b : 3;
+  };
+  var setBoost = (b) => save("mc.boost", Math.max(1, Math.min(BOOST_MAX, Math.round(+b) || 3)));
+  var boostDb = (b) => 3 + 2 * b;
   var autoCap = 0;
   var LADDER = [2e7, 1e7, 6e6, 3e6, 15e5];
   function maxBitrate() {
@@ -5516,7 +5523,7 @@
     1: { side: 0.55, low: -5, pres: 5, thr: -28, ratio: 3, gain: 1.5 },
     2: { side: 0.45, low: -6, pres: 6, thr: -32, ratio: 4, gain: 2.6 }
   };
-  function attach(video, level) {
+  function attach(video, level, db) {
     const L = LEVELS[level];
     if (!L || !supported()) return null;
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -5560,7 +5567,8 @@
     comp.knee.value = 12;
     comp.attack.value = 0.01;
     comp.release.value = 0.25;
-    const vol = g(L.gain);
+    const gainFor = (d) => level === 2 && d ? Math.pow(10, d / 20) : L.gain;
+    const vol = g(gainFor(db));
     const lim = ctx.createDynamicsCompressor();
     lim.threshold.value = -2;
     lim.ratio.value = 20;
@@ -5580,6 +5588,14 @@
     wake();
     return {
       ctx,
+      // Cambiar la ampliación sin cortar el sonido
+      setBoost(d) {
+        try {
+          vol.gain.setTargetAtTime(gainFor(d), ctx.currentTime, 0.05);
+        } catch (e) {
+          vol.gain.value = gainFor(d);
+        }
+      },
       close() {
         video.removeEventListener("play", wake);
         try {
@@ -5696,6 +5712,8 @@
               subs: r.subUrl || "",
               opts: opts.map((o) => (o.on ? "\u2713 " : "    ") + o.label),
               voice: voice(),
+              boost: boost(),
+              boostMax: BOOST_MAX,
               auto: canQ && isAuto(),
               info: canQ ? streamInfo(r) : "",
               matchRate: matchRate(),
@@ -5724,6 +5742,7 @@
         stopped(pos);
         x = x || {};
         if (x.voice != null) setVoice(+x.voice || 0);
+        if (x.boost != null) setBoost(x.boost);
         const again = (m) => {
           save2(pos, dur, false);
           msg.textContent = m;
@@ -5917,7 +5936,7 @@
             played = true;
             if (wantVoice && video.crossOrigin && !audio) {
               try {
-                audio = attach(video, voiceLvl);
+                audio = attach(video, voiceLvl, boostDb(boost()));
               } catch (e) {
                 console.warn("Voz clara", e && e.message);
               }
@@ -6091,6 +6110,7 @@
           setVoice(v);
           reopen();
         } }, (vNow === v ? "\u2713 " : "") + l))));
+        if (vNow === 2) out.push(boostRow());
         out.push(h("p", { class: "muted small" }, (VOICE.filter((x) => x[0] === (vNow || 1))[0] || [])[2] + ". Se guarda en este aparato."));
       }
       if (info && "video" in info) {
@@ -6108,6 +6128,27 @@
       } }, "Cerrar")));
       const first = focusSec === "voice" ? '[data-fid^="vo-"].on' : focusSec === "quality" ? '[data-fid^="q-"].on' : ".chip.on";
       openModal(out, { focus: first, cls: "lang-modal" });
+    }
+    function boostRow() {
+      const lvl = h("span", { class: "boost-lvl" });
+      const meter = h("span", { class: "boost-meter" });
+      const paint = () => {
+        const b = boost();
+        lvl.textContent = "Nivel " + b + " de " + BOOST_MAX + " (+" + boostDb(b) + " dB)";
+        meter.innerHTML = "";
+        for (let i = 1; i <= BOOST_MAX; i++) meter.appendChild(h("i", { class: i <= b ? "on" : "" }));
+        minus.classList.toggle("dim", b <= 1);
+        plus.classList.toggle("dim", b >= BOOST_MAX);
+      };
+      const step = (d) => {
+        setBoost(boost() + d);
+        if (audio && audio.setBoost) audio.setBoost(boostDb(boost()));
+        paint();
+      };
+      const minus = h("button", { class: "chip boost-btn", f: "boost-down", title: "Menos volumen", onclick: () => step(-1) }, "\u2212");
+      const plus = h("button", { class: "chip boost-btn", f: "boost-up", title: "M\xE1s volumen", onclick: () => step(1) }, "+");
+      paint();
+      return h("div", null, h("label", null, "Ampliaci\xF3n del volumen"), h("div", { class: "boost-row" }, minus, meter, lvl, plus));
     }
     function togglePlay() {
       if (video.paused) video.play();

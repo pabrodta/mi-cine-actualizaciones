@@ -812,3 +812,14 @@ html.touch .p-times { font-size: .95rem; margin-left: .3rem; }
 .p-end { font-size: .95rem; color: #ffffffa0; }
 html.touch .p-bottom .p-times { font-size: .95rem; }
 html.touch .p-end { font-size: .8rem; }
+
+/* Ampliación del volumen (Voz clara + volumen) */
+.boost-row { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.boost-btn { min-width: 3.4rem; font-size: 1.6rem; font-weight: 700; justify-content: center; }
+.boost-btn.dim { opacity: .4; }
+.boost-meter { display: inline-flex; align-items: flex-end; gap: .3rem; height: 1.8rem; }
+.boost-meter i { width: .55rem; border-radius: .2rem; background: rgba(255,255,255,.22); }
+.boost-meter i:nth-child(1) { height: 30%; } .boost-meter i:nth-child(2) { height: 44%; } .boost-meter i:nth-child(3) { height: 58%; }
+.boost-meter i:nth-child(4) { height: 72%; } .boost-meter i:nth-child(5) { height: 86%; } .boost-meter i:nth-child(6) { height: 100%; }
+.boost-meter i.on { background: var(--accent); }
+.boost-lvl { min-width: 12rem; }
