@@ -67,6 +67,7 @@
     clock: '<path d="M13 3a9 9 0 0 0-9 9H1l3.9 3.9.1.1L9 12H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8H12z"/>',
     folder: '<path d="M10 4H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>',
     movie: '<path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h16a2 2 0 0 0 2-2V4h-4z"/>',
+    cast: '<path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/>',
     tv: '<path d="M21 3H3a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18v12z"/>',
     sparkle: '<path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/>',
     gear: '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.7 7.7 0 0 0 1.7 1L11 21h4l.4-2.7a7.7 7.7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/>',
@@ -1040,6 +1041,8 @@
     return d;
   }
   function deviceName() {
+    const own = load("mc.devlabel", null);
+    if (own) return own;
     const A2 = window.AndroidApp;
     if (A2 && A2.isTV && A2.isTV()) return "Mi Cine (Android TV)";
     if (A2) return "Mi Cine (Android)";
@@ -1513,6 +1516,59 @@
   }
   function stopped(posSec) {
     if (isE()) eStopped(posSec);
+  }
+  var canRemote = () => isE() && !!C.token;
+  function remoteSocketUrl() {
+    if (!canRemote()) return null;
+    return serverBase(C.server).replace(/^http/i, "ws") + "/embywebsocket?api_key=" + enc(C.token) + "&deviceId=" + enc(deviceId());
+  }
+  function remoteCapabilities() {
+    return ePost("/Sessions/Capabilities/Full", "", JSON.stringify({
+      PlayableMediaTypes: ["Video"],
+      SupportedCommands: ["DisplayMessage", "SetAudioStreamIndex", "SetSubtitleStreamIndex"],
+      SupportsMediaControl: true,
+      SupportsPersistentIdentifier: true
+    }), true);
+  }
+  function remoteTargets() {
+    return __async(this, null, function* () {
+      if (!canRemote()) return [];
+      const l = yield eGet("/Sessions", "ControllableByUserId=" + enc(C.userId) + "&ActiveWithinSeconds=900");
+      return (Array.isArray(l) ? l : []).filter((s) => s.SupportsRemoteControl && s.Client === "Mi Cine" && s.DeviceId !== deviceId()).map((s) => ({ id: s.Id, device: s.DeviceId, name: s.DeviceName || "Mi Cine", now: s.NowPlayingItem ? (s.NowPlayingItem.SeriesName ? s.NowPlayingItem.SeriesName + " \xB7 " : "") + s.NowPlayingItem.Name : "" }));
+    });
+  }
+  function remoteState(deviceIdOf) {
+    return __async(this, null, function* () {
+      const l = yield eGet("/Sessions", "DeviceId=" + enc(deviceIdOf));
+      const s = Array.isArray(l) ? l[0] : null;
+      if (!s) return { gone: true };
+      if (!s.NowPlayingItem) return null;
+      const n = s.NowPlayingItem;
+      const ps = s.PlayState || {};
+      return {
+        title: (n.SeriesName ? n.SeriesName + " \xB7 " : "") + n.Name,
+        pos: (ps.PositionTicks || 0) / TICKS,
+        dur: (n.RunTimeTicks || 0) / TICKS,
+        paused: !!ps.IsPaused
+      };
+    });
+  }
+  function remoteSend(sessionId, data) {
+    return ePost("/Sessions/" + enc(sessionId) + "/Message", "", JSON.stringify({ Header: "MiCine", Text: JSON.stringify(data), TimeoutMs: 1e3 }), true);
+  }
+  function remoteCommand(sessionId, cmd, sec) {
+    return ePost("/Sessions/" + enc(sessionId) + "/Playing/" + cmd, sec != null ? "SeekPositionTicks=" + Math.floor(sec * TICKS) : "", "");
+  }
+  function reportProgress(posSec, paused) {
+    if (!isE() || !lastPlay) return;
+    ePost("/Sessions/Playing/Progress", "", JSON.stringify({ ItemId: lastPlay.id, MediaSourceId: lastPlay.src, PlaySessionId: lastPlay.session, PositionTicks: Math.floor((posSec || 0) * TICKS), IsPaused: !!paused, CanSeek: true, EventName: "TimeUpdate" }), true).catch(() => {
+    });
+  }
+  function itemByKey(key) {
+    return __async(this, null, function* () {
+      const l = yield items(key.charAt(0) === "s" ? "series" : "movie", null);
+      return l.filter((i) => i.key === key)[0] || null;
+    });
   }
 
   // src/sha256.js
@@ -3370,12 +3426,12 @@
   function spinner(text) {
     return h("div", { class: "loading" }, h("div", { class: "spin" }), text ? h("div", null, text) : null);
   }
-  function errorBox(msg, retry) {
+  function errorBox(msg, retry2) {
     return h(
       "div",
       { class: "error-box" },
       h("p", null, msg),
-      retry ? h("button", { class: "btn", f: true, onclick: retry }, "Reintentar") : null
+      retry2 ? h("button", { class: "btn", f: true, onclick: retry2 }, "Reintentar") : null
     );
   }
   function askText(title, value, okLabel, onOk, onCancel, o) {
@@ -3519,7 +3575,7 @@
       render() {
         const code = h("div", { class: "link-code" }, spinner());
         const status = h("p", { class: "muted small" }, "");
-        const start2 = () => {
+        const start3 = () => {
           if (ctl) ctl.stop();
           code.innerHTML = "";
           code.appendChild(spinner());
@@ -3531,7 +3587,7 @@
           }, (e) => {
             status.textContent = e.message + ". ";
             status.className = "err";
-            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start2 }, "Pedir otro c\xF3digo"));
+            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start3 }, "Pedir otro c\xF3digo"));
           });
           ctl.ready.then((c) => {
             code.innerHTML = "";
@@ -3542,10 +3598,10 @@
             code.innerHTML = "";
             status.textContent = "No se pudo conectar con la cuenta de familia (" + e.message + "). ";
             status.className = "err";
-            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start2 }, "Reintentar"));
+            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start3 }, "Reintentar"));
           });
         };
-        start2();
+        start3();
         return h(
           "div",
           { class: "screen center vscroll" },
@@ -3855,7 +3911,7 @@
   var KEY3 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796671826 : 0;
+  var built = true ? 1796672452 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -6737,6 +6793,148 @@
   }
   var within = (p, ms2, d) => Promise.race([p.catch(() => d), new Promise((r) => setTimeout(() => r(d), ms2))]);
 
+  // src/remote.js
+  var ws = null;
+  var retry = 0;
+  var retryT = null;
+  var keepT = null;
+  var player = null;
+  var progT = null;
+  var lastSent = "";
+  function setPlayer(p) {
+    player = p;
+    clearInterval(progT);
+    lastSent = "";
+    if (p) progT = setInterval(() => report2(false), 5e3);
+  }
+  function report2(force) {
+    if (!player) return;
+    let st3 = null;
+    try {
+      st3 = player.state();
+    } catch (e) {
+      st3 = null;
+    }
+    if (!st3) return;
+    const k = Math.round(st3.pos / 5) + ":" + st3.paused;
+    if (!force && k === lastSent) return;
+    lastSent = k;
+    reportProgress(st3.pos, st3.paused);
+  }
+  function doCmd(name, sec) {
+    if (!player) return;
+    try {
+      player.cmd(name, sec);
+    } catch (e) {
+    }
+    setTimeout(() => report2(true), 600);
+  }
+  function playHere(m) {
+    return __async(this, null, function* () {
+      const p = S.profile(m.pid) || S.admin() || S.profiles()[0];
+      if (!p) return;
+      let item = null;
+      try {
+        item = yield itemByKey(m.key);
+      } catch (e) {
+        item = null;
+      }
+      if (!item) return toast("No se encontr\xF3 lo que se envi\xF3");
+      toast(item.title + " \xB7 perfil de " + p.name);
+      const scr = PlayerScreen(p, item, m.ep || null, +m.t || 0);
+      const cur = current();
+      if (cur && cur.theme === "player") replace(scr);
+      else push2(scr);
+    });
+  }
+  function onMessage(ev) {
+    let msg;
+    try {
+      msg = JSON.parse(ev.data);
+    } catch (e) {
+      return;
+    }
+    const t = msg && msg.MessageType;
+    const d = msg && msg.Data || {};
+    if (t === "ForceKeepAlive") {
+      const sec = Math.max(10, (+d || 60) * 0.5);
+      clearInterval(keepT);
+      keepT = setInterval(() => {
+        try {
+          ws.send(JSON.stringify({ MessageType: "KeepAlive" }));
+        } catch (e) {
+        }
+      }, sec * 1e3);
+      return;
+    }
+    if (t === "GeneralCommand" && d.Name === "DisplayMessage") {
+      const a = d.Arguments || {};
+      if (a.Header !== "MiCine") return;
+      let m;
+      try {
+        m = JSON.parse(a.Text);
+      } catch (e) {
+        return;
+      }
+      if (m.cmd === "play") playHere(m);
+      return;
+    }
+    if (t === "Playstate") {
+      const c = d.Command;
+      if (c === "Pause") doCmd("pause");
+      else if (c === "Unpause") doCmd("play");
+      else if (c === "PlayPause") doCmd("toggle");
+      else if (c === "Stop") doCmd("stop");
+      else if (c === "Seek") doCmd("seek", (d.SeekPositionTicks || 0) / 1e7);
+    }
+  }
+  function connect() {
+    clearTimeout(retryT);
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    const url = remoteSocketUrl();
+    if (!url || typeof WebSocket === "undefined") return;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      ws = null;
+      return;
+    }
+    ws.onopen = () => {
+      retry = 0;
+      remoteCapabilities().catch(() => {
+      });
+    };
+    ws.onmessage = onMessage;
+    ws.onclose = () => {
+      clearInterval(keepT);
+      ws = null;
+      retry = Math.min(retry + 1, 8);
+      retryT = setTimeout(connect, Math.min(12e4, 2e3 * Math.pow(2, retry - 1)));
+    };
+    ws.onerror = () => {
+      try {
+        ws.close();
+      } catch (e) {
+      }
+    };
+  }
+  var started = false;
+  function start2() {
+    if (started) return connect();
+    started = true;
+    if (linked()) {
+      devices().then((l) => {
+        const me = l.filter((d) => d.me)[0];
+        if (me && me.name) save("mc.devlabel", me.name);
+      }).catch(() => {
+      });
+    }
+    connect();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) connect();
+    });
+  }
+
   // src/screens/player.js
   function PlayerScreen(profile, item, ep, startAt, pick, more) {
     if (window.AndroidApp && window.AndroidApp.nativePlayer && window.AndroidApp.nativePlayer()) {
@@ -6858,6 +7056,16 @@
               next: nx ? { kind: nx.kind, title: nx.title, sub: nx.sub, note: nx.note, auto: nx.kind === "ep" && !!(mk && mk.real) } : null
             }));
             else A2.play(r.url, startAt || 0, item.title, sub);
+            if (A2.playerCmd && A2.playerState) setPlayer({
+              state: () => {
+                try {
+                  return JSON.parse(A2.playerState() || "null");
+                } catch (e) {
+                  return null;
+                }
+              },
+              cmd: (c, sec) => A2.playerCmd(JSON.stringify({ c, sec: sec || 0 }))
+            });
           },
           (e) => {
             msg.textContent = "No se pudo abrir el v\xEDdeo: " + e.message;
@@ -6868,6 +7076,7 @@
         );
       },
       onNativeDone(pos, dur, ended, choice, x) {
+        setPlayer(null);
         if (gone) return;
         stopped(pos);
         x = x || {};
@@ -6919,6 +7128,7 @@
       },
       destroy() {
         gone = true;
+        setPlayer(null);
       }
     };
     return s;
@@ -6967,6 +7177,19 @@
       theme: "player",
       render() {
         video = h("video", { autoplay: true, preload: "auto" });
+        setPlayer({
+          state: () => video ? { pos: video.currentTime || 0, dur: video.duration || 0, paused: !!video.paused } : null,
+          cmd: (c, sec) => {
+            if (gone || !video) return;
+            if (c === "pause") video.pause();
+            else if (c === "play") video.play();
+            else if (c === "toggle") togglePlay();
+            else if (c === "seek") {
+              video.currentTime = Math.max(0, sec || 0);
+              flash();
+            } else if (c === "stop") exit();
+          }
+        });
         const voiceLvl = voice();
         const wantVoice = voiceLvl > 0 && supported();
         playUrl(item, ep, startAt || 0, false, playOpts(profile, item, pick)).then(
@@ -7208,6 +7431,7 @@
         return true;
       },
       destroy() {
+        setPlayer(null);
         saveProgress();
         if (trakt && !ended) trakt.stop(pct());
         stopped(video ? video.currentTime : 0);
@@ -7423,7 +7647,7 @@
         seekLbl.classList.remove("show");
         flash();
       };
-      const start2 = (x) => {
+      const start3 = (x) => {
         dragging = true;
         el.classList.add("drag");
         clearTimeout(seekT);
@@ -7433,7 +7657,7 @@
       el.addEventListener("mousedown", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        start2(e.clientX);
+        start3(e.clientX);
       });
       onWinMove = (e) => {
         if (dragging) move2(e.clientX);
@@ -7443,7 +7667,7 @@
       window.addEventListener("mouseup", onWinUp);
       el.addEventListener("touchstart", (e) => {
         e.stopPropagation();
-        start2(e.touches[0].clientX);
+        start3(e.touches[0].clientX);
       }, { passive: true });
       el.addEventListener("touchmove", (e) => {
         if (dragging) {
@@ -7586,6 +7810,146 @@
           if (!gone) back();
         }, 1500);
       }
+    }
+    return s;
+  }
+
+  // src/screens/remoteCtl.js
+  var castAvailable = () => canRemote();
+  function castModal(profile, item, ep, t) {
+    const box = h("div", { class: "list-pick cast-list" }, spinner("Buscando aparatos\u2026"));
+    openModal([
+      h("h2", { class: "modal-title" }, "Ver en otro aparato"),
+      h("p", { class: "muted small" }, (ep ? item.title + " \xB7 T" + ep.season + " E" + ep.num : item.title) + (t > 30 ? " \xB7 desde " + fmtTime(t) : "")),
+      box,
+      h("div", { class: "btns" }, h("button", { class: "btn", f: "cast-cancel", onclick: () => closeModal() }, "Cancelar"))
+    ], { focus: '.cast-list [data-f], [data-fid="cast-cancel"]' });
+    remoteTargets().catch(() => []).then((list) => {
+      if (!document.body.contains(box)) return;
+      box.innerHTML = "";
+      list.forEach((tg) => box.appendChild(h("button", { class: "chip list-chip cast-chip", f: "cast-" + tg.id, onclick: () => {
+        closeModal();
+        remoteSend(tg.id, { cmd: "play", pid: profile.id, key: item.key, ep: ep || null, t: Math.floor(t || 0), from: profile.name }).then(() => push2(RemoteScreen(profile, item, ep, tg)), (e) => toast("No se pudo enviar: " + e.message));
+      } }, icon("tv"), h("span", null, tg.name, tg.now ? h("span", { class: "muted small cast-now" }, "Viendo: " + tg.now) : null))));
+      if (!box.children.length) {
+        box.appendChild(h("p", { class: "muted" }, "No hay ninguna tele con Mi Cine abierta. Enciende la tele, abre Mi Cine y vuelve a probar."));
+      }
+      const f = box.querySelector("[data-f]");
+      if (f) f.focus();
+    });
+  }
+  function RemoteScreen(profile, item, ep, tg) {
+    let st3 = null;
+    let seen = false;
+    let timer = null;
+    let titleEl, stateEl, bar2, posEl, durEl, playBtn;
+    let lastAt = 0;
+    const s = {
+      theme: profile.kids ? "kids" : "adult",
+      focusFirst: '[data-fid="rc-play"]',
+      render() {
+        titleEl = h("h2", { class: "rc-title" }, ep ? item.title + " \xB7 T" + ep.season + " E" + ep.num : item.title);
+        stateEl = h("p", { class: "muted rc-state" }, "Abriendo en " + tg.name + "\u2026");
+        bar2 = h("i", { style: { width: "0%" } });
+        posEl = h("span", null, "0:00");
+        durEl = h("span", null, "");
+        playBtn = h("button", { class: "rc-btn big", f: "rc-play", title: "Pausa / continuar", onclick: () => cmd("PlayPause") }, icon("pause"));
+        const el = h(
+          "div",
+          { class: "screen center remote-ctl" },
+          h(
+            "div",
+            { class: "rc-box" },
+            h("div", { class: "rc-where" }, icon("tv"), tg.name),
+            item.poster ? h("img", { class: "rc-poster", src: item.poster, alt: "" }) : null,
+            titleEl,
+            stateEl,
+            h("div", { class: "pbar rc-bar" }, bar2),
+            h("div", { class: "rc-times muted small" }, posEl, durEl),
+            h(
+              "div",
+              { class: "rc-row" },
+              h("button", { class: "rc-btn", f: "rc-back10", title: "Atr\xE1s 10 segundos", onclick: () => seek(-10) }, icon("replay"), h("span", null, "10")),
+              playBtn,
+              h("button", { class: "rc-btn", f: "rc-fwd30", title: "Adelante 30 segundos", onclick: () => seek(30) }, h("span", null, "+30"))
+            ),
+            h(
+              "div",
+              { class: "btns center" },
+              h("button", { class: "btn", f: "rc-here", onclick: here }, icon("play"), "Seguir aqu\xED"),
+              h("button", { class: "btn", f: "rc-stop", onclick: () => {
+                cmd("Stop");
+                toast("Parado en " + tg.name);
+                back();
+              } }, "Parar en la tele")
+            )
+          )
+        );
+        poll();
+        timer = setInterval(poll, 1500);
+        return el;
+      },
+      destroy() {
+        clearInterval(timer);
+      }
+    };
+    function cmd(c, sec) {
+      lastAt = Date.now();
+      remoteCommand(tg.id, c, sec).catch((e) => toast("No llega a la tele: " + e.message));
+      if (st3 && c === "PlayPause") {
+        st3.paused = !st3.paused;
+        draw();
+      }
+      setTimeout(poll, 700);
+    }
+    function seek(d) {
+      if (!st3) return;
+      st3.pos = Math.max(0, Math.min(st3.dur ? st3.dur - 2 : st3.pos + d, st3.pos + d));
+      draw();
+      cmd("Seek", st3.pos);
+    }
+    function here() {
+      const pos = st3 ? st3.pos : 0;
+      remoteCommand(tg.id, "Stop").catch(() => {
+      });
+      replace(PlayerScreen(profile, item, ep, Math.max(0, pos - 3)));
+    }
+    function poll() {
+      return __async(this, null, function* () {
+        let r;
+        try {
+          r = yield remoteState(tg.device);
+        } catch (e) {
+          return;
+        }
+        if (!document.body.contains(stateEl)) return;
+        if (r && r.gone) {
+          stateEl.textContent = tg.name + " ya no est\xE1 conectada";
+          return;
+        }
+        if (!r) {
+          if (seen) {
+            stateEl.textContent = "En " + tg.name + " ya no se est\xE1 viendo nada";
+            st3 = null;
+            draw();
+          }
+          return;
+        }
+        seen = true;
+        if (Date.now() - lastAt < 1200 && st3) return;
+        st3 = r;
+        titleEl.textContent = r.title;
+        stateEl.textContent = r.paused ? "En pausa" : "Reproduciendo en " + tg.name;
+        draw();
+      });
+    }
+    function draw() {
+      if (!st3) return;
+      bar2.style.width = (st3.dur ? Math.min(100, st3.pos / st3.dur * 100) : 0) + "%";
+      posEl.textContent = fmtTime(st3.pos);
+      durEl.textContent = st3.dur ? fmtTime(st3.dur) : "";
+      playBtn.innerHTML = "";
+      playBtn.appendChild(icon(st3.paused ? "play" : "pause"));
     }
     return s;
   }
@@ -7799,6 +8163,16 @@
           push2(PlayerScreen(profile, item, target, ep ? prog.t : 0));
         } }, icon("play"), ep ? "Continuar T" + ep.season + " E" + ep.num : "Ver desde el episodio 1"));
         if (ep) markers(item, ep);
+      }
+      if (castAvailable()) {
+        const tv = !document.documentElement.classList.contains("touch");
+        actions.appendChild(h("button", { class: "btn", f: "cast", title: "Ver en otro aparato", onclick: () => {
+          if (item.kind === "movie") return castModal(profile, item, null, prog ? prog.t : 0);
+          const ep = prog && prog.ep;
+          const target = ep || firstEpisode();
+          if (!target) return toast("Cargando episodios\u2026");
+          castModal(profile, item, target, ep ? prog.t : 0);
+        } }, icon("cast"), tv ? "En otro aparato" : "En la tele"));
       }
       if (item.kind === "movie") {
         const seen = isSeen(profile, item);
@@ -9606,11 +9980,13 @@
       }
       if (!cfg) return reset(LoginScreen(afterLogin));
       setConfig(cfg);
+      start2();
       if (!S.profiles().length) return firstRun();
       goProfiles();
     });
   }
   function afterLogin() {
+    start2();
     if (!S.profiles().length) firstRun();
     else goProfiles();
   }
