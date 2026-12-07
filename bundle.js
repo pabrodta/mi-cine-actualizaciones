@@ -415,6 +415,153 @@
     projectId: "mi-cine-familia"
   };
 
+  // src/caps.js
+  var cachedAndroid;
+  function androidCaps() {
+    if (cachedAndroid !== void 0) return cachedAndroid;
+    cachedAndroid = null;
+    try {
+      const A2 = window.AndroidApp;
+      if (A2 && A2.caps) cachedAndroid = JSON.parse(A2.caps());
+    } catch (e) {
+    }
+    return cachedAndroid;
+  }
+  var exoPlayer = () => !!androidCaps();
+  var isWebOS = () => !!(window.webOS || window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent));
+  function can(type) {
+    try {
+      if (window.MediaSource && MediaSource.isTypeSupported && MediaSource.isTypeSupported(type)) return true;
+    } catch (e) {
+    }
+    try {
+      const v = document.createElement("video");
+      return !!(v.canPlayType && v.canPlayType(type).replace(/no/, ""));
+    } catch (e) {
+      return false;
+    }
+  }
+  var cachedWeb;
+  function webCaps() {
+    if (cachedWeb) return cachedWeb;
+    let info = {};
+    try {
+      info = window.PalmSystem && window.PalmSystem.deviceInfo ? JSON.parse(window.PalmSystem.deviceInfo) : {};
+    } catch (e) {
+      info = {};
+    }
+    const tv = isWebOS();
+    const sw = +(info.screenWidth || window.screen && window.screen.width * (window.devicePixelRatio || 1) || 1920);
+    cachedWeb = {
+      tv,
+      model: info.modelName || "",
+      uhd: sw >= 3800,
+      hevc: can('video/mp4; codecs="hvc1.1.6.L93.B0"') || can('video/mp4; codecs="hev1.1.6.L93.B0"') || tv,
+      hevc10: can('video/mp4; codecs="hvc1.2.4.L153.B0"') || can('video/mp4; codecs="hev1.2.4.L153.B0"'),
+      vp9: can('video/webm; codecs="vp9"'),
+      av1: can('video/mp4; codecs="av01.0.08M.08"'),
+      dv: can('video/mp4; codecs="dvhe.05.06"') || can('video/mp4; codecs="dvh1.05.06"'),
+      ac3: can('audio/mp4; codecs="ac-3"') || tv,
+      eac3: can('audio/mp4; codecs="ec-3"') || tv,
+      dts: can('audio/mp4; codecs="dtsc"') || can('audio/mp4; codecs="dtsh"'),
+      opus: can('audio/webm; codecs="opus"'),
+      flac: can('audio/mp4; codecs="flac"')
+    };
+    return cachedWeb;
+  }
+  function capsText() {
+    const a = androidCaps();
+    const out = [];
+    if (a) {
+      const d = a.decoders || [];
+      const has = (t) => d.indexOf(t) >= 0;
+      out.push(a.screenWidth >= 3800 ? "4K" : a.screenWidth >= 1900 ? "Full HD" : "HD");
+      (a.hdr || []).forEach((x) => out.push({ hdr10: "HDR10", hdr10plus: "HDR10+", hlg: "HLG", dolbyvision: "Dolby Vision" }[x] || ""));
+      const p = a.passthrough || [];
+      if (p.indexOf("atmos") >= 0 || p.indexOf("truehd") >= 0) out.push("Dolby Atmos (sale directo)");
+      else if (p.indexOf("eac3") >= 0 || p.indexOf("ac3") >= 0) out.push("Dolby Digital (sale directo)");
+      else if (has("audio/eac3") || has("audio/ac3")) out.push("Dolby Digital");
+      if (p.indexOf("dts") >= 0 || p.indexOf("dtshd") >= 0) out.push("DTS (sale directo)");
+      else if (has("audio/vnd.dts")) out.push("DTS");
+      if (a.maxChannels > 2) out.push(a.maxChannels >= 8 ? "7.1" : "5.1");
+      return out.filter(Boolean).join(" \xB7 ");
+    }
+    const w = webCaps();
+    out.push(w.uhd ? "4K" : "Full HD");
+    if (w.hevc10) out.push("HDR");
+    if (w.dv) out.push("Dolby Vision");
+    if (w.eac3) out.push("Dolby Digital Plus");
+    if (w.dts) out.push("DTS");
+    return out.join(" \xB7 ");
+  }
+  function deviceProfile(base3, maxBitrate2) {
+    const p = JSON.parse(JSON.stringify(base3));
+    if (maxBitrate2) p.MaxStreamingBitrate = p.MaxStaticBitrate = maxBitrate2;
+    const a = androidCaps();
+    if (a) return androidProfile(p, a);
+    if (isWebOS()) return webosProfile(p, webCaps());
+    return p;
+  }
+  function androidProfile(p, a) {
+    const d = a.decoders || [];
+    const has = (t) => d.indexOf(t) >= 0;
+    const pass = a.passthrough || [];
+    const ps = (t) => pass.indexOf(t) >= 0;
+    const video = ["h264"];
+    if (has("video/hevc")) video.push("hevc");
+    if (has("video/av01")) video.push("av1");
+    if (has("video/x-vnd.on2.vp9")) video.push("vp9");
+    if (has("video/x-vnd.on2.vp8")) video.push("vp8");
+    if (has("video/mpeg2")) video.push("mpeg2video");
+    if (has("video/mp4v-es")) video.push("mpeg4");
+    if (has("video/wvc1") || has("video/vc1")) video.push("vc1");
+    const audio = ["aac", "mp3", "mp2", "flac", "opus", "vorbis", "alac", "pcm_s16le", "pcm_s24le"];
+    if (has("audio/ac3") || ps("ac3")) audio.push("ac3");
+    if (has("audio/eac3") || ps("eac3")) audio.push("eac3");
+    if (has("audio/vnd.dts") || ps("dts") || ps("dtshd")) audio.push("dts", "dca");
+    if (has("audio/true-hd") || ps("truehd")) audio.push("truehd");
+    p.DirectPlayProfiles = [{ Container: "mkv,mp4,m4v,mov,webm,ts,m2ts,mpegts,avi,flv,3gp", Type: "Video", VideoCodec: video.join(","), AudioCodec: audio.join(",") }];
+    const ch = Math.max(2, a.maxChannels || 2, ps("ac3") || ps("eac3") || has("audio/ac3") ? 6 : 2);
+    p.TranscodingProfiles = [{
+      Container: "ts",
+      Type: "Video",
+      Protocol: "hls",
+      Context: "Streaming",
+      MinSegments: "1",
+      BreakOnNonKeyFrames: true,
+      VideoCodec: has("video/hevc") ? "hevc,h264" : "h264",
+      AudioCodec: [has("audio/eac3") || ps("eac3") ? "eac3" : "", has("audio/ac3") || ps("ac3") ? "ac3" : "", "aac"].filter(Boolean).join(","),
+      MaxAudioChannels: String(ch)
+    }];
+    p.CodecProfiles = [];
+    if (!a.hevc10) p.CodecProfiles.push({ Type: "Video", Codec: "hevc", Conditions: [{ Condition: "LessThanEqual", Property: "VideoBitDepth", Value: "8", IsRequired: false }] });
+    if (a.maxDecodeWidth && a.maxDecodeWidth < 3800) p.CodecProfiles.push({ Type: "Video", Conditions: [{ Condition: "LessThanEqual", Property: "Width", Value: String(a.maxDecodeWidth), IsRequired: false }] });
+    p.SubtitleProfiles = ["srt", "subrip", "ass", "ssa", "vtt", "webvtt", "pgssub", "dvdsub", "dvbsub", "mov_text", "ttml"].map((f) => ({ Format: f, Method: "Embed" })).concat([{ Format: "vtt", Method: "External" }, { Format: "srt", Method: "External" }]);
+    return p;
+  }
+  function webosProfile(p, w) {
+    const video = ["h264"];
+    if (w.hevc) video.push("hevc");
+    if (w.vp9) video.push("vp9");
+    if (w.av1) video.push("av1");
+    const audio = ["aac", "mp3"];
+    if (w.ac3) audio.push("ac3");
+    if (w.eac3) audio.push("eac3");
+    if (w.dts) audio.push("dts", "dca");
+    if (w.opus) audio.push("opus");
+    if (w.flac) audio.push("flac");
+    p.DirectPlayProfiles = [
+      { Container: "mp4,m4v,mov", Type: "Video", VideoCodec: video.join(","), AudioCodec: audio.join(",") },
+      { Container: "mkv,webm", Type: "Video", VideoCodec: video.join(","), AudioCodec: audio.join(",") },
+      { Container: "ts,mpegts,m2ts", Type: "Video", VideoCodec: video.filter((v) => v !== "vp9" && v !== "av1").join(","), AudioCodec: audio.join(",") }
+    ];
+    p.TranscodingProfiles[0].VideoCodec = w.hevc ? "hevc,h264" : "h264";
+    p.TranscodingProfiles[0].AudioCodec = ["aac", w.ac3 ? "ac3" : "", w.eac3 ? "eac3" : ""].filter(Boolean).join(",");
+    p.CodecProfiles = [];
+    if (!w.uhd) p.CodecProfiles.push({ Type: "Video", Conditions: [{ Condition: "LessThanEqual", Property: "Width", Value: "1920", IsRequired: false }] });
+    return p;
+  }
+
   // src/ids.js
   var norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   var base = (k) => String(k).split(":")[0];
@@ -1063,12 +1210,14 @@
     return serverBase() + "/emby/Videos/" + id + "/stream" + (src && src.Container ? "." + src.Container.split(",")[0] : "") + "?Static=true" + (src ? "&MediaSourceId=" + enc(src.Id) : "") + "&X-Emby-Token=" + enc(C.token) + "&DeviceId=" + enc(deviceId()) + (playSession ? "&PlaySessionId=" + enc(playSession) : "");
   }
   function profileFor(native, maxBitrate2) {
-    const tv = native || !!(window.webOS || window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent));
-    if (!tv && !maxBitrate2) return WEB_PROFILE;
-    const p = JSON.parse(JSON.stringify(WEB_PROFILE));
-    if (tv) p.TranscodingProfiles[0].VideoCodec = "h264,hevc";
-    if (maxBitrate2) p.MaxStreamingBitrate = p.MaxStaticBitrate = maxBitrate2;
-    return p;
+    if (native && !exoPlayer()) {
+      const p = JSON.parse(JSON.stringify(WEB_PROFILE));
+      p.TranscodingProfiles[0].VideoCodec = "h264,hevc";
+      if (maxBitrate2) p.MaxStreamingBitrate = p.MaxStaticBitrate = maxBitrate2;
+      return p;
+    }
+    if (!native && !isWebOS() && !maxBitrate2) return WEB_PROFILE;
+    return deviceProfile(WEB_PROFILE, maxBitrate2);
   }
   function ePlayUrl(id, startSec, native, opt) {
     return __async(this, null, function* () {
@@ -1092,10 +1241,13 @@
       let url = null;
       let transcoding = false;
       const ch = src && opt.pref ? choose(src.MediaStreams, opt.pref, opt.pick) : null;
-      const otherAudio = !!(ch && ch.audio && ch.defAudio && ch.audio.Index !== ch.defAudio.Index);
-      const burn = !!(ch && ch.sub && !ch.textSub);
+      const exo = native && exoPlayer();
+      const exoTx = exo && src && (!src.SupportsDirectPlay || !!opt.forceTranscode);
+      const otherAudio = (!exo || exoTx) && !!(ch && ch.audio && ch.defAudio && ch.audio.Index !== ch.defAudio.Index);
+      const burn = (!exo || exoTx) && !!(ch && ch.sub && !ch.textSub);
       const tooBig = !!(mb && src && (!src.Bitrate || src.Bitrate > mb));
-      if (src && (otherAudio || burn || tooBig)) {
+      const force = !!opt.forceTranscode;
+      if (src && (otherAudio || burn || tooBig || force || exoTx)) {
         try {
           const d2 = yield info("&MediaSourceId=" + enc(src.Id) + (ch && ch.audio ? "&AudioStreamIndex=" + ch.audio.Index : "") + (burn ? "&SubtitleStreamIndex=" + ch.sub.Index : "") + "&EnableDirectPlay=false&EnableDirectStream=false");
           const s2 = d2 && d2.MediaSources && d2.MediaSources[0];
@@ -1112,20 +1264,41 @@
         }
       }
       if (url) {
-      } else if (native || !src || src.SupportsDirectPlay || src.SupportsDirectStream || !src.TranscodingUrl) {
+      } else if (native && !exo || !src || src.SupportsDirectPlay || !exo && src.SupportsDirectStream || !src.TranscodingUrl) {
         url = staticUrl(id, src, session);
       } else {
         url = serverBase() + "/emby" + (src.TranscodingUrl.charAt(0) === "/" ? "" : "/") + src.TranscodingUrl.replace(/^\/emby/i, "");
         transcoding = true;
       }
-      const subUrl = ch && ch.sub && ch.textSub && src ? serverBase() + "/emby/Videos/" + id + "/" + enc(src.Id) + "/Subtitles/" + ch.sub.Index + "/0/Stream.vtt?api_key=" + enc(C.token) : null;
+      const subUrl = ch && ch.sub && ch.textSub && src && !(exo && !transcoding) ? serverBase() + "/emby/Videos/" + id + "/" + enc(src.Id) + "/Subtitles/" + ch.sub.Index + "/0/Stream.vtt?api_key=" + enc(C.token) : null;
       lastPlay = { id, src: src && src.Id, session, transcoding };
       const body = { ItemId: id, MediaSourceId: src && src.Id, PlaySessionId: session, PositionTicks: Math.floor((startSec || 0) * TICKS), PlayMethod: transcoding ? "Transcode" : "DirectPlay", CanSeek: true };
       if (ch && ch.audio) body.AudioStreamIndex = ch.audio.Index;
       if (ch) body.SubtitleStreamIndex = ch.sub ? ch.sub.Index : -1;
       ePost("/Sessions/Playing", "", JSON.stringify(body), true).catch(() => {
       });
-      return { url, subUrl, choice: ch, transcoding, bitrate: src && src.Bitrate ? src.Bitrate : 0, video: src ? (src.MediaStreams || []).filter((x) => x.Type === "Video")[0] || null : null, audio: ch && ch.audio ? ch.audio : src ? (src.MediaStreams || []).filter((x) => x.Type === "Audio")[0] || null : null };
+      let tracks = null;
+      if (exo && src && !transcoding) {
+        const ms2 = src.MediaStreams || [];
+        const audios = ms2.filter((x) => x.Type === "Audio" && !x.IsExternal);
+        const inner = ms2.filter((x) => x.Type === "Subtitle" && !x.IsExternal);
+        const outer = ms2.filter((x) => x.Type === "Subtitle" && x.IsExternal && x.IsTextSubtitleStream !== false);
+        const subs = inner.map((x) => ({ idx: x.Index, label: label(x) })).concat(outer.map((x) => ({
+          idx: x.Index,
+          label: label(x),
+          ext: true,
+          lang: x.Language || "",
+          url: serverBase() + "/emby/Videos/" + id + "/" + enc(src.Id) + "/Subtitles/" + x.Index + "/0/Stream.vtt?api_key=" + enc(C.token)
+        })));
+        const pos = (list, s) => s ? list.map((x) => x.Index).indexOf(s.Index) : -1;
+        tracks = {
+          audio: audios.map((x) => ({ idx: x.Index, label: label(x) })),
+          subtitles: subs,
+          aPos: ch && ch.audio ? pos(audios, ch.audio) : -1,
+          sPos: ch ? ch.sub ? subs.map((x) => x.idx).indexOf(ch.sub.Index) : -1 : -2
+        };
+      }
+      return { url, subUrl, tracks, choice: ch, transcoding, bitrate: src && src.Bitrate ? src.Bitrate : 0, video: src ? (src.MediaStreams || []).filter((x) => x.Type === "Video")[0] || null : null, audio: ch && ch.audio ? ch.audio : src ? (src.MediaStreams || []).filter((x) => x.Type === "Audio")[0] || null : null };
     });
   }
   function fetchText(url, ms2) {
@@ -2826,7 +2999,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796656764 : 0;
+  var built = true ? 1796658340 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -5246,6 +5419,8 @@
     save("mc.quality", q);
     autoCap = 0;
   }
+  var matchRate = () => load("mc.matchrate", true) !== false;
+  var setMatchRate = (v) => save("mc.matchrate", !!v);
   var voice = () => {
     const v = +load("mc.voice", 0);
     return v === 1 || v === 2 ? v : 0;
@@ -5379,9 +5554,9 @@
   }
 
   // src/screens/player.js
-  function PlayerScreen(profile, item, ep, startAt, pick) {
+  function PlayerScreen(profile, item, ep, startAt, pick, more) {
     if (window.AndroidApp && window.AndroidApp.nativePlayer && window.AndroidApp.nativePlayer()) {
-      return NativePlayer(profile, item, ep, startAt, pick);
+      return NativePlayer(profile, item, ep, startAt, pick, more);
     }
     return HtmlPlayer(profile, item, ep, startAt, pick);
   }
@@ -5410,6 +5585,16 @@
     setTitlePick(profile, item, { audio: prev.audio || (ch.audio ? langOf(ch.audio) : void 0), subs: subsPref });
     return { a: ch.audio ? ch.audio.Index : null, s: o.idx };
   }
+  function rememberTracks(profile, item, r, p) {
+    const ch = r.choice;
+    if (!ch) return;
+    const a = p.aPos >= 0 ? r.tracks.audio[p.aPos] : null;
+    const sb = p.sPos >= 0 ? r.tracks.subtitles[p.sPos] : null;
+    const aS = a ? ch.audios.filter((x) => x.Index === a.idx)[0] : ch.audio;
+    const sS = sb ? ch.subs.filter((x) => x.Index === sb.idx)[0] : null;
+    const subsPref = !sS ? "off" : sS.IsForced || /forz|forced/i.test((sS.Title || "") + (sS.DisplayTitle || "")) ? "auto" : langOf(sS);
+    setTitlePick(profile, item, { audio: aS ? langOf(aS) : void 0, subs: subsPref });
+  }
   function nextEpisodeOf(item, ep) {
     return seriesInfo(item.id).then((d) => {
       const keys = Object.keys(d.seasons).sort((a, b) => +a - +b);
@@ -5420,7 +5605,8 @@
       return n ? { id: n.e.id, ext: n.e.container_extension, season: +(n.e.season || n.k), num: +n.e.episode_num || 0, title: n.e.title || "" } : null;
     }).catch(() => null);
   }
-  function NativePlayer(profile, item, ep, startAt, pick) {
+  function NativePlayer(profile, item, ep, startAt, pick, more) {
+    const forceTx = !!(more && more.forceTranscode);
     let ch = null;
     let info = null;
     let opts = [];
@@ -5455,7 +5641,7 @@
         const prev = S.progress(profile.id)[item.key];
         if (trakt) trakt.start(prev && prev.d && startAt ? startAt / prev.d * 100 : 0);
         const sub = ep ? "Temporada " + ep.season + " \xB7 Episodio " + ep.num + (ep.title ? " \xB7 " + ep.title : "") : "";
-        playUrl(item, ep, startAt || 0, true, playOpts(profile, item, pick)).then(
+        playUrl(item, ep, startAt || 0, true, Object.assign(playOpts(profile, item, pick), { forceTranscode: forceTx })).then(
           (r) => {
             if (gone) return;
             ch = r.choice;
@@ -5475,6 +5661,14 @@
               voice: voice(),
               auto: canQ && isAuto(),
               info: canQ ? streamInfo(r) : "",
+              matchRate: matchRate(),
+              capsText: capsText(),
+              // Reproductor nuevo: pistas del archivo para cambiarlas al momento
+              direct: !!r.tracks,
+              audio: r.tracks ? r.tracks.audio : null,
+              subtitles: r.tracks ? r.tracks.subtitles : null,
+              aPos: r.tracks ? r.tracks.aPos : -1,
+              sPos: r.tracks ? r.tracks.sPos : -2,
               qopts: canQ ? QUALITY.map((q) => q[1] + (q[0] === "auto" && info.cap ? " (ahora " + qualityLabel(info.cap) + ")" : "")) : null,
               qcur: qi
             }));
@@ -5505,6 +5699,15 @@
           return again("Cambiando la calidad\u2026");
         }
         if (x.lower && info && stepDown(info.bitrate)) return again("Bajando la calidad a " + qualityLabel(maxBitrate()) + "\u2026");
+        if (x.fallback && !forceTx) {
+          save2(pos, dur, false);
+          msg.textContent = "Pidiendo una versi\xF3n adaptada a este aparato\u2026";
+          setTimeout(() => {
+            if (!gone) replace(PlayerScreen(profile, item, ep, pos || startAt, pick, { forceTranscode: true }));
+          }, 300);
+          return;
+        }
+        if (x.pick && info && info.tracks) rememberTracks(profile, item, info, x.pick);
         if (choice != null && choice >= 0 && opts[choice] && ch) {
           save2(pos, dur, false);
           const np = rememberPick(profile, item, ch, opts[choice]);
@@ -5860,7 +6063,7 @@
           setQuality(q);
           reopen();
         } }, (qNow === q ? "\u2713 " : "") + l))));
-        out.push(h("p", { class: "muted small" }, (qNow === "auto" ? "Autom\xE1tica: empieza con la mejor y, si se para por la conexi\xF3n, baja sola. " : "") + "Ahora: " + streamInfo(info) + "."));
+        out.push(h("p", { class: "muted small" }, (qNow === "auto" ? "Autom\xE1tica: empieza con la mejor y, si se para por la conexi\xF3n, baja sola. " : "") + "Ahora: " + streamInfo(info) + ". Esta tele admite: " + capsText() + "."));
       }
       out.push(h("div", { class: "btns" }, h("button", { class: "btn", f: "op-close", onclick: () => {
         closeModal();
@@ -6379,6 +6582,59 @@
     return x || t;
   }
 
+  // src/screens/deviceBox.js
+  function deviceBox() {
+    const box = h("div", { class: "device-box" });
+    function draw() {
+      box.innerHTML = "";
+      const txt2 = capsText();
+      const a = androidCaps();
+      box.appendChild(h(
+        "p",
+        { class: "muted" },
+        "Admite: " + (txt2 || "lo b\xE1sico") + (a && a.model ? " (" + a.model + ")" : "") + ". ",
+        "Mi Cine pide al servidor el archivo original siempre que este aparato puede con \xE9l; si no, convierte solo lo justo."
+      ));
+      const A2 = window.AndroidApp;
+      if (A2 && A2.resetPlayer && !a) {
+        box.appendChild(h("p", { class: "muted small" }, "En este aparato se usa el reproductor sencillo, porque el nuevo se cerr\xF3 una vez."));
+        box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn", f: "dev-retry", onclick: () => {
+          A2.resetPlayer();
+          toast("Listo: la pr\xF3xima pel\xEDcula se abrir\xE1 con el reproductor nuevo");
+          setTimeout(() => location.reload(), 1200);
+        } }, "Volver a probar el reproductor nuevo")));
+      }
+      const chips = (list, cur, fid, set2) => h("div", { class: "chips wrap" }, list.map(([v, l]) => h("button", {
+        class: "chip" + (cur === v ? " on" : ""),
+        f: fid + "-" + v,
+        onclick: () => {
+          set2(v);
+          draw();
+          const b = box.querySelector('[data-fid="' + fid + "-" + v + '"]');
+          if (b) b.focus();
+        }
+      }, (cur === v ? "\u2713 " : "") + l)));
+      box.appendChild(h("label", null, "Calidad"));
+      box.appendChild(chips(QUALITY.map((q) => [q[0], q[1]]), quality(), "dq", (v) => {
+        setQuality(v);
+        toast("Calidad: " + QUALITY.filter((q) => q[0] === v)[0][1]);
+      }));
+      box.appendChild(h("label", null, "Sonido"));
+      box.appendChild(chips(VOICE.map((v) => [v[0], v[1]]), voice(), "dv", (v) => {
+        setVoice(v);
+        toast("Sonido: " + VOICE[v][1]);
+      }));
+      box.appendChild(h("p", { class: "muted small" }, "Voz clara: di\xE1logos m\xE1s claros y menos diferencia entre explosiones y susurros. Si el sonido va directo a una barra de sonido (Dolby/DTS), usa el modo di\xE1logo de la barra."));
+      if (a && a.tv) {
+        box.appendChild(h("label", null, "Frecuencia de la pantalla"));
+        box.appendChild(chips([[true, "Igual que la pel\xEDcula"], [false, "No cambiarla"]], matchRate(), "dr", (v) => setMatchRate(v)));
+        box.appendChild(h("p", { class: "muted small" }, "La tele se pone a 24 im\xE1genes por segundo con las pel\xEDculas: los movimientos de c\xE1mara van suaves, sin saltitos. Algunas teles se quedan un segundo en negro al cambiar."));
+      }
+    }
+    draw();
+    return box;
+  }
+
   // src/screens/settings.js
   function SettingsScreen(focusFid, profile, opts) {
     opts = opts || {};
@@ -6440,6 +6696,8 @@
               toast("Idioma guardado");
             }) : null,
             profile ? h("p", { class: "muted small" }, "El de cada perfil se cambia en Administrar perfiles \u2192 el perfil.") : null,
+            h("h2", null, "Este aparato: imagen y sonido"),
+            deviceBox(),
             h("h2", null, "Casas"),
             groupsBox(),
             h("h2", null, "Filtro por edad: clave de TMDB (opcional)"),
@@ -6559,6 +6817,8 @@
             setPrefs(me, v);
             toast("Idioma guardado");
           }),
+          h("h2", null, "Este aparato: imagen y sonido"),
+          deviceBox(),
           h("h2", null, "A\xF1o de nacimiento"),
           h("p", { class: "muted" }, me.born ? "Naciste en " + me.born + ". Se usa para la fila de Nostalgia." : "Ponlo para ver la fila de Nostalgia con lo que ve\xEDas de peque\xF1o."),
           h("div", { class: "btns" }, h("button", { class: "btn", f: "my-born", onclick: () => askBirthYear(me, () => replace(SettingsScreen("my-born", profile, opts))) }, me.born ? "Cambiar (" + me.born + ")" : "Poner a\xF1o")),

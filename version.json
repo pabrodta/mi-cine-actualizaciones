@@ -1,1 +1,8 @@
-{"web": 1796657148, "android": 7, "minAndroid": 2, "apk": "MiCine.apk", "notes": "Reproductor renovado: barra más fina con iconos, tiempo que falta y hora de fin, Voz clara, calidad automática si se para. Vincular aparato desde la pantalla de perfiles e icono de actualizaciones junto a Buscar.", "date": "2026-12-07T15:25:48.000Z"}
+{
+  "web": 1796658340,
+  "android": 8,
+  "minAndroid": 2,
+  "apk": "MiCine.apk",
+  "notes": "LEEME: imagen y sonido de cada aparato",
+  "date": "2026-12-07T15:45:40.000Z"
+}
