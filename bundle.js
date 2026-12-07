@@ -151,18 +151,29 @@
     LS.removeItem(k);
     if (had && hook) hook(k);
   }
+  function groupAges(all) {
+    all.forEach((g) => {
+      if (!g.kids || !g.members || !g.members.length) return;
+      const ages = g.members.map((id) => all.filter((x) => x.id === id)[0]).filter((x) => x && x.kids && x.id !== g.id).map((x) => +x.age || 18);
+      if (ages.length) g.age = Math.min.apply(null, ages);
+    });
+  }
   var S = {
     cfg: () => load("mc.cfg", null),
     setCfg: (c) => save("mc.cfg", c),
     clearCfg: () => remove("mc.cfg"),
     profiles: () => load("mc.profiles", []),
-    setProfiles: (p) => save("mc.profiles", p),
+    setProfiles: (p) => {
+      groupAges(p);
+      save("mc.profiles", p);
+    },
     profile: (id) => load("mc.profiles", []).filter((p) => p.id === id)[0] || null,
     saveProfile(p) {
       const all = load("mc.profiles", []);
       const i = all.findIndex((x) => x.id === p.id);
       if (i >= 0) all[i] = p;
       else all.push(p);
+      groupAges(all);
       save("mc.profiles", all);
     },
     deleteProfile(id) {
@@ -203,18 +214,35 @@
       p.pin = f.pin;
       S.saveProfile(f);
     },
-    // ---------- Familias (grupos de perfiles) ----------
-    // Cada aparato puede mostrar solo los perfiles de una familia (p. ej. "Casa" o "Abuelos").
+    // ---------- Perfiles de grupo ("Juntos", "Niños"): quién lo forma ----------
+    members(p) {
+      const f = S.profile(p.id) || p;
+      const all = load("mc.profiles", []);
+      return (f.members || []).map((id) => all.filter((x) => x.id === id)[0]).filter((x) => x && x.id !== f.id);
+    },
+    isGroup: (p) => S.members(p).length > 0,
+    // Perfiles de grupo en los que está un perfil
+    groupsOf: (pid) => load("mc.profiles", []).filter((g) => (g.members || []).indexOf(pid) >= 0 && g.id !== pid),
+    // ---------- Casas (grupos de perfiles por aparato) ----------
+    // Cada aparato puede mostrar solo los perfiles de una casa (p. ej. "Casa" o "Abuelos").
     groups: () => load("mc.groups", []),
     setGroups: (g) => save("mc.groups", g),
-    // Familia que muestra este aparato (null = todas). Es de cada aparato, no se comparte.
+    // Casa que muestra este aparato (null = todas). Es de cada aparato, no se comparte.
     devGroup() {
       const g = load("mc.devgroup", null);
       return g && S.groups().some((x) => x.id === g) ? g : null;
     },
     setDevGroup: (g) => save("mc.devgroup", g || null),
+    // Aparato personal: es de un perfil (el móvil de Esther). null = aparato de casa
+    devOwner() {
+      const o = load("mc.devowner", null);
+      return o && S.profile(o) ? o : null;
+    },
+    setDevOwner: (o) => save("mc.devowner", o || null),
     inGroup: (p, g) => !g || !p.groups || !p.groups.length || p.groups.indexOf(g) >= 0,
     visibleProfiles() {
+      const o = S.devOwner();
+      if (o) return S.profiles().filter((p) => p.id === o || (p.members || []).indexOf(o) >= 0);
       const g = S.devGroup();
       return S.profiles().filter((p) => S.inGroup(p, g));
     },
@@ -1067,7 +1095,7 @@
     } catch (e) {
     }
   }
-  var SYNC = /^mc\.(cfg|profiles|pin|theme|groups|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt|shist)\.[a-z0-9]+)$/i;
+  var SYNC = /^mc\.(cfg|profiles|pin|theme|groups|devreq|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt|shist)\.[a-z0-9]+)$/i;
   var isSynced = (k) => SYNC.test(k);
   var fieldOf = (k) => k.replace(/\./g, "__");
   var keyOf = (f) => f.replace(/__/g, ".");
@@ -1277,7 +1305,7 @@
           if (d && d.fid) {
             stopped2 = true;
             put("mc.fam", { fid: d.fid });
-            if (d.group) put("mc.devgroup", d.group);
+            applyPlace(d.place);
             yield delDoc("pair/" + code).catch(() => {
             });
             try {
@@ -1294,16 +1322,33 @@
     }))();
     return ctl;
   }
-  function approve(code, group) {
+  function applyPlace(place) {
+    if (!place) return;
+    const o = place.indexOf("o:") === 0 ? place.slice(2) : null;
+    const c = place.indexOf("c:") === 0 ? place.slice(2) : null;
+    put("mc.devowner", o);
+    put("mc.devgroup", c);
+  }
+  function peek(code) {
     return __async(this, null, function* () {
       const c = String(code || "").replace(/\D/g, "");
       if (c.length !== 6) throw new Error("El c\xF3digo tiene 6 n\xFAmeros");
-      const fid = familyId();
       const d = yield getDoc("pair/" + c);
       if (!d || !d.uid) throw new Error("No hay ning\xFAn aparato esperando con ese c\xF3digo");
-      yield setDoc("families/" + fid + "/members/" + d.uid, { name: d.name || "Aparato", ts: Date.now(), by: myUid() });
-      yield updateDoc("pair/" + c, group ? { fid, group } : { fid });
-      return d.name || "Aparato";
+      if (d.fid) throw new Error("Ese aparato ya est\xE1 vinculado");
+      return { code: c, uid: d.uid, name: d.name || "Aparato" };
+    });
+  }
+  function approve(code, o) {
+    return __async(this, null, function* () {
+      o = o || {};
+      const d = yield peek(code);
+      const fid = familyId();
+      const name = (o.name || d.name).slice(0, 40);
+      const doc = { name, ts: Date.now(), by: myUid(), byName: o.by || "", place: o.place || "all" };
+      yield setDoc("families/" + fid + "/members/" + d.uid, doc);
+      yield updateDoc("pair/" + d.code, { fid, place: doc.place });
+      return name;
     });
   }
   function recover(code) {
@@ -1329,8 +1374,45 @@
       return (r && r.documents || []).map((d) => {
         const o = fromFields(d);
         const uid2 = d.name.split("/").pop();
-        return { uid: uid2, name: o.name || "Aparato", ts: o.ts || 0, me: uid2 === me };
+        return { uid: uid2, name: o.name || "Aparato", ts: o.ts || 0, me: uid2 === me, place: o.place || "all", byName: o.byName || "", seen: o.seen || 0 };
       }).sort((a, b) => a.ts - b.ts);
+    });
+  }
+  function editDevice(uid2, data) {
+    return __async(this, null, function* () {
+      yield updateDoc("families/" + familyId() + "/members/" + uid2, data);
+      if (uid2 === myUid() && data.place) applyPlace(data.place);
+    });
+  }
+  var selfAt = 0;
+  function checkSelf() {
+    return __async(this, null, function* () {
+      if (!linked() || Date.now() - selfAt < 10 * 6e4) return;
+      selfAt = Date.now();
+      const me = myUid();
+      if (!me) return;
+      const path = "families/" + familyId() + "/members/" + me;
+      let d;
+      try {
+        d = yield getDoc(path);
+      } catch (e) {
+        if (e.status !== 403) return;
+        d = null;
+      }
+      if (!d) {
+        put("mc.fam", null);
+        put("mc.sync", null);
+        listeners.forEach((fn) => {
+          try {
+            fn(["mc.fam"]);
+          } catch (e) {
+          }
+        });
+        return;
+      }
+      applyPlace(d.place);
+      if (!d.seen || Date.now() - d.seen > 864e5) updateDoc(path, { seen: Date.now() }).catch(() => {
+      });
     });
   }
   var unlink = (uid2) => delDoc("families/" + familyId() + "/members/" + uid2);
@@ -1521,8 +1603,12 @@
     if (auto) return;
     auto = true;
     const tick = () => {
-      if (linked() && !(busy && busy())) pull().catch(() => {
-      });
+      if (linked() && !(busy && busy())) {
+        pull().catch(() => {
+        });
+        checkSelf().catch(() => {
+        });
+      }
     };
     setInterval(tick, 3 * 6e4);
     document.addEventListener("visibilitychange", () => {
@@ -1531,6 +1617,8 @@
   }
   function pullQuick(ms) {
     if (!linked()) return Promise.resolve([]);
+    checkSelf().catch(() => {
+    });
     return Promise.race([pull().catch(() => []), new Promise((r) => setTimeout(() => r([]), ms || 4e3))]);
   }
 
@@ -1894,7 +1982,14 @@
     if (!seenFn) return;
     Array.prototype.forEach.call((root2 || document).querySelectorAll(".card[data-fid]:not(.more)"), (c) => {
       const key = c.getAttribute("data-fid").split(":").pop();
-      const on = !!seenFn({ key });
+      const v = seenFn({ key });
+      const on = v === true;
+      const part = typeof v === "string" ? v : "";
+      const pb = c.querySelector(".part-badge");
+      if ((pb ? pb.textContent : "") !== part) {
+        if (pb) pb.remove();
+        if (part) c.insertBefore(partBadge(part), c.children[1] || null);
+      }
       if (on === c.classList.contains("is-seen")) return;
       c.classList.toggle("is-seen", on);
       const b = c.querySelector(".seen-badge");
@@ -1902,14 +1997,17 @@
       if (!on && b) b.remove();
     });
   }
+  var partBadge = (who) => h("div", { class: "part-badge", title: "Lo ha visto " + who }, who);
   function card(item, onClick, opts) {
     opts = opts || {};
-    const seen = !opts.noSeen && seenFn && seenFn(item);
+    const sv = !opts.noSeen && seenFn ? seenFn(item) : false;
+    const seen = sv === true;
+    const part = typeof sv === "string" ? sv : "";
     const el = h(
       "div",
       { class: "card" + (opts.wide ? " wide" : "") + (seen ? " is-seen" : ""), f: opts.fid || item.key, onclick: () => onClick(item) },
       poster(item.poster, item.title),
-      seen ? h("div", { class: "seen-badge", title: "Visto" }, icon("seen")) : null,
+      seen ? h("div", { class: "seen-badge", title: "Visto" }, icon("seen")) : part ? partBadge(part) : null,
       opts.progress != null ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(opts.progress * 100) + "%" } })) : null,
       h("div", { class: "card-title" }, item.title),
       opts.sub ? h("div", { class: "card-sub" }, opts.sub) : null
@@ -2229,10 +2327,31 @@
       } }, "Ya lo he guardado"))
     ], { focus: '[data-fid="rec-ok"]' });
   }
-  function familySection(rerender) {
+  function placeText(place) {
+    if (!place || place === "all") return S.groups().length ? "todas las casas" : "toda la familia";
+    if (place.indexOf("o:") === 0) {
+      const p = S.profile(place.slice(2));
+      return "personal de " + (p ? p.name : "?");
+    }
+    const g = S.groups().filter((x) => x.id === place.slice(2))[0];
+    return "casa " + (g ? g.name : "?");
+  }
+  var devRequests = () => load("mc.devreq", []);
+  function addRequest(d, who) {
+    const l = devRequests().filter((r) => r.uid !== d.uid);
+    l.push({ uid: d.uid, name: d.name, by: who, ts: Date.now() });
+    save("mc.devreq", l);
+  }
+  function dropRequest(uid2) {
+    save("mc.devreq", devRequests().filter((r) => r.uid !== uid2));
+  }
+  function familySection(rerender, profile) {
     if (!enabled()) return null;
+    const me = profile ? S.profile(profile.id) || profile : S.admin();
+    const admin = !profile || S.isAdmin(me);
     const box = h("div", { class: "family-box" });
     if (!linked()) {
+      if (!admin) return null;
       box.appendChild(h(
         "p",
         { class: "muted" },
@@ -2250,14 +2369,39 @@
       ));
       return box;
     }
-    box.appendChild(h("p", { class: "muted" }, "Este aparato est\xE1 en la cuenta de familia: los cambios se guardan para todos los aparatos vinculados."));
+    const pend = admin ? devRequests() : [];
+    if (pend.length) {
+      const rb = h("div", { class: "dev-reqs" }, h("label", null, "Solicitudes para quitar aparatos"));
+      pend.forEach((r) => rb.appendChild(h(
+        "div",
+        { class: "dev-row" },
+        h("div", { class: "dev-name" }, r.by + " pide quitar \xAB" + r.name + "\xBB", h("span", { class: "muted small" }, "  \xB7 " + ago(r.ts))),
+        h("button", { class: "btn small primary", f: "rq-ok-" + r.uid, onclick: () => guard(() => __async(null, null, function* () {
+          try {
+            yield unlink(r.uid);
+            dropRequest(r.uid);
+            toast("\xAB" + r.name + "\xBB ya no est\xE1 en la cuenta de familia");
+            rerender("fam-devs");
+          } catch (e) {
+            toast(e.message);
+          }
+        })) }, "Quitar"),
+        h("button", { class: "btn small", f: "rq-no-" + r.uid, onclick: () => {
+          dropRequest(r.uid);
+          toast("Solicitud rechazada");
+          rerender("fam-devs");
+        } }, "No quitar")
+      )));
+      box.appendChild(rb);
+    }
+    box.appendChild(h("p", { class: "muted" }, admin ? "Este aparato est\xE1 en la cuenta de familia: los cambios se guardan para todos los aparatos vinculados." : "Puedes vincular aparatos nuevos (tu m\xF3vil, una tele\u2026) y ponerles nombre. Para quitar uno, se lo pides a " + ((S.admin() || {}).name || "el administrador") + "."));
     box.appendChild(h(
       "div",
       { class: "btns" },
-      h("button", { class: "btn primary", f: "fam-link", onclick: () => guard(approve2) }, "Vincular aparato"),
+      h("button", { class: "btn primary", f: "fam-link", onclick: () => admin ? guard(approve2) : approve2() }, "Vincular aparato"),
       h("button", { class: "btn", f: "fam-devs", onclick: devicesModal }, "Aparatos vinculados"),
       h("button", { class: "btn", f: "fam-sync", onclick: syncNow }, "Sincronizar ahora"),
-      h("button", { class: "btn", f: "fam-rec", onclick: () => guard(() => confirmBox("\xBFCrear un c\xF3digo de recuperaci\xF3n nuevo? El anterior dejar\xE1 de valer.", "Crear", newRec)) }, "C\xF3digo de recuperaci\xF3n nuevo")
+      admin ? h("button", { class: "btn", f: "fam-rec", onclick: () => guard(() => confirmBox("\xBFCrear un c\xF3digo de recuperaci\xF3n nuevo? El anterior dejar\xE1 de valer.", "Crear", newRec)) }, "C\xF3digo de recuperaci\xF3n nuevo") : null
     ));
     return box;
     function create() {
@@ -2273,33 +2417,46 @@
         }
       });
     }
-    function pickGroup(done2) {
+    function pickPlace(cur, done2) {
       const gs = S.groups();
-      if (!gs.length) return done2(null);
+      const people = admin ? S.profiles().filter((p) => !p.kids && !S.isGroup(p)) : [me];
+      const myCasas = me && me.groups && me.groups.length ? gs.filter((g) => me.groups.indexOf(g.id) >= 0) : gs;
+      const casas = admin ? gs : myCasas;
+      const opts = people.map((p) => ({ place: "o:" + p.id, label: admin && p.id !== me.id ? "Personal de " + p.name : "Solo m\xEDo (" + p.name + ")", hint: "m\xF3vil o tableta" })).concat(casas.map((g) => ({ place: "c:" + g.id, label: "Casa: " + g.name, hint: "tele" })));
+      if (admin || !gs.length) opts.push({ place: "all", label: gs.length ? "Todas las casas" : "De toda la familia", hint: "tele" });
       openModal([
-        h("h2", { class: "modal-title" }, "\xBFPara qu\xE9 familia es este aparato?"),
-        h("p", { class: "muted small" }, "Solo mostrar\xE1 los perfiles de esa familia. Se puede cambiar despu\xE9s en sus Ajustes \u2192 Familias."),
-        h("div", { class: "chips wrap" }, [{ id: null, name: "Todas las familias" }].concat(gs).map((g) => h("button", { class: "chip", f: "pg-" + (g.id || "all"), onclick: () => {
+        h("h2", { class: "modal-title" }, "\xBFDe qui\xE9n es este aparato?"),
+        h("p", { class: "muted small" }, "Uno personal (tu m\xF3vil) muestra tu perfil y tus perfiles de grupo. Uno de casa (la tele) muestra los perfiles de esa casa."),
+        h("div", { class: "chips wrap" }, opts.map((o) => h("button", { class: "chip" + (o.place === cur ? " on" : ""), f: "pl-" + o.place.replace(":", "-"), onclick: () => {
           closeModal();
-          done2(g.id);
-        } }, g.name))),
-        h("div", { class: "btns" }, h("button", { class: "btn", f: "pg-cancel", onclick: () => closeModal() }, "Cancelar"))
+          done2(o.place);
+        } }, o.label))),
+        h("div", { class: "btns" }, h("button", { class: "btn", f: "pl-cancel", onclick: () => closeModal() }, "Cancelar"))
       ]);
     }
     function approve2() {
-      askText("Vincular aparato", "", "Vincular", (v) => pickGroup((group) => __async(null, null, function* () {
-        const node = openModal([spinner("Vinculando\u2026")]);
-        try {
-          const name = yield approve(v, group);
+      askText("Vincular aparato", "", "Seguir", (v) => {
+        const node = openModal([spinner("Buscando el aparato\u2026")]);
+        peek(v).then((d) => {
           if (document.body.contains(node)) closeModal();
-          toast(name + " ya est\xE1 en la cuenta de familia");
-        } catch (e) {
+          askText("Nombre del aparato", d.name, "Seguir", (name) => pickPlace(null, (place) => __async(null, null, function* () {
+            const n2 = openModal([spinner("Vinculando\u2026")]);
+            try {
+              const nm = yield approve(d.code, { name, place, by: me ? me.name : "" });
+              if (document.body.contains(n2)) closeModal();
+              toast("\xAB" + nm + "\xBB ya est\xE1 en la cuenta de familia (" + placeText(place) + ")");
+            } catch (e) {
+              if (document.body.contains(n2)) closeModal();
+              toast(e.message);
+            }
+          })), null, { placeholder: "Por ejemplo: Tele del sal\xF3n", maxlength: 40, empty: "Escribe un nombre", hint: "Para reconocerlo en la lista de aparatos." });
+        }, (e) => {
           if (document.body.contains(node)) closeModal();
           toast(e.message);
-        }
-      })), null, { placeholder: "000000", type: "tel", inputmode: "numeric", maxlength: 7, code: true, empty: "Escribe el c\xF3digo", hint: "Escribe el c\xF3digo de 6 n\xFAmeros que se ve en el aparato nuevo." });
+        });
+      }, null, { placeholder: "000000", type: "tel", inputmode: "numeric", maxlength: 7, code: true, empty: "Escribe el c\xF3digo", hint: "Escribe el c\xF3digo de 6 n\xFAmeros que se ve en el aparato nuevo." });
     }
-    function devicesModal() {
+    function devicesModal(focusFid) {
       return __async(this, null, function* () {
         const list = h("div", { class: "dev-list" }, spinner());
         openModal([
@@ -2315,23 +2472,58 @@
           list.appendChild(h("p", { class: "err" }, "No se pudo cargar: " + e.message));
           return;
         }
+        const again = (fid) => {
+          closeModal();
+          devicesModal(fid);
+        };
+        const asked = {};
+        devRequests().forEach((r) => asked[r.uid] = 1);
         list.innerHTML = "";
-        devs.forEach((d) => list.appendChild(h(
-          "div",
-          { class: "dev-row" },
-          h("div", { class: "dev-name" }, d.name + (d.me ? " (este aparato)" : ""), h("span", { class: "muted small" }, "  \xB7 vinculado " + ago(d.ts))),
-          d.me ? null : h("button", { class: "btn small", f: "dev-" + d.uid, onclick: () => guard(() => __async(null, null, function* () {
-            try {
-              yield unlink(d.uid);
-              toast(d.name + " ya no est\xE1 en la cuenta de familia");
-              closeModal();
-              devicesModal();
-            } catch (e) {
-              toast(e.message);
-            }
-          })) }, "Desvincular")
-        )));
-        const f = list.querySelector("[data-f]");
+        devs.forEach((d) => {
+          const mine = admin || d.me || d.place === "o:" + (me && me.id) || me && d.byName === me.name;
+          list.appendChild(h(
+            "div",
+            { class: "dev-row" },
+            h(
+              "div",
+              { class: "dev-name" },
+              d.name + (d.me ? " (este aparato)" : ""),
+              h("span", { class: "muted small" }, "  \xB7 " + placeText(d.place) + " \xB7 vinculado " + ago(d.ts) + (d.byName ? " por " + d.byName : "") + (d.seen ? " \xB7 usado " + ago(d.seen) : ""))
+            ),
+            mine ? h("button", { class: "btn small", f: "dev-ren-" + d.uid, onclick: () => askText("Nombre del aparato", d.name, "Guardar", (v) => __async(null, null, function* () {
+              try {
+                yield editDevice(d.uid, { name: v.slice(0, 40) });
+                again("dev-ren-" + d.uid);
+              } catch (e) {
+                toast(e.message);
+              }
+            }), null, { maxlength: 40 }) }, "Nombre") : null,
+            admin ? h("button", { class: "btn small", f: "dev-pl-" + d.uid, onclick: () => pickPlace(d.place, (place) => __async(null, null, function* () {
+              try {
+                yield editDevice(d.uid, { place });
+                toast("\xAB" + d.name + "\xBB: " + placeText(place));
+                again("dev-pl-" + d.uid);
+              } catch (e) {
+                toast(e.message);
+              }
+            })) }, "De qui\xE9n es") : null,
+            d.me ? null : admin ? h("button", { class: "btn small danger", f: "dev-" + d.uid, onclick: () => guard(() => confirmBox("\xBFQuitar \xAB" + d.name + "\xBB de la cuenta de familia?", "Quitar", () => __async(null, null, function* () {
+              try {
+                yield unlink(d.uid);
+                dropRequest(d.uid);
+                toast("\xAB" + d.name + "\xBB ya no est\xE1 en la cuenta de familia");
+                again();
+              } catch (e) {
+                toast(e.message);
+              }
+            }))) }, "Quitar") : asked[d.uid] ? h("span", { class: "muted small" }, "Pedido quitar") : h("button", { class: "btn small", f: "dev-" + d.uid, onclick: () => confirmBox("\xBFPedir a " + ((S.admin() || {}).name || "el administrador") + " que quite \xAB" + d.name + "\xBB?", "Pedir", () => {
+              addRequest(d, me ? me.name : "");
+              toast("Solicitud enviada a " + ((S.admin() || {}).name || "el administrador"));
+              again("dev-close");
+            }) }, "Pedir que se quite")
+          ));
+        });
+        const f = typeof focusFid === "string" && list.querySelector('[data-fid="' + focusFid + '"]') || list.querySelector("[data-f]");
         if (f) focusEl(f);
       });
     }
@@ -2931,12 +3123,25 @@
     }
     const fresh = S.profile(p.id) || p;
     const out = [];
-    if (fresh.trakt && fresh.trakt.access_token) out.push(acct(fresh));
+    const got = {};
+    const add = (o) => {
+      if (!o || !o.trakt || !o.trakt.access_token) return;
+      const k = o.trakt.user || o.trakt.access_token;
+      if (got[k]) return;
+      got[k] = 1;
+      out.push(acct(o));
+    };
+    add(fresh);
+    S.members(fresh).forEach(add);
     (fresh.traktUse || []).forEach((id) => {
-      const o = S.profile(id);
-      if (o && o.id !== fresh.id && o.trakt && o.trakt.access_token) out.push(acct(o));
+      if (id !== fresh.id) add(S.profile(id));
     });
     return out;
+  }
+  function kidsInAdult(p) {
+    const fresh = S.profile(p.id) || p;
+    if (!fresh.kids || mode() === "shared") return [];
+    return (fresh.traktUse || []).map((id) => S.profile(id)).filter((o) => o && !o.kids && o.trakt && o.trakt.access_token);
   }
   function linked2(p) {
     if (!p) return !!account(null);
@@ -3462,6 +3667,7 @@
           p.name = name.value.trim();
           if (!p.name) return toast("Escribe un nombre");
           if (p.kids && !p.cats) p.cats = { vod: [], series: [] };
+          if (p.members && !p.members.length) delete p.members;
           S.saveProfile(p);
           back();
         }
@@ -3510,13 +3716,37 @@
             }) }, "Hacer superadministrador") : null
           ));
         }
+        const memBox = h("div");
+        function drawMembers() {
+          memBox.innerHTML = "";
+          const cands = S.profiles().filter((x) => x.id !== p.id && !(x.members && x.members.length));
+          if (!cands.length) return;
+          p.members = (p.members || []).filter((id) => cands.some((x) => x.id === id));
+          memBox.appendChild(h("label", null, "Perfil de grupo: qui\xE9n lo forma", h("span", { class: "muted small" }, "  (d\xE9jalo vac\xEDo si es de una sola persona)")));
+          memBox.appendChild(h("div", { class: "chips wrap" }, cands.map((x) => h("button", { class: "chip" + (p.members.indexOf(x.id) >= 0 ? " on" : ""), f: "pm-" + x.id, onclick: () => {
+            const i = p.members.indexOf(x.id);
+            if (i >= 0) p.members.splice(i, 1);
+            else p.members.push(x.id);
+            drawMembers();
+            focusEl(memBox.querySelector('[data-fid="pm-' + x.id + '"]'));
+          } }, x.name))));
+          const kidsM = p.members.map((id) => S.profile(id)).filter((x) => x && x.kids);
+          if (p.members.length) {
+            memBox.appendChild(h(
+              "p",
+              { class: "muted small" },
+              "Lo que se vea aqu\xED se marca como visto tambi\xE9n en cada uno (y en su Trakt). Un t\xEDtulo sale como visto cuando lo hab\xE9is visto todos; si solo lo vio alguno, sale su inicial. ",
+              'Las recomendaciones mezclan los gustos de todos y no incluyen lo que ya haya visto alguno. Lo que dej\xE9is a medias aparece tambi\xE9n en el "Seguir viendo" de cada uno.' + (p.kids && kidsM.length ? " La edad del grupo es la del m\xE1s peque\xF1o: " + Math.min.apply(null, kidsM.map((x) => +x.age || 18)) + " a\xF1os." : "")
+            ));
+          }
+        }
         const famBox = h("div");
         function drawFam() {
           famBox.innerHTML = "";
           const gs = S.groups();
           if (!gs.length) return;
           p.groups = (p.groups || []).filter((id) => gs.some((g) => g.id === id));
-          famBox.appendChild(h("label", null, "Familias", h("span", { class: "muted small" }, "  (sin marcar ninguna, sale en todas)")));
+          famBox.appendChild(h("label", null, "Casas", h("span", { class: "muted small" }, "  (sin marcar ninguna, sale en todas)")));
           famBox.appendChild(h("div", { class: "chips wrap" }, gs.map((g) => h("button", { class: "chip" + (p.groups.indexOf(g.id) >= 0 ? " on" : ""), f: "pg-" + g.id, onclick: (e) => {
             const i = p.groups.indexOf(g.id);
             if (i >= 0) p.groups.splice(i, 1);
@@ -3526,6 +3756,7 @@
         }
         drawKids();
         drawPin();
+        drawMembers();
         drawFam();
         return h(
           "div",
@@ -3542,6 +3773,7 @@
             h("label", null, "Tipo de perfil"),
             typeBtns,
             kidsBox,
+            memBox,
             famBox,
             pinBox,
             h(
@@ -3571,7 +3803,8 @@
       },
       render() {
         const g = S.devGroup();
-        const fam2 = g ? (S.groups().filter((x) => x.id === g)[0] || {}).name : null;
+        const own = S.devOwner() ? S.profile(S.devOwner()) : null;
+        const fam2 = own ? "Aparato de " + own.name : g ? "Casa: " + (S.groups().filter((x) => x.id === g)[0] || {}).name : null;
         const list = editing ? S.profiles() : S.visibleProfiles();
         const grid = h(
           "div",
@@ -3583,7 +3816,8 @@
               avatar(p, true),
               h("div", { class: "profile-name" }, p.name, !p.kids && S.profilePin(p) && !editing ? icon("lock", "small") : null),
               editing && p.admin ? h("div", { class: "muted small" }, "Superadministrador") : null,
-              editing && p.groups && p.groups.length ? h("div", { class: "muted small" }, p.groups.map((id) => (S.groups().filter((x) => x.id === id)[0] || {}).name).filter(Boolean).join(", ")) : null
+              editing && p.groups && p.groups.length ? h("div", { class: "muted small" }, p.groups.map((id) => (S.groups().filter((x) => x.id === id)[0] || {}).name).filter(Boolean).join(", ")) : null,
+              editing && S.isGroup(p) ? h("div", { class: "muted small" }, S.members(p).map((x) => x.name).join(" + ")) : null
             )
           ),
           editing ? h(
@@ -3597,7 +3831,7 @@
           "div",
           { class: "screen center" },
           h("h1", { class: "title" }, editing ? "Administrar perfiles" : "\xBFQui\xE9n va a ver?"),
-          fam2 && !editing ? h("p", { class: "muted fam-name" }, "Familia " + fam2) : null,
+          fam2 && !editing ? h("p", { class: "muted fam-name" }, fam2) : null,
           grid,
           h("button", { class: "btn ghost", f: "manage", onclick: toggle }, editing ? "Listo" : "Administrar perfiles")
         );
@@ -3726,8 +3960,28 @@
 
   // src/watched.js
   var epKey = (item, ep) => item.key + ":" + ep.season + "x" + ep.num;
-  var isSeen = (profile, item) => S.isSeen(profile.id, item.key);
-  var isEpSeen = (profile, item, ep) => S.isSeen(profile.id, epKey(item, ep));
+  function seenIn(profile, key) {
+    if (S.isSeen(profile.id, key)) return true;
+    const m = S.members(profile);
+    return m.length > 0 && m.every((x) => S.isSeen(x.id, key));
+  }
+  var isSeen = (profile, item) => seenIn(profile, item.key);
+  var isEpSeen = (profile, item, ep) => seenIn(profile, epKey(item, ep));
+  function seenBySome(profile, key) {
+    const m = S.members(profile);
+    if (!m.length || S.isSeen(profile.id, key)) return [];
+    const who = m.filter((x) => S.isSeen(x.id, key));
+    return who.length === m.length ? [] : who;
+  }
+  var pids = (profile) => [profile.id].concat(S.members(profile).map((x) => x.id));
+  function setSeenAll(profile, keys, on) {
+    pids(profile).forEach((id) => S.setSeen(id, keys, on));
+  }
+  function dropProgress(profile, key) {
+    pids(profile).forEach((id) => {
+      if (S.progress(id)[key]) S.setProgress(id, key, null);
+    });
+  }
   function report(on, p, what) {
     const base3 = (on ? "Marcado como visto" : "Marcado como no visto") + (what ? " (" + what + ")" : "");
     return p.then(
@@ -3736,20 +3990,23 @@
     );
   }
   function markMovie(profile, item, on) {
-    S.setSeen(profile.id, [item.key], on);
-    if (on && S.progress(profile.id)[item.key]) S.setProgress(profile.id, item.key, null);
+    setSeenAll(profile, [item.key], on);
+    if (on) dropProgress(profile, item.key);
     return report(on, setWatched(profile, item, null, on));
   }
   function markEpisodes(profile, item, eps, allEps, on, what) {
     if (!eps.length) return Promise.resolve();
-    S.setSeen(profile.id, eps.map((e) => epKey(item, e)), on);
+    setSeenAll(profile, eps.map((e) => epKey(item, e)), on);
+    pids(profile).forEach((id) => {
+      const all2 = allEps && allEps.length && allEps.every((e) => S.isSeen(id, epKey(item, e)));
+      S.setSeen(id, [item.key], !!all2);
+    });
     const all = allEps && allEps.length && allEps.every((e) => S.isSeen(profile.id, epKey(item, e)));
-    S.setSeen(profile.id, [item.key], !!all);
-    if (all && on && S.progress(profile.id)[item.key]) S.setProgress(profile.id, item.key, null);
+    if (all && on) dropProgress(profile, item.key);
     return report(on, setWatched(profile, item, eps, on), what);
   }
   function finished(profile, item, ep) {
-    S.setSeen(profile.id, [ep ? epKey(item, ep) : item.key], true);
+    setSeenAll(profile, [ep ? epKey(item, ep) : item.key], true);
   }
   function pullFromTrakt(profile, catalog, force) {
     return __async(this, null, function* () {
@@ -4358,7 +4615,7 @@
   function birthYears(profile) {
     const f = S.profile(profile.id) || profile;
     if (f.born) return [+f.born];
-    return (f.traktUse || []).map((id) => S.profile(id)).filter((p) => p && p.born).map((p) => +p.born);
+    return (f.members && f.members.length ? f.members : f.traktUse || []).map((id) => S.profile(id)).filter((p) => p && p.born).map((p) => +p.born);
   }
   function windowText(years) {
     if (!years.length) return "";
@@ -5353,7 +5610,7 @@
             h("h2", null, "Actualizaciones"),
             updateBox(),
             enabled() ? h("h2", null, "Cuenta de familia") : null,
-            familySection((fid) => replace(SettingsScreen(fid, profile))),
+            familySection((fid) => replace(SettingsScreen(fid, profile)), profile),
             h("h2", null, "Apariencia"),
             h(
               "div",
@@ -5383,7 +5640,7 @@
               }) }, "Quitar PIN") : null
             ),
             profile && S.isAdmin(profile) ? ownPinBox() : null,
-            h("h2", null, "Familias"),
+            h("h2", null, "Casas"),
             groupsBox(),
             h("h2", null, "Filtro por edad: clave de TMDB (opcional)"),
             h(
@@ -5428,7 +5685,8 @@
               "p",
               { class: "muted" },
               "Lo que se vea en la app se apunta solo en Trakt (trakt.tv), y Trakt te recomienda pel\xEDculas y series seg\xFAn lo que ves. ",
-              'Con "Cada perfil la suya", cada persona tiene su historial y sus recomendaciones; un perfil como "Juntos" puede guardar en las cuentas de los dos. ',
+              'Con "Cada perfil la suya", cada persona tiene su historial y sus recomendaciones. Los perfiles de grupo ("Juntos", "Ni\xF1os") guardan solos en la cuenta de cada miembro. ',
+              "Para los ni\xF1os, lo mejor es una cuenta de Trakt aparte (gratis): con\xE9ctala en Marc y en Leo y as\xED sus dibujos no se mezclan con lo tuyo. ",
               "Primero, una sola vez: entra en developer.trakt.tv (con tu cuenta de Trakt y conectando GitHub), crea una app con cualquier nombre ",
               'y, si te pide "Redirect URI", escribe urn:ietf:wg:oauth:2.0:oob. Copia aqu\xED el Client ID. ',
               "Las apps nuevas no tienen Client Secret: deja ese campo vac\xEDo."
@@ -5472,6 +5730,8 @@
           h("h1", { class: "title" }, "Ajustes de " + me.name),
           h("p", { class: "muted" }, "Los ajustes avanzados (servidor, Trakt, perfiles, filtros) solo los puede cambiar " + ((S.admin() || {}).name || "el superadministrador") + "."),
           familyStatus(),
+          linked() && !me.kids ? h("h2", null, "Aparatos") : null,
+          linked() && !me.kids ? familySection((fid) => replace(SettingsScreen(fid, profile)), me) : null,
           h("h2", null, "Actualizaciones"),
           updateBox(),
           h("h2", null, "Tu PIN"),
@@ -5625,6 +5885,7 @@
                 replace(SettingsScreen(curFid(), profile));
               })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + p.id, onclick: () => linkTrakt(p) }, "Conectar su cuenta")
             ),
+            kidsInAdult(p).length ? h("p", { class: "err small" }, "Ojo: lo que ve " + p.name + " se guarda en la cuenta de " + kidsInAdult(p).map((x) => x.name).join(" y ") + ", as\xED que a " + (kidsInAdult(p).length > 1 ? "ellos" : kidsInAdult(p)[0].name) + " le saldr\xE1n recomendaciones infantiles. Mejor conecta aqu\xED una cuenta de Trakt para los ni\xF1os y quita esa marca.") : null,
             others.length ? h(
               "div",
               { class: "trakt-use" },
@@ -5732,8 +5993,8 @@
         h(
           "p",
           { class: "muted" },
-          "Crea familias (por ejemplo \xABCasa\xBB y \xABAbuelos\xBB) y elige en cada perfil a qu\xE9 familia pertenece (Administrar perfiles \u2192 el perfil). ",
-          "Cada tele o m\xF3vil muestra solo los perfiles de su familia. Un perfil sin familia sale en todas."
+          "Crea casas (por ejemplo \xABCasa\xBB y \xABAbuelos\xBB) y elige en cada perfil en qu\xE9 casas sale (Administrar perfiles \u2192 el perfil). ",
+          "Cada tele muestra solo los perfiles de su casa. Un perfil sin casa sale en todas. Los m\xF3viles personales muestran el perfil de su due\xF1o y sus perfiles de grupo."
         )
       );
       gs.forEach((g) => {
@@ -5742,30 +6003,30 @@
           "div",
           { class: "trakt-row" },
           h("div", { class: "trakt-name" }, g.name, h("span", { class: "muted small" }, "  \xB7 " + (n === 1 ? "1 perfil" : n + " perfiles"))),
-          h("button", { class: "btn small", f: "gr-ren-" + g.id, onclick: () => askText("Nombre de la familia", g.name, "Guardar", (v) => {
+          h("button", { class: "btn small", f: "gr-ren-" + g.id, onclick: () => askText("Nombre de la casa", g.name, "Guardar", (v) => {
             S.setGroups(S.groups().map((x) => x.id === g.id ? Object.assign({}, x, { name: v }) : x));
             again("gr-ren-" + g.id);
-          }, null, { placeholder: "Nombre de la familia" }) }, "Renombrar"),
-          h("button", { class: "btn small", f: "gr-del-" + g.id, onclick: () => confirmBox("\xBFBorrar la familia \xAB" + g.name + "\xBB? Los perfiles no se borran: pasan a salir en todas las familias en las que no est\xE9n.", "Borrar", () => {
+          }, null, { placeholder: "Nombre de la casa" }) }, "Renombrar"),
+          h("button", { class: "btn small", f: "gr-del-" + g.id, onclick: () => confirmBox("\xBFBorrar la casa \xAB" + g.name + "\xBB? Los perfiles no se borran.", "Borrar", () => {
             S.setGroups(S.groups().filter((x) => x.id !== g.id));
             S.setProfiles(S.profiles().map((p) => p.groups ? Object.assign({}, p, { groups: p.groups.filter((x) => x !== g.id) }) : p));
             again("gr-add");
           }) }, "Borrar")
         ));
       });
-      box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn primary", f: "gr-add", onclick: () => askText("Nueva familia", "", "Crear", (v) => {
+      box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn primary", f: "gr-add", onclick: () => askText("Nueva casa", "", "Crear", (v) => {
         S.setGroups(S.groups().concat([{ id: "g" + uid(), name: v }]));
-        toast("Familia \xAB" + v + "\xBB creada. Ahora elige sus perfiles en Administrar perfiles.");
+        toast("Casa \xAB" + v + "\xBB creada. Ahora elige sus perfiles en Administrar perfiles.");
         again("gr-add");
-      }, null, { placeholder: "Por ejemplo: Abuelos" }) }, "Crear familia")));
+      }, null, { placeholder: "Por ejemplo: Abuelos" }) }, "Crear casa")));
       if (gs.length) {
         box.appendChild(h("label", null, "Este aparato muestra"));
         box.appendChild(h(
           "div",
           { class: "chips wrap" },
-          [{ id: null, name: "Todas las familias" }].concat(gs).map((g) => h("button", { class: "chip" + (dev === g.id ? " on" : ""), f: "gr-dev-" + (g.id || "all"), onclick: () => {
+          [{ id: null, name: "Todas las casas" }].concat(gs).map((g) => h("button", { class: "chip" + (dev === g.id ? " on" : ""), f: "gr-dev-" + (g.id || "all"), onclick: () => {
             S.setDevGroup(g.id);
-            toast(g.id ? "Este aparato mostrar\xE1 la familia \xAB" + g.name + "\xBB" : "Este aparato mostrar\xE1 todos los perfiles");
+            toast(g.id ? "Este aparato mostrar\xE1 la casa \xAB" + g.name + "\xBB" : "Este aparato mostrar\xE1 todos los perfiles");
             again("gr-dev-" + (g.id || "all"));
           } }, g.name))
         ));
@@ -6243,6 +6504,10 @@
         s.bar = bar;
         setSeenCheck(seenCheck);
         setTimeout(() => drawTab(), 0);
+        if (S.isAdmin(profile)) {
+          const rq = load("mc.devreq", []);
+          if (rq.length) setTimeout(() => toast(rq.length === 1 ? rq[0].by + " pide quitar \xAB" + rq[0].name + "\xBB (Ajustes \u2192 Cuenta de familia)" : rq.length + " solicitudes para quitar aparatos (Ajustes \u2192 Cuenta de familia)"), 1500);
+        }
         return h("div", { class: "screen home" }, bar, content);
       },
       onShow(restoring) {
@@ -6301,9 +6566,20 @@
       else drawBrowse(tab);
     }
     const open = (item) => push2(DetailScreen(profile, item));
-    function contRow() {
+    function contEntries() {
+      const by = {};
       const prog = S.progress(profile.id);
-      const cont = Object.keys(prog).map((k) => prog[k]).filter((e) => src.allowed(e.item)).sort((a, b) => b.ts - a.ts);
+      Object.keys(prog).forEach((k) => by[k] = prog[k]);
+      S.groupsOf(profile.id).forEach((g) => {
+        const gp = S.progress(g.id);
+        Object.keys(gp).forEach((k) => {
+          if (!by[k] || (gp[k].ts || 0) > (by[k].ts || 0)) by[k] = Object.assign({}, gp[k], { with: g.name });
+        });
+      });
+      return Object.keys(by).map((k) => by[k]).filter((e) => e.item && src.allowed(e.item)).sort((a, b) => b.ts - a.ts);
+    }
+    function contRow() {
+      const cont = contEntries();
       if (!cont.length) return null;
       const byKey = {};
       cont.forEach((e) => byKey[e.item.key] = e);
@@ -6314,13 +6590,15 @@
           return card(i, () => push2(PlayerScreen(profile, e.item, e.ep, e.t)), {
             fid: "cont:" + i.key,
             progress: e.d ? e.t / e.d : 0,
-            sub: e.ep ? "T" + e.ep.season + " \xB7 E" + e.ep.num : null
+            sub: [e.with ? "Con " + e.with : null, e.ep ? "T" + e.ep.season + " \xB7 E" + e.ep.num : null].filter(Boolean).join(" \xB7 ") || null
           });
         }
       });
     }
     function seenCheck(i) {
-      return S.isSeen(profile.id, i.key);
+      if (isSeen(profile, i)) return true;
+      const who = seenBySome(profile, i.key);
+      return who.length ? who.map((x) => x.name.charAt(0).toUpperCase()).join("") : false;
     }
     function mineRow() {
       const rows = S.lists(profile.id).map((l) => {
@@ -6584,12 +6862,16 @@
         const byKey = {};
         movies.concat(series).forEach((i) => byKey[i.key] = i);
         const watched = {};
-        const hist = S.history(profile.id);
-        hist.forEach((x) => watched[x.key] = 1);
-        const seenAll = S.seen(profile.id);
-        Object.keys(seenAll).forEach((k) => watched[k.split(":")[0]] = 1);
-        const prog = S.progress(profile.id);
-        Object.keys(prog).forEach((k) => watched[k] = 1);
+        const who = [profile.id].concat(S.members(profile).map((x) => x.id));
+        let hist = [];
+        who.forEach((id) => {
+          const hs = S.history(id);
+          hist = hist.concat(hs);
+          hs.forEach((x) => watched[x.key] = 1);
+          Object.keys(S.seen(id)).forEach((k) => watched[k.split(":")[0]] = 1);
+          Object.keys(S.progress(id)).forEach((k) => watched[k] = 1);
+        });
+        hist.sort((a, b) => (b.ts || 0) - (a.ts || 0));
         const out = [];
         const seen = {};
         const add = (i) => {
@@ -6616,8 +6898,7 @@
     }
     function pickFeatured() {
       return __async(this, null, function* () {
-        const prog = S.progress(profile.id);
-        const cont = Object.keys(prog).map((k) => prog[k]).filter((e) => src.allowed(e.item)).sort((a, b) => b.ts - a.ts)[0];
+        const cont = contEntries()[0];
         if (cont) return { item: cont.item, tag: "Seguir viendo", resume: cont };
         if (hasRecs()) {
           try {
@@ -6993,7 +7274,7 @@
       let pool = null;
       const loadPool = () => pool || (pool = Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => a.concat(b)));
       const watched = watchedSet(profile);
-      const seenFn2 = (i) => S.isSeen(profile.id, i.key) || !!watched[i.key];
+      const seenFn2 = (i) => isSeen(profile, i) || !!watched[i.key];
       let peopleT = null;
       const setQ = (q) => {
         input.value = q;
@@ -7257,6 +7538,13 @@
     }).then(() => pull()).catch(() => {
     });
   }
+  function migrateMembers() {
+    const list = S.profiles();
+    const j = list.filter((p) => p.id === "juntos" && !p.members && p.traktUse && p.traktUse.length)[0];
+    if (!j) return;
+    j.members = j.traktUse.slice();
+    S.setProfiles(list);
+  }
   function migrateProfiles() {
     const list = S.profiles();
     const old = list.filter((p) => p.id === "adultos")[0];
@@ -7288,6 +7576,7 @@
         yield pullQuick(5e3);
       }
       migrateProfiles();
+      migrateMembers();
       migrateColors();
       let cfg = S.cfg();
       if (!cfg && enabled() && !linked()) return reset(LinkScreen(restart, () => reset(LoginScreen(afterLogin))));

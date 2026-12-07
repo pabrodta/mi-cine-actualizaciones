@@ -1,8 +1,8 @@
 {
-  "web": 1796639437,
+  "web": 1796640812,
   "android": 3,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Aviso al momento cuando hay una versión nueva, con botón para actualizar. Familias para agrupar perfiles (cada aparato muestra los de su familia) y PIN propio para el perfil del administrador",
-  "date": "2026-12-07T10:30:37.000Z"
+  "notes": "Cualquier adulto puede vincular aparatos, ponerles nombre y decir si son personales o de una casa; para quitarlos se pide al administrador. \"Familias\" pasa a llamarse \"Casas\". Perfiles de grupo (Juntos, Niños): lo visto se comparte con cada miembro, marca con la inicial de quien ya lo vio, recomendaciones sin lo que ya vio alguno, \"Seguir viendo\" compartido y edad del más pequeño",
+  "date": "2026-12-07T10:53:32.000Z"
 }
