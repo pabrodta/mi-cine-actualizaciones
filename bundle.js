@@ -926,7 +926,7 @@
   // src/log.js
   var KEY2 = "mc.log";
   var MAX = 150;
-  var version = true ? 1796680279 : 0;
+  var version = true ? 1796680561 : 0;
   var uploader = null;
   var upT = null;
   var where = () => "";
@@ -3496,7 +3496,7 @@
   var COLORS = ["#a8e6cf", "#a0c4ff", "#ffc6d9", "#ffe8a3", "#9fe3e6", "#c9e4a6", "#b8d4f0", "#ffb5b0"];
   var OLD_COLORS = ["#ff7a45", "#36cfc9", "#9254de", "#f759ab", "#ffc53d", "#73d13d", "#40a9ff", "#ff4d4f"];
   function brand(big) {
-    if (big === "drawer") return h("div", { class: "brand drawer-brand" }, h("img", { class: "brand-iso", src: isotipo_default, alt: "" }), h("img", { class: "brand-name", src: nombre_default, alt: "MiCine" }));
+    if (big === "drawer") return h("div", { class: "brand drawer-brand" }, h("img", { class: "brand-hor", src: logo_h_default, alt: "MiCine" }));
     if (big) return h("div", { class: "brand big" }, h("img", { class: "brand-hor", src: logo_h_default, alt: "MiCine" }));
     return h("div", { class: "brand logo small" }, h("img", { class: "brand-iso", src: isotipo_default, alt: "" }), h("img", { class: "brand-name", src: nombre_default, alt: "MiCine" }));
   }
@@ -4141,7 +4141,7 @@
   var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796680279 : 0;
+  var built = true ? 1796680561 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
