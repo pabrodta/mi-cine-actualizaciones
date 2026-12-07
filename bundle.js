@@ -52,7 +52,14 @@
     play: '<path d="M8 5v14l11-7z"/>',
     plus: '<path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/>',
     check: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
-    search: '<path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/>',
+    search: '<path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>',
+    menu: '<path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>',
+    close: '<path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/>',
+    clock: '<path d="M13 3a9 9 0 0 0-9 9H1l3.9 3.9.1.1L9 12H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8H12z"/>',
+    folder: '<path d="M10 4H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>',
+    movie: '<path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h16a2 2 0 0 0 2-2V4h-4z"/>',
+    tv: '<path d="M21 3H3a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18v12z"/>',
+    sparkle: '<path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/>',
     gear: '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.7 7.7 0 0 0 1.7 1L11 21h4l.4-2.7a7.7 7.7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/>',
     lock: '<path d="M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zm3.1-9H8.9V6a3.1 3.1 0 0 1 6.2 0z"/>',
     eye: '<path d="M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>',
@@ -159,7 +166,7 @@
     },
     deleteProfile(id) {
       save("mc.profiles", load("mc.profiles", []).filter((p) => p.id !== id));
-      ["prog", "list", "lists", "seen", "hist", "sort", "bsort", "filt"].forEach((x) => remove("mc." + x + "." + id));
+      ["prog", "list", "lists", "seen", "hist", "sort", "bsort", "filt", "shist"].forEach((x) => remove("mc." + x + "." + id));
     },
     // ---------- Superadministrador y PIN de cada perfil ----------
     // El PIN "de padres" (S.pin) es el del superadministrador: sirve para todo.
@@ -520,10 +527,10 @@
     const all = mem["all" + kind];
     if (catId != null && all) return all.then((list) => list.filter((i) => i.cat === String(catId)));
     const action = kind === "movie" ? "get_vod_streams" : "get_series";
-    const norm5 = kind === "movie" ? normMovie : normSeries;
+    const norm6 = kind === "movie" ? normMovie : normSeries;
     return cached(
       kind + ":" + (catId == null ? "*" : catId),
-      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm5))
+      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm6))
     ).then((l) => catId == null ? (mem["all" + kind] = Promise.resolve(l), l) : l);
   }
   var xMovieInfo = (id) => cached("vi" + id, () => call("action=get_vod_info&vod_id=" + enc(id)));
@@ -766,6 +773,18 @@
       return cached("sim" + item.key, () => __async(null, null, function* () {
         const d = yield eGet("/Items/" + item.id + "/Similar", "UserId=" + enc(C.userId) + "&Limit=16&EnableImageTypes=Primary&EnableUserData=false");
         return (d && d.Items || []).filter((x) => x.Type === "Movie" || x.Type === "Series").map((x) => (x.Type === "Movie" ? "m" : "s") + x.Id);
+      }));
+    });
+  }
+  function searchPeople(q) {
+    return __async(this, null, function* () {
+      if (!isE() || String(q || "").trim().length < 3) return [];
+      const d = yield eGet("/Persons", "SearchTerm=" + enc(q.trim()) + "&Limit=12&Recursive=true&UserId=" + enc(C.userId) + "&Fields=" + enc("PrimaryImageAspectRatio"));
+      return (d && d.Items || []).map((p) => ({
+        id: p.Id,
+        name: p.Name,
+        role: "",
+        img: img(p.Id, p.ImageTags && p.ImageTags.Primary, "Primary", "maxHeight=360")
       }));
     });
   }
@@ -1032,7 +1051,7 @@
     } catch (e) {
     }
   }
-  var SYNC = /^mc\.(cfg|profiles|pin|theme|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt)\.[a-z0-9]+)$/i;
+  var SYNC = /^mc\.(cfg|profiles|pin|theme|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt|shist)\.[a-z0-9]+)$/i;
   var isSynced = (k) => SYNC.test(k);
   var fieldOf = (k) => k.replace(/\./g, "__");
   var keyOf = (f) => f.replace(/__/g, ".");
@@ -1769,7 +1788,13 @@
   var modalEl = null;
   function openModal(content, opts) {
     closeModal();
-    modalEl = h("div", { class: "modal-bg" }, h("div", { class: "modal" }, content));
+    modalEl = h("div", { class: "modal-bg" + (opts && opts.cls ? " " + opts.cls : "") }, h("div", { class: "modal" }, content));
+    if (opts && opts.cls) modalEl.addEventListener("click", (e) => {
+      if (e.target !== modalEl) return;
+      const cb = modalEl._onClose;
+      closeModal();
+      if (cb) cb();
+    });
     modalEl._onClose = opts && opts.onClose;
     modalEl._onKey = opts && opts.onKey;
     modalEl._prev = document.activeElement;
@@ -2314,7 +2339,7 @@
   var LAST = "mc.upd.last";
   var SEEN_APK = "mc.upd.apkseen";
   var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796636322 : 0;
+  var built = true ? 1796637549 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -3262,7 +3287,7 @@
         if (sec.id === "nostalgia") note = "Lo que ve\xEDais de peque\xF1os, seg\xFAn el a\xF1o de nacimiento del perfil";
         if (sec.id === "classics") note = "De hace 25 a\xF1os o m\xE1s, con buena nota";
         if (sec.id === "gems") note = "Muy bien valoradas que llevan tiempo en el servidor y no hab\xE9is visto";
-        if (sec.id === "cats") note = "Todas las categor\xEDas, una fila por cada una";
+        if (sec.id === "cats") note = "Una fila por cada categor\xEDa. Para ocultar alguna: men\xFA \u2630 (arriba a la izquierda) \u2192 pulsa el ojo";
         list.appendChild(h(
           "div",
           { class: "layout-row" + (sec.on ? "" : " off") },
@@ -5626,6 +5651,296 @@
     return s;
   }
 
+  // src/smartSearch.js
+  var norm5 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ+]+/g, " ").trim();
+  var GENRES = [
+    [/^(comedia|comedias|risa|risas|humor|graciosa|graciosas|divertida|divertidas)$/, /comedia|comedy|humor/, "Comedia"],
+    [/^(terror|miedo|horror|sustos?)$/, /terror|horror/, "Terror"],
+    [/^(accion)$/, /accion|action/, "Acci\xF3n"],
+    [/^(aventura|aventuras)$/, /aventura|adventure/, "Aventura"],
+    [/^(animacion|dibujos|animada|animadas|animados|cartoons?)$/, /animacion|animation/, "Animaci\xF3n"],
+    [/^(infantil|infantiles|ninos|nenes|peques|familia|familiar|familiares|kids)$/, /familia|family|infantil|kids|children|ninos/, "Familia"],
+    [/^(drama|dramas)$/, /drama/, "Drama"],
+    [/^(romance|romantica|romanticas|romantico|romanticos|amor)$/, /romance|romantic/, "Romance"],
+    [/^(scifi|sci|espacial|espaciales|futurista)$/, /ciencia ficcion|science fiction|sci fi/, "Ciencia ficci\xF3n"],
+    [/^(fantasia|fantasticas?|magia)$/, /fantas/, "Fantas\xEDa"],
+    [/^(suspense|thriller|thrillers|intriga|misterio|misterios)$/, /suspense|thriller|intriga|misterio|mystery/, "Suspense"],
+    [/^(documental|documentales|docu|docus)$/, /documental|documentary/, "Documental"],
+    [/^(crimen|crimenes|policiaca|policiacas|policiaco|policiacos|mafia)$/, /crimen|crime|polic/, "Crimen"],
+    [/^(guerra|belica|belicas|belico)$/, /guerra|war|belic/, "B\xE9lica"],
+    [/^(western|westerns|vaqueros)$/, /western|oeste/, "Western"],
+    [/^(musical|musicales|musica)$/, /music/, "M\xFAsica"],
+    [/^(historia|historica|historicas|historico)$/, /histori/, "Historia"],
+    [/^(deporte|deportes|futbol|deportivas?)$/, /deporte|sport/, "Deporte"],
+    [/^(anime)$/, /anime/, "Anime"],
+    [/^(navidad|navidena|navidenas|navideno)$/, /navid|christmas/, "Navidad"]
+  ];
+  var DECADES = { veinte: 1920, treinta: 1930, cuarenta: 1940, cincuenta: 1950, sesenta: 1960, setenta: 1970, ochenta: 1980, noventa: 1990, dosmil: 2e3 };
+  var STOP = /^(de|del|la|las|el|los|en|y|o|con|para|que|una|un|unas|unos|por|sobre|algo|alguna|algunas|quiero|ver|busca|buscar|me|mas|todas|todos|tipo|estilo|a|al|e)$/;
+  function parse(q) {
+    const words = norm5(q).split(" ").filter(Boolean);
+    const f = { kind: null, genres: [], from: null, to: null, minRating: 0, sort: null, seen: null, text: [], person: false, labels: [] };
+    const used = new Array(words.length).fill(false);
+    const take = (i) => used[i] = true;
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      const nx = words[i + 1] || "";
+      if (/^(peli|pelis|pelicula|peliculas|film|films|cine|movie|movies)$/.test(w)) {
+        f.kind = "movie";
+        take(i);
+        continue;
+      }
+      if (/^(serie|series|show|shows|temporadas?)$/.test(w)) {
+        f.kind = "series";
+        take(i);
+        continue;
+      }
+      if (w === "ciencia" && nx === "ficcion") {
+        f.genres.push(GENRES[8]);
+        take(i);
+        take(i + 1);
+        i++;
+        continue;
+      }
+      const g = GENRES.filter((x) => x[0].test(w))[0];
+      if (g) {
+        if (f.genres.indexOf(g) < 0) f.genres.push(g);
+        take(i);
+        continue;
+      }
+      let m = /^(\d{2}|\d{4})s$/.exec(w);
+      let pair = false;
+      if (!m && /^(anos|los|decada)$/.test(w) && /^(\d{2}|\d{4})$/.test(nx)) {
+        m = [nx, nx];
+        pair = true;
+      }
+      if (m) {
+        let d = +m[1];
+        if (d < 100) d += d < 30 ? 2e3 : 1900;
+        if (d % 10 === 0 && d >= 1920 && d <= 2030) {
+          f.from = d;
+          f.to = d + 9;
+          f.labels.push("A\xF1os " + (d < 2e3 ? String(d).slice(2) : d));
+          take(i);
+          if (pair) {
+            take(i + 1);
+            i++;
+          }
+          continue;
+        }
+      }
+      if (DECADES[w.replace(/s$/, "")]) {
+        const d = DECADES[w.replace(/s$/, "")];
+        f.from = d;
+        f.to = d + 9;
+        f.labels.push("A\xF1os " + (d < 2e3 ? String(d).slice(2) : d));
+        take(i);
+        continue;
+      }
+      if (/^(antes|despues|desde|hasta)$/.test(w) && /^\d{4}$/.test(nx)) {
+        const y = +nx;
+        if (w === "antes" || w === "hasta") {
+          f.to = w === "antes" ? y - 1 : y;
+          f.labels.push((w === "antes" ? "Antes de " : "Hasta ") + y);
+        } else {
+          f.from = w === "despues" ? y + 1 : y;
+          f.labels.push((w === "despues" ? "Despu\xE9s de " : "Desde ") + y);
+        }
+        take(i);
+        take(i + 1);
+        i++;
+        continue;
+      }
+      m = /^(\d{4})(?:-(\d{4}))?$/.exec(w);
+      if (m && +m[1] >= 1920 && +m[1] <= 2035) {
+        f.from = +m[1];
+        f.to = m[2] ? +m[2] : +m[1];
+        f.labels.push(m[2] ? m[1] + "\u2013" + m[2] : m[1]);
+        take(i);
+        continue;
+      }
+      if (/^(mejor|mejores|top|buenas|buenisimas|recomendadas|valoradas|imprescindibles|obras)$/.test(w)) {
+        if (!f.sort) {
+          f.sort = "rating";
+          f.minRating = Math.max(f.minRating, 7);
+          f.labels.push("Mejor valoradas");
+        }
+        take(i);
+        continue;
+      }
+      if ((w === "nota" || w === "mas" && /^\+?\d/.test(nx)) && /^\+?\d([.,]\d)?$/.test(nx)) {
+        f.minRating = +nx.replace("+", "").replace(",", ".");
+        f.labels.push("Nota " + f.minRating + "+");
+        take(i);
+        take(i + 1);
+        i++;
+        continue;
+      }
+      if (/^\+\d([.,]\d)?$/.test(w)) {
+        f.minRating = +w.slice(1).replace(",", ".");
+        f.labels.push("Nota " + f.minRating + "+");
+        take(i);
+        continue;
+      }
+      if (/^(nuevas|nuevos|nueva|recientes|ultimas|ultimos|estrenos|novedades|actuales)$/.test(w)) {
+        f.sort = "added";
+        f.labels.push("Lo \xFAltimo");
+        take(i);
+        continue;
+      }
+      if (/^(clasicas|clasicos|clasico|clasica|antiguas|viejas)$/.test(w)) {
+        f.to = Math.min(f.to || 9999, (/* @__PURE__ */ new Date()).getFullYear() - 25);
+        f.minRating = Math.max(f.minRating, 6.5);
+        f.labels.push("Cl\xE1sicos");
+        take(i);
+        continue;
+      }
+      if (w === "sin" && nx === "ver" || w === "no" && /^vist[ao]s?$/.test(nx)) {
+        f.seen = false;
+        f.labels.push("Sin ver");
+        take(i);
+        take(i + 1);
+        i++;
+        continue;
+      }
+      if (/^(pendientes|nuevas para mi)$/.test(w)) {
+        f.seen = false;
+        f.labels.push("Sin ver");
+        take(i);
+        continue;
+      }
+      if (/^(vistas|vistos|visto|vista)$/.test(w)) {
+        f.seen = true;
+        f.labels.push("Ya vistas");
+        take(i);
+        continue;
+      }
+      if (/^(con|de|actor|actriz|director|directora|reparto)$/.test(w) && nx && !STOP.test(nx)) f.person = true;
+    }
+    f.text = words.filter((w, i) => !used[i] && !STOP.test(w));
+    if (f.kind) f.labels.unshift(f.kind === "movie" ? "Pel\xEDculas" : "Series");
+    f.genres.forEach((g) => f.labels.push(g[2]));
+    return f;
+  }
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let pp = null;
+    let prev = [];
+    for (let j = 0; j <= b.length; j++) prev[j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let best = i;
+      for (let j = 1; j <= b.length; j++) {
+        let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1);
+        cur[j] = v;
+        if (v < best) best = v;
+      }
+      if (best > max) return max + 1;
+      pp = prev;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  var tol = (w) => w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0;
+  function scoreTitle(item, words, phrase) {
+    const t = item._n || (item._n = norm5(item.title));
+    if (!words.length) return 1;
+    if (t === phrase) return 100;
+    if (t.indexOf(phrase) === 0) return 85;
+    const tw = item._w || (item._w = t.split(" "));
+    let total = 0;
+    for (const w of words) {
+      let best = 0;
+      for (const x of tw) {
+        if (x === w) {
+          best = 3;
+          break;
+        }
+        if (x.indexOf(w) === 0) best = Math.max(best, 2.5);
+        else if (w.length >= 3 && x.indexOf(w) > 0) best = Math.max(best, 1.2);
+        else if (tol(w) && lev(w, x.slice(0, w.length + 1), tol(w)) <= tol(w)) best = Math.max(best, 1.5);
+      }
+      if (!best && t.replace(/ /g, "").indexOf(w) >= 0) best = 1;
+      if (!best) return 0;
+      total += best;
+    }
+    return 20 + total * 10 + (t.indexOf(phrase) >= 0 ? 15 : 0);
+  }
+  function search(all, q, seenFn2) {
+    const f = parse(q);
+    const phrase = f.text.join(" ");
+    let list = all;
+    if (f.kind) list = list.filter((i) => i.kind === f.kind);
+    if (f.genres.length) list = list.filter((i) => f.genres.every((g) => (i.genres || []).some((x) => g[1].test(norm5(x))) || g[2] === "Navidad" && /navid|christmas|grinch|santa|reyes magos/.test(norm5(i.title))));
+    if (f.from) list = list.filter((i) => i.year && i.year >= f.from);
+    if (f.to) list = list.filter((i) => i.year && i.year <= f.to);
+    if (f.minRating) list = list.filter((i) => (i.rating || 0) >= f.minRating);
+    if (f.seen != null && seenFn2) list = list.filter((i) => !!seenFn2(i) === f.seen);
+    let scored = list.map((i) => ({ i, s: scoreTitle(i, f.text, phrase) })).filter((x) => x.s > 0);
+    let dropped = [];
+    if (!scored.length && f.text.length > 1) {
+      const ok = f.text.filter((w) => list.some((i) => scoreTitle(i, [w], w) > 0));
+      dropped = f.text.filter((w) => ok.indexOf(w) < 0);
+      if (ok.length) scored = list.map((i) => ({ i, s: scoreTitle(i, ok, ok.join(" ")) })).filter((x) => x.s > 0);
+    }
+    const rate = (i) => i.rating || 0;
+    if (f.text.length) scored.sort((a, b) => b.s - a.s || rate(b.i) - rate(a.i));
+    else if (f.sort === "added") scored.sort((a, b) => (b.i.added || 0) - (a.i.added || 0));
+    else scored.sort((a, b) => rate(b.i) - rate(a.i) || (b.i.year || 0) - (a.i.year || 0));
+    return { list: scored.map((x) => x.i), f, dropped, structured: !!(f.kind || f.genres.length || f.from || f.to || f.minRating || f.sort || f.seen != null) };
+  }
+  function didYouMean(all, q) {
+    const w = norm5(q);
+    if (w.length < 4) return null;
+    let best = null;
+    let bd = 99;
+    all.forEach((i) => {
+      const t = i._n || (i._n = norm5(i.title));
+      const d = lev(w, t.slice(0, w.length), Math.max(2, Math.floor(w.length / 3)));
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    });
+    return bd <= Math.max(2, Math.floor(w.length / 3)) ? best : null;
+  }
+  function ideas(all, kids) {
+    const out = [];
+    const count = {};
+    all.forEach((i) => (i.genres || []).forEach((g) => count[g] = (count[g] || 0) + 1));
+    const top = Object.keys(count).filter((g) => !/^(drama|pel[ií]cula|tv movie)$/i.test(g)).sort((a, b) => count[b] - count[a]).slice(0, 4);
+    if (kids) return top.map((g) => g).concat(["Pel\xEDculas", "Series"]).slice(0, 6);
+    const years = all.map((i) => i.year).filter(Boolean);
+    const dec = {};
+    years.forEach((y) => {
+      const d = Math.floor(y / 10) * 10;
+      dec[d] = (dec[d] || 0) + 1;
+    });
+    const decs = Object.keys(dec).map(Number).filter((d) => d < 2020).sort((a, b) => dec[b] - dec[a]).slice(0, 2);
+    const dl = (d) => d < 2e3 ? String(d).slice(2) : String(d);
+    if (top[0]) out.push(top[0] + " de los " + dl(decs[0] || 1990));
+    out.push("Mejor valoradas");
+    out.push("Series sin ver");
+    top.slice(1).forEach((g) => out.push(g));
+    const yc = {};
+    years.forEach((y) => yc[y] = (yc[y] || 0) + 1);
+    const recent = Object.keys(yc).map(Number).filter((y) => yc[y] >= 3).sort((a, b) => b - a)[0];
+    if (recent) out.push("Pel\xEDculas de " + recent);
+    if (decs[1]) out.push("Cl\xE1sicos de los " + dl(decs[1]));
+    return out.slice(0, 8);
+  }
+  var HK = (pid) => "mc.shist." + pid;
+  var history = (pid) => load(HK(pid), []);
+  function remember(pid, q) {
+    q = String(q || "").trim();
+    if (q.length < 2) return;
+    const l = history(pid).filter((x) => norm5(x.q) !== norm5(q));
+    l.unshift({ q, ts: Date.now() });
+    save(HK(pid), l.slice(0, 15));
+  }
+  var clearHistory = (pid) => save(HK(pid), []);
+
   // src/screens/home.js
   var ROW_MAX = 40;
   var CHUNK = 48;
@@ -5683,12 +5998,12 @@
           ["home", "Inicio"],
           ["movie", "Pel\xEDculas"],
           ["series", "Series"],
-          ["lists", "Mis listas"],
-          ["search", "Buscar"]
+          ["lists", "Mis listas"]
         ];
         const bar = h(
           "div",
           { class: "topbar" },
+          h("button", { class: "tab icon-only menu-btn", f: "tab-menu", title: "Men\xFA", onclick: openDrawer }, icon("menu")),
           h("div", { class: "logo small" }, "Mi ", h("b", null, "Cine")),
           h(
             "div",
@@ -5696,13 +6011,14 @@
             tabs.map(([id, label]) => h(
               "button",
               { class: "tab" + (tab === id ? " on" : ""), f: "tab-" + id, onclick: () => setTab(id) },
-              id === "search" ? icon("search") : id === "lists" ? icon("heart") : null,
+              id === "lists" ? icon("heart") : null,
               label
             ))
           ),
           h("div", { class: "spacer" }),
-          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-layout", title: "Ordenar inicio", onclick: () => push2(HomeLayoutScreen(profile)) }, icon("sliders")) : null,
-          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-settings", title: "Ajustes", onclick: () => push2(SettingsScreen(null, profile)) }, icon("gear")) : null,
+          h("button", { class: "tab search-btn" + (tab === "search" ? " on" : ""), f: "tab-search", title: "Buscar", onclick: () => setTab("search") }, icon("search"), h("span", null, "Buscar")),
+          !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-layout", title: "Ordenar inicio", onclick: () => push2(HomeLayoutScreen(profile)) }, icon("sliders")) : null,
+          !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-settings", title: "Ajustes", onclick: () => push2(SettingsScreen(null, profile)) }, icon("gear")) : null,
           h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles() }, avatar(profile), h("span", null, profile.name))
         );
         s.bar = bar;
@@ -5917,6 +6233,8 @@
           const [vc, sc] = yield Promise.all([src.categories("movie"), src.categories("series")]);
           cats = vc.map((c) => ({ kind: "movie", c })).concat(sc.map((c) => ({ kind: "series", c })));
           if (slots.new) cats = cats.filter((x) => !/estreno/i.test(x.c.name));
+          const hidden = (S.profile(profile.id) || profile).hideCats || {};
+          cats = cats.filter((x) => !hidden[x.kind + ":" + x.c.id]);
         } catch (e) {
           rowsBox.appendChild(errorBox("No se pudo cargar el cat\xE1logo: " + e.message, () => drawTab()));
           return;
@@ -6152,7 +6470,7 @@
     function recommended() {
       return __async(this, null, function* () {
         const recs = yield recommendations(profile);
-        const norm5 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+        const norm6 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
         const found = { movie: [], series: [] };
         for (const kind of ["movie", "series"]) {
           const list = recs[kind];
@@ -6162,14 +6480,14 @@
           const byTitle = {};
           cat.forEach((i) => {
             if (i.tmdb) byTmdb[String(i.tmdb)] = i;
-            const k = norm5(i.title);
+            const k = norm6(i.title);
             (byTitle[k] = byTitle[k] || []).push(i);
           });
           const find = (r) => {
             if (r.tmdb && byTmdb[String(r.tmdb)]) return byTmdb[String(r.tmdb)];
             const names = [r.title].concat(r.titlesEs || []);
             for (const n of names) {
-              const c = byTitle[norm5(n)];
+              const c = byTitle[norm6(n)];
               if (!c) continue;
               const m = c.filter((i) => !i.year || !r.year || Math.abs(i.year - r.year) <= 1)[0];
               if (m) return m;
@@ -6343,40 +6661,236 @@
       ));
       showGrid();
     }
+    function openDrawer() {
+      let changed2 = false;
+      const me = () => S.profile(profile.id) || profile;
+      const go = (t, cat) => {
+        closeModal();
+        changed2 = false;
+        setTab(t, cat);
+        focusEl(s.bar.querySelector('[data-fid="tab-' + t + '"]'));
+      };
+      const item = (id, ic, label, fn) => h("button", { class: "drawer-item" + (tab === id ? " on" : ""), f: "dr-" + id, onclick: fn }, icon(ic), h("span", null, label));
+      const catsBox = h("div", { class: "drawer-cats" }, spinner());
+      const body = h(
+        "div",
+        { class: "drawer" },
+        h("div", { class: "drawer-head" }, avatar(profile), h("div", null, h("div", { class: "drawer-name" }, profile.name), h("div", { class: "muted small" }, "Mi Cine"))),
+        item("home", "home", "Inicio", () => go("home")),
+        item("search", "search", "Buscar", () => go("search")),
+        item("movie", "movie", "Pel\xEDculas", () => go("movie", null)),
+        item("series", "tv", "Series", () => go("series", null)),
+        item("lists", "heart", "Mis listas", () => go("lists")),
+        h("div", { class: "drawer-sec" }, "Categor\xEDas"),
+        !profile.kids ? h("p", { class: "muted small drawer-hint" }, "Pulsa el ojo para mostrar u ocultar una categor\xEDa en el inicio.") : null,
+        catsBox,
+        !profile.kids ? h("div", { class: "drawer-sec" }, "M\xE1s") : null,
+        !profile.kids ? item("layout", "sliders", "Ordenar el inicio", () => {
+          closeModal();
+          push2(HomeLayoutScreen(profile));
+        }) : null,
+        !profile.kids ? item("settings", "gear", "Ajustes", () => {
+          closeModal();
+          push2(SettingsScreen(null, profile));
+        }) : null,
+        item("profiles", "person", "Cambiar de perfil", () => {
+          closeModal();
+          goProfiles();
+        })
+      );
+      openModal(body, { cls: "drawer-bg", focus: '[data-fid="dr-' + (["home", "search", "movie", "series", "lists"].indexOf(tab) >= 0 ? tab : "home") + '"]', onClose: () => {
+        if (changed2 && tab === "home") drawTab();
+      } });
+      Promise.all([src.categories("movie"), src.categories("series")]).then(([vc, sc]) => {
+        catsBox.innerHTML = "";
+        const hidden = Object.assign({}, me().hideCats || {});
+        const group = (kind, list, label) => {
+          if (!list.length) return;
+          catsBox.appendChild(h("div", { class: "drawer-group" }, icon(kind === "movie" ? "movie" : "tv"), label));
+          list.forEach((c) => {
+            const k = kind + ":" + c.id;
+            const eye = !profile.kids ? h("button", { class: "drawer-eye" + (hidden[k] ? " off" : ""), f: "dh-" + k, title: "Mostrar en el inicio", onclick: (e) => {
+              e.stopPropagation();
+              const p = me();
+              p.hideCats = p.hideCats || {};
+              if (p.hideCats[k]) delete p.hideCats[k];
+              else p.hideCats[k] = 1;
+              hidden[k] = p.hideCats[k];
+              S.saveProfile(p);
+              profile.hideCats = p.hideCats;
+              changed2 = true;
+              eye.classList.toggle("off", !!hidden[k]);
+              eye.innerHTML = "";
+              eye.appendChild(icon(hidden[k] ? "eyeOff" : "eye"));
+              toast(hidden[k] ? "\xAB" + c.name + "\xBB ya no sale en el inicio" : "\xAB" + c.name + "\xBB vuelve a salir en el inicio");
+            } }, icon(hidden[k] ? "eyeOff" : "eye")) : null;
+            catsBox.appendChild(h(
+              "div",
+              { class: "drawer-cat" },
+              h("button", { class: "drawer-item sub", f: "dc-" + k, onclick: () => go(kind, c.id) }, h("span", null, c.name)),
+              eye
+            ));
+          });
+        };
+        group("movie", vc, "Pel\xEDculas");
+        group("series", sc, "Series");
+        if (!vc.length && !sc.length) catsBox.appendChild(h("p", { class: "muted small" }, "No hay categor\xEDas."));
+      }, (e) => {
+        catsBox.innerHTML = "";
+        catsBox.appendChild(h("p", { class: "err" }, "No se pudieron cargar: " + e.message));
+      });
+    }
     function drawSearch() {
-      const input = h("input", { class: "search-input", f: "search-input", type: "search", placeholder: "T\xEDtulo de pel\xEDcula o serie\u2026", value: searchQ });
-      const grid = h("div", { class: "grid vscroll" });
-      content.appendChild(h("div", { class: "search" }, h("div", { class: "search-top" }, input, filterBar(profile, filt, () => {
-        save("mc.filt." + profile.id, filt);
+      const input = h("input", { class: "search-input", f: "search-input", type: "search", placeholder: profile.kids ? "\xBFQu\xE9 quieres ver?" : "T\xEDtulo, actor, g\xE9nero o a\xF1o\u2026", value: searchQ, autocomplete: "off" });
+      const clear = h("button", { class: "tab icon-only search-clear", f: "search-clear", title: "Borrar", onclick: () => {
+        input.value = "";
         run();
-      })), grid));
+        focusEl(input);
+      } }, icon("close"));
+      const sugg = h("div", { class: "chips search-sugg" });
+      const out = h("div", { class: "search-out vscroll" });
+      content.appendChild(h(
+        "div",
+        { class: "search smart" },
+        h(
+          "div",
+          { class: "search-top" },
+          h("div", { class: "search-line" }, icon("search", "search-ico"), input, clear),
+          filterBar(profile, filt, () => {
+            save("mc.filt." + profile.id, filt);
+            run();
+          })
+        ),
+        sugg,
+        out
+      ));
       let pool = null;
       const loadPool = () => pool || (pool = Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => a.concat(b)));
-      const norm5 = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const watched = watchedSet(profile);
+      const seenFn2 = (i) => S.isSeen(profile.id, i.key) || !!watched[i.key];
+      let peopleT = null;
+      const setQ = (q) => {
+        input.value = q;
+        remember(profile.id, q);
+        run();
+      };
+      const chip = (label, fn, cls, ic) => h("button", { class: "chip " + (cls || ""), f: "sq-" + (cls || "c") + "-" + label, onclick: fn }, ic ? icon(ic) : null, label);
+      const section = (title, el) => h("section", { class: "search-sec" }, h("h2", null, title), el);
+      const openFromSearch = (i) => {
+        remember(profile.id, input.value);
+        open(i);
+      };
+      function drawEmpty() {
+        out.innerHTML = "";
+        sugg.innerHTML = "";
+        const hist = history(profile.id);
+        if (hist.length) {
+          out.appendChild(section("B\xFAsquedas recientes", h(
+            "div",
+            { class: "chips" },
+            hist.map((x) => chip(x.q, () => setQ(x.q), "hist", "clock")),
+            chip("Borrar historial", () => {
+              clearHistory(profile.id);
+              drawEmpty();
+              focusEl(input);
+            }, "ghost", "trash")
+          )));
+        }
+        loadPool().then((all) => {
+          if (input.value.trim()) return;
+          out.appendChild(section("Ideas para buscar", h("div", { class: "chips" }, ideas(all, profile.kids).map((q) => chip(q, () => setQ(q), "idea", "sparkle")))));
+          if (!profile.kids) out.appendChild(h(
+            "p",
+            { class: "muted small search-help" },
+            "Puedes escribir el t\xEDtulo (aunque tenga faltas), un actor o actriz, o mezclar: g\xE9nero (comedia, terror, animaci\xF3n\u2026), ",
+            "d\xE9cada o a\xF1o (a\xF1os 80, 2019), \xABpel\xEDculas\xBB o \xABseries\xBB, \xABmejor valoradas\xBB, \xABsin ver\xBB, \xABnuevas\xBB, \xABcl\xE1sicos\xBB."
+          ));
+        }, () => {
+        });
+      }
       const run = debounce(() => __async(null, null, function* () {
         searchQ = input.value;
-        const q = norm5(input.value.trim());
-        grid.innerHTML = "";
-        if (q.length < 2) {
-          grid.appendChild(h("p", { class: "muted" }, "Escribe al menos 2 letras."));
+        clear.style.visibility = input.value ? "visible" : "hidden";
+        const q = input.value.trim();
+        if (q.length < 2) return drawEmpty();
+        let all;
+        try {
+          all = yield loadPool();
+        } catch (e) {
+          out.innerHTML = "";
+          out.appendChild(errorBox(e.message, run));
           return;
         }
-        grid.appendChild(spinner("Buscando\u2026"));
-        try {
-          const all = yield loadPool();
-          if (searchQ !== input.value) return;
-          const res = applyFilter(all.filter((i) => norm5(i.title).indexOf(q) >= 0), filt, profile).slice(0, 150);
-          if (!res.length) {
-            grid.innerHTML = "";
-            grid.appendChild(h("p", { class: "muted" }, "No se encontr\xF3 nada."));
-          } else fillGrid(grid, res, open);
-        } catch (e) {
-          grid.innerHTML = "";
-          grid.appendChild(errorBox(e.message, run));
+        if (searchQ !== input.value) return;
+        const r = search(all, q, seenFn2);
+        const res = applyFilter(r.list, filt, profile);
+        out.innerHTML = "";
+        sugg.innerHTML = "";
+        const hq = norm5(q);
+        const hist = history(profile.id).filter((x) => norm5(x.q) !== hq && norm5(x.q).indexOf(hq) === 0).slice(0, 3);
+        if (r.f.labels.length) sugg.appendChild(h("span", { class: "muted small understood" }, "Buscando: ", h("b", null, r.f.labels.concat(r.f.text.length ? ["\xAB" + r.f.text.join(" ") + "\xBB"] : []).join(" \xB7 "))));
+        hist.forEach((x) => sugg.appendChild(chip(x.q, () => setQ(x.q), "hist", "clock")));
+        const peopleBox = h("div");
+        out.appendChild(peopleBox);
+        clearTimeout(peopleT);
+        if (r.f.text.length && r.f.text.join(" ").length >= 3) {
+          peopleT = setTimeout(() => {
+            searchPeople(r.f.text.join(" ")).then((ps) => __async(null, null, function* () {
+              if (searchQ !== input.value || !ps.length) return;
+              peopleBox.appendChild(section("Personas", h("div", { class: "hscroll row-items people-row" }, ps.map((p) => personCard(p, () => {
+                remember(profile.id, input.value);
+                push2(PersonScreen(profile, p));
+              })))));
+              const who = ps.filter((p) => r.f.text.every((w) => norm5(p.name).indexOf(w) >= 0))[0];
+              if (!who) return;
+              let keys = [];
+              try {
+                keys = (yield person(who)).keys;
+              } catch (e) {
+                return;
+              }
+              if (searchQ !== input.value) return;
+              const byKey = {};
+              all.forEach((i) => byKey[i.key] = i);
+              let theirs = keys.map((k) => byKey[k]).filter((i) => i && src.allowed(i));
+              theirs = applyFilter(search(theirs, r.f.labels.length ? q.replace(new RegExp(r.f.text.map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter(Boolean).join("|") || "^$", "gi"), "") : "", seenFn2).list, filt, profile);
+              if (!theirs.length) return;
+              const none = out.querySelector(".search-none");
+              if (none) none.remove();
+              const g = h("div", { class: "grid search-grid" });
+              peopleBox.appendChild(section("Con " + who.name + " (" + theirs.length + ")", g));
+              fillGrid(g, theirs, openFromSearch, out);
+            }), () => {
+            });
+          }, 300);
         }
-      }), 500);
+        if (!res.length) {
+          const dym = didYouMean(all.filter(src.allowed), q);
+          out.appendChild(h(
+            "div",
+            { class: "search-none" },
+            h("p", { class: "muted" }, isActive(filt) ? "No hay nada con esta b\xFAsqueda y estos filtros." : "No se encontr\xF3 ning\xFAn t\xEDtulo."),
+            dym ? h("p", null, "\xBFQuisiste decir ", h("button", { class: "chip on", f: "dym", onclick: () => setQ(dym.title) }, dym.title), "?") : null
+          ));
+          return;
+        }
+        const title = (r.structured && !r.f.text.length ? r.f.labels.join(" \xB7 ") : "Resultados") + " (" + res.length + ")";
+        const grid = h("div", { class: "grid search-grid" });
+        out.appendChild(section(title, grid));
+        fillGrid(grid, res.slice(0, 300), openFromSearch, out);
+        if (r.dropped && r.dropped.length) out.insertBefore(h("p", { class: "muted small" }, "No se encontr\xF3 \xAB" + r.dropped.join(" ") + "\xBB; se muestran resultados parecidos."), out.firstChild);
+      }), 250);
       input.addEventListener("input", run);
-      if (searchQ) run();
+      input.addEventListener("keydown", (e) => {
+        if (e.keyCode === 13) {
+          e.preventDefault();
+          e.stopPropagation();
+          remember(profile.id, input.value);
+          const f = out.querySelector(".grid [data-f]") || out.querySelector("[data-f]");
+          if (f) focusEl(f);
+        }
+      });
+      run();
       setTimeout(() => focusEl(input), 0);
     }
     return s;
@@ -6432,7 +6946,7 @@
       }
     };
   }
-  function fillGrid(grid, list, onClick) {
+  function fillGrid(grid, list, onClick, scroller) {
     grid.innerHTML = "";
     const inner = h("div", { class: "grid-inner" });
     grid.appendChild(inner);
@@ -6450,8 +6964,9 @@
       const i = +(e.target.getAttribute("data-i") || 0);
       if (i > n - 14 && n < list.length) more();
     });
-    grid.addEventListener("scroll", () => {
-      if (grid.scrollTop + grid.clientHeight > grid.scrollHeight - 600 && n < list.length) more();
+    const sc = scroller || grid;
+    sc.addEventListener("scroll", () => {
+      if (document.body.contains(inner) && sc.scrollTop + sc.clientHeight > sc.scrollHeight - 600 && n < list.length) more();
     });
   }
 
