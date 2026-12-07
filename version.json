@@ -1,1 +1,8 @@
-{"web": 1796658340, "android": 8, "minAndroid": 2, "apk": "MiCine.apk", "notes": "Calidad premium en Android: reproductor nuevo con 4K, HDR, Dolby Vision, Dolby Atmos y DTS hacia la barra de sonido, idioma y subtítulos al momento y la pantalla a la frecuencia de la película. Cada aparato dice qué admite (Ajustes → Este aparato).", "date": "2026-12-07T15:45:40.000Z"}
+{
+  "web": 1796661173,
+  "android": 8,
+  "minAndroid": 2,
+  "apk": "MiCine.apk",
+  "notes": "Cada perfil puede elegir su propio tema (Pastel, Cristal o el de la casa)",
+  "date": "2026-12-07T16:32:53.000Z"
+}

@@ -218,6 +218,7 @@
       if (kids.some((x) => x.cats)) g.cats = { vod: join("vod"), series: join("series") };
     });
   }
+  var activePid = null;
   var S = {
     cfg: () => load("mc.cfg", null),
     setCfg: (c) => save("mc.cfg", c),
@@ -313,9 +314,25 @@
       const g = S.devGroup();
       return S.profiles().filter((p) => S.inGroup(p, g));
     },
-    // Tema visual: 'pastel' o 'glass'
-    theme: () => load("mc.theme", "pastel") === "glass" ? "glass" : "pastel",
+    // Tema visual: 'pastel' o 'glass'. Cada perfil puede tener el suyo (p.theme);
+    // si no lo tiene, o fuera de los perfiles, se usa el tema por defecto (mc.theme)
+    defaultTheme: () => load("mc.theme", "pastel") === "glass" ? "glass" : "pastel",
     setTheme: (t) => save("mc.theme", t),
+    setActive(id) {
+      activePid = id || null;
+    },
+    theme() {
+      const p = activePid && S.profile(activePid);
+      if (p && (p.theme === "glass" || p.theme === "pastel")) return p.theme;
+      return S.defaultTheme();
+    },
+    setProfileTheme(id, t) {
+      const f = S.profile(id);
+      if (!f) return;
+      if (t) f.theme = t;
+      else delete f.theme;
+      S.saveProfile(f);
+    },
     // PIN de padres (protege perfiles de adultos y ajustes)
     pin: () => load("mc.pin", ""),
     setPin: (p) => save("mc.pin", p),
@@ -2062,7 +2079,15 @@
     const a = document.activeElement;
     s._fid = a && a.getAttribute && a.getAttribute("data-fid");
   }
+  function activeProfile() {
+    for (let i = stack.length - 1; i >= 0; i--) {
+      if (stack[i].isProfiles) return null;
+      if (stack[i].pid) return stack[i].pid;
+    }
+    return null;
+  }
   function mount(s, restoring) {
+    S.setActive(activeProfile());
     const r = root();
     closeModal();
     r.innerHTML = "";
@@ -4066,6 +4091,16 @@
             redrawAvatar();
           } }))
         );
+        const themeBtns = h(
+          "div",
+          { class: "chips" },
+          [["", "Como la casa"], ["pastel", "Pastel"], ["glass", "Cristal"]].map(([id, label2]) => h("button", { class: "chip" + ((p.theme || "") === id ? " on" : ""), f: "pt-" + (id || "def"), onclick: (e) => {
+            if (id) p.theme = id;
+            else delete p.theme;
+            Array.prototype.forEach.call(themeBtns.children, (b) => b.classList.remove("on"));
+            e.currentTarget.classList.add("on");
+          } }, label2))
+        );
         const kidsBox = h("div", { class: "kids-box" });
         const typeBtns = h(
           "div",
@@ -4243,6 +4278,8 @@
             colors,
             h("label", null, "Tipo de perfil"),
             typeBtns,
+            h("label", null, "Tema"),
+            themeBtns,
             kidsBox,
             memBox,
             famBox,
@@ -6661,22 +6698,10 @@
             updateBox(),
             enabled() ? h("h2", null, "Cuenta de familia") : null,
             familySection((fid) => replace(SettingsScreen(fid, profile, opts)), opts.admin ? null : profile),
-            h("h2", null, "Apariencia"),
-            h(
-              "div",
-              { class: "theme-pick" },
-              [["pastel", "Pastel", "Colores suaves y claros"], ["glass", "Cristal", "Oscuro y elegante, estilo Apple TV"]].map(([id, name, desc]) => h(
-                "button",
-                { class: "theme-card t-" + id + (S.theme() === id ? " on" : ""), f: "theme-" + id, onclick: () => {
-                  S.setTheme(id);
-                  applyTheme();
-                  replace(SettingsScreen("theme-" + id, profile, opts));
-                } },
-                h("div", { class: "theme-preview" }, h("i"), h("i"), h("i")),
-                h("div", { class: "theme-name" }, name, S.theme() === id ? "  \u2713" : ""),
-                h("div", { class: "muted small" }, desc)
-              ))
-            ),
+            h("h2", null, profile ? "Tema de " + (S.profile(profile.id) || profile).name : "Tema"),
+            themeBox(),
+            profile ? h("h2", null, "Tema por defecto") : null,
+            profile ? defaultThemeBox() : null,
             h("h2", null, "PIN del administrador"),
             h("p", { class: "muted" }, S.pin() ? "Hay un PIN activo. Es el de " + ((S.admin() || {}).name || "el superadministrador") + ", abre cualquier perfil y es el \xFAnico que deja administrar perfiles. Cada adulto puede tener adem\xE1s su propio PIN (Administrar perfiles \u2192 su perfil)." : "Sin PIN, los ni\xF1os podr\xEDan entrar a los perfiles de adultos. Te recomendamos crear uno."),
             h(
@@ -6775,6 +6800,48 @@
         );
       }
     };
+    const THEMES = [["pastel", "Pastel", "Colores suaves y claros"], ["glass", "Cristal", "Oscuro y elegante, estilo Apple TV"]];
+    function themeBox() {
+      const me = profile && (S.profile(profile.id) || profile);
+      const cur = me ? me.theme || "" : S.defaultTheme();
+      const pick = (id) => {
+        if (me) S.setProfileTheme(me.id, id);
+        else S.setTheme(id);
+        applyTheme();
+        replace(SettingsScreen("theme-" + (id || "def"), profile, opts));
+      };
+      const card2 = (id, name, desc) => h(
+        "button",
+        { class: "theme-card t-" + (id || S.defaultTheme()) + (cur === id ? " on" : ""), f: "theme-" + (id || "def"), onclick: () => pick(id) },
+        h("div", { class: "theme-preview" }, h("i"), h("i"), h("i")),
+        h("div", { class: "theme-name" }, name, cur === id ? "  \u2713" : ""),
+        h("div", { class: "muted small" }, desc)
+      );
+      return h(
+        "div",
+        null,
+        h(
+          "div",
+          { class: "theme-pick" },
+          THEMES.map(([id, name, desc]) => card2(id, name, desc)),
+          me ? card2("", "Como la casa", "Usa el tema por defecto (" + themeName(S.defaultTheme()) + ")") : null
+        ),
+        me ? h("p", { class: "muted small" }, "Cada perfil elige el suyo. Solo cambia este perfil.") : null
+      );
+    }
+    function defaultThemeBox() {
+      return h(
+        "div",
+        null,
+        h("p", { class: "muted small" }, "Se usa en la pantalla de perfiles y en los perfiles que no han elegido uno."),
+        h("div", { class: "chips" }, THEMES.map(([id, name]) => h("button", { class: "chip" + (S.defaultTheme() === id ? " on" : ""), f: "deftheme-" + id, onclick: () => {
+          S.setTheme(id);
+          applyTheme();
+          replace(SettingsScreen("deftheme-" + id, profile, opts));
+        } }, name)))
+      );
+    }
+    const themeName = (id) => (THEMES.filter((x) => x[0] === id)[0] || THEMES[0])[1];
     function renderLimited() {
       const me = S.profile(profile.id) || profile;
       const tr = traktReady() && mode() === "each";
@@ -6793,6 +6860,8 @@
           linked() && !me.kids ? familySection((fid) => replace(SettingsScreen(fid, profile, opts)), me) : null,
           h("h2", null, "Actualizaciones"),
           updateBox(),
+          h("h2", null, "Tu tema"),
+          themeBox(),
           h("h2", null, "Tu PIN"),
           h("p", { class: "muted" }, me.pin ? "Tienes tu propio PIN para entrar." : S.pin() ? "Ahora entras con el PIN del administrador. Puedes poner uno tuyo." : "Ahora cualquiera puede entrar a tu perfil."),
           h(
@@ -7567,6 +7636,7 @@
     const s = {
       theme: profile.kids ? "kids" : "adult",
       isHome: true,
+      pid: profile.id,
       noNav: true,
       focusFirst: '[data-fid="tab-home"]',
       render() {
@@ -8769,6 +8839,7 @@
     let skip = false;
     const s = {
       theme: "kids",
+      pid: p.id,
       render() {
         const msg = h("div", { class: "prep-msg" }, "Buscando pel\xEDculas y series para " + p.name + "\u2026");
         const bar = h("i", { style: { width: "0%" } });
