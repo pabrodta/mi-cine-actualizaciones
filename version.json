@@ -1,8 +1,8 @@
 {
-  "web": 1796602672,
+  "web": 1796603099,
   "android": 2,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Reparto con foto y fichas de actores, títulos similares, resúmenes en español de España, filtros de edad/educativo/ritmo tranquilo, botones Atrás e Inicio, PIN por perfil y superadministrador; arreglado el filtro infantil para títulos sin edad",
-  "date": "2026-12-07T00:17:52.000Z"
+  "notes": "Títulos de fila pulsables, orden por fila (fecha, nombre, nota), filtros y orden en «Ver más», y filas para descubrir: porque viste…, lo mejor de tus géneros, mejor valoradas, clásicos y joyas por descubrir",
+  "date": "2026-12-07T00:24:59.000Z"
 }
