@@ -1,8 +1,8 @@
 {
-  "web": 1796649000,
+  "web": 1796650558,
   "android": 6,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "La app de Android está al día para Android 14 y 15: menos avisos al instalarla",
-  "date": "2026-12-07T13:10:00.000Z"
+  "notes": "En Ajustes → Casas, cada casa tiene un botón «Perfiles» para elegir de una vez qué perfiles salen en ella",
+  "date": "2026-12-07T13:35:58.000Z"
 }

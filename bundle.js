@@ -2801,7 +2801,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796648490 : 0;
+  var built = true ? 1796649e3 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -6418,7 +6418,7 @@
         h(
           "p",
           { class: "muted" },
-          "Crea casas (por ejemplo \xABCasa\xBB y \xABAbuelos\xBB) y elige en cada perfil en qu\xE9 casas sale (Administrar perfiles \u2192 el perfil). ",
+          "Crea casas (por ejemplo \xABCasa\xBB y \xABAbuelos\xBB) y elige sus perfiles con el bot\xF3n \xABPerfiles\xBB (o en cada perfil, desde Administrar perfiles). ",
           "Cada tele muestra solo los perfiles de su casa. Un perfil sin casa sale en todas. Los m\xF3viles personales muestran el perfil de su due\xF1o y sus perfiles de grupo."
         )
       );
@@ -6428,6 +6428,7 @@
           "div",
           { class: "trakt-row" },
           h("div", { class: "trakt-name" }, g.name, h("span", { class: "muted small" }, "  \xB7 " + (n === 1 ? "1 perfil" : n + " perfiles"))),
+          h("button", { class: "btn small", f: "gr-pf-" + g.id, onclick: () => casaProfiles(g, () => again("gr-pf-" + g.id)) }, "Perfiles"),
           h("button", { class: "btn small", f: "gr-ren-" + g.id, onclick: () => askText("Nombre de la casa", g.name, "Guardar", (v) => {
             S.setGroups(S.groups().map((x) => x.id === g.id ? Object.assign({}, x, { name: v }) : x));
             again("gr-ren-" + g.id);
@@ -6441,8 +6442,10 @@
       });
       box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn primary", f: "gr-add", onclick: () => askText("Nueva casa", "", "Crear", (v) => {
         S.setGroups(S.groups().concat([{ id: "g" + uid(), name: v }]));
-        toast("Casa \xAB" + v + "\xBB creada. Ahora elige sus perfiles en Administrar perfiles.");
-        again("gr-add");
+        const ng = S.groups().filter((x) => x.name === v).pop();
+        toast("Casa \xAB" + v + "\xBB creada. Elige qu\xE9 perfiles salen en ella.");
+        if (ng) casaProfiles(ng, () => again("gr-pf-" + ng.id));
+        else again("gr-add");
       }, null, { placeholder: "Por ejemplo: Abuelos" }) }, "Crear casa")));
       if (gs.length) {
         box.appendChild(h("label", null, "Este aparato muestra"));
@@ -6457,6 +6460,40 @@
         ));
       }
       return box;
+    }
+    function casaProfiles(g, done2) {
+      const all = S.profiles();
+      const on = {};
+      all.forEach((p) => {
+        on[p.id] = !!(p.groups && p.groups.indexOf(g.id) >= 0);
+      });
+      const chip = (p) => h("button", { class: "chip casa-pf" + (on[p.id] ? " on" : ""), f: "cp-" + p.id, "aria-pressed": on[p.id] ? "true" : "false", onclick: (e) => {
+        on[p.id] = !on[p.id];
+        e.currentTarget.classList.toggle("on", on[p.id]);
+        e.currentTarget.setAttribute("aria-pressed", on[p.id] ? "true" : "false");
+        e.currentTarget.querySelector(".cp-name").textContent = (on[p.id] ? "\u2713 " : "") + p.name;
+      } }, avatar(p), h("span", { class: "cp-name" }, (on[p.id] ? "\u2713 " : "") + p.name));
+      openModal([
+        h("h2", { class: "modal-title" }, "Perfiles de \xAB" + g.name + "\xBB"),
+        h("p", { class: "muted small" }, "Marca los perfiles que salen en las teles de esta casa. Un perfil sin ninguna casa marcada sale en todas."),
+        h("div", { class: "chips wrap" }, all.map(chip)),
+        h(
+          "div",
+          { class: "btns" },
+          h("button", { class: "btn", f: "cp-cancel", onclick: () => closeModal() }, "Cancelar"),
+          h("button", { class: "btn primary", f: "cp-save", onclick: () => {
+            S.setProfiles(S.profiles().map((p) => {
+              const gs = (p.groups || []).filter((x) => x !== g.id);
+              if (on[p.id]) gs.push(g.id);
+              return Object.assign({}, p, { groups: gs });
+            }));
+            closeModal();
+            const n = all.filter((p) => on[p.id]).length;
+            toast("\xAB" + g.name + "\xBB: " + (n === 1 ? "1 perfil" : n + " perfiles"));
+            done2();
+          } }, "Guardar")
+        )
+      ], { focus: '[data-f="cp-save"]' });
     }
     function changePin() {
       askPin("Escribe el nuevo PIN (4 n\xFAmeros)", (first) => {

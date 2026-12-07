@@ -754,3 +754,7 @@ a.trakt-url { display: inline-block; text-decoration: underline; margin-bottom: 
 .trakt-code { cursor: pointer; }
 .trakt-modal { text-align: center; }
 .trakt-modal .btn .ico { width: 1.3rem; height: 1.3rem; margin-right: .4rem; }
+/* Elegir los perfiles de una casa */
+.chip.casa-pf { display: inline-flex; align-items: center; gap: .6rem; padding-left: .4rem; }
+.chip.casa-pf .avatar { width: 2rem; height: 2rem; font-size: 1rem; }
+.chip.casa-pf .avatar-badge { display: none; }
