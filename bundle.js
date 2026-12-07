@@ -759,7 +759,8 @@
   function spainScore(s) {
     const t = txt(s) + " " + low(s.Language);
     if (/latino|latin|latam|lat\b|mex|hispanoam|es-419|es-mx|américa|america/.test(t)) return -2;
-    if (/castellano|españa|espana|spain|es-es|europe|cast\b/.test(t)) return 2;
+    if (/castellano|españa|espana|spain|es-es|europe|ib[eé]ric|cast\b/.test(t)) return 2;
+    if (/\besp\b|\(es\)/.test(t)) return 1;
     return 0;
   }
   var isText = (s) => s.IsTextSubtitleStream === true || s.IsTextSubtitleStream == null && /srt|subrip|ass|ssa|vtt|webvtt|mov_text|text|smi|sub$/i.test(s.Codec || "");
@@ -1368,6 +1369,15 @@
     if (!native && !isWebOS() && !maxBitrate2) return WEB_PROFILE;
     return deviceProfile(WEB_PROFILE, maxBitrate2);
   }
+  function audioOk(profile, a) {
+    const c = String(a.Codec || "").toLowerCase();
+    if (!c) return true;
+    const lists = (profile && profile.DirectPlayProfiles || []).map((x) => String(x.AudioCodec || "").toLowerCase()).filter(Boolean);
+    if (!lists.length) return true;
+    const alias = { dca: "dts", "dts-hd": "dts", dtshd: "dts", mlp: "truehd" };
+    const k = alias[c] || c;
+    return lists.some((l) => l.split(",").some((x) => (alias[x] || x) === k));
+  }
   function ePlayUrl(id, startSec, native, opt) {
     return __async(this, null, function* () {
       opt = opt || {};
@@ -1391,7 +1401,7 @@
       let transcoding = false;
       const ch = src && opt.pref ? choose(src.MediaStreams, opt.pref, opt.pick) : null;
       const exo = native && exoPlayer();
-      const exoTx = exo && src && (!src.SupportsDirectPlay || !!opt.forceTranscode);
+      const exoTx = exo && src && (!src.SupportsDirectPlay || !!opt.forceTranscode || !!(ch && ch.audio && !audioOk(profileFor(native, mb), ch.audio)));
       const otherAudio = (!exo || exoTx) && !!(ch && ch.audio && ch.defAudio && ch.audio.Index !== ch.defAudio.Index);
       const burn = (!exo || exoTx) && !!(ch && ch.sub && !ch.textSub);
       const tooBig = !!(mb && src && (!src.Bitrate || src.Bitrate > mb));
@@ -3911,7 +3921,7 @@
   var KEY3 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796672452 : 0;
+  var built = true ? 1796674820 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
