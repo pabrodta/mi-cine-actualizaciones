@@ -54,6 +54,9 @@
     check: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
     search: '<path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>',
     mic: '<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9h-1.7z"/>',
+    copy: '<path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/>',
+    link: '<path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8v2zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"/>',
+    update: '<path d="M21 10.1h-6.8l2.7-2.8a7 7 0 0 0-9.8-.1 6.8 6.8 0 0 0 0 9.7 7 7 0 0 0 9.8 0A6.5 6.5 0 0 0 19 12.1h2a8.4 8.4 0 0 1-2.6 6.2 9 9 0 0 1-12.6 0 8.8 8.8 0 0 1 0-12.5 8.9 8.9 0 0 1 12.5 0L21 3v7.1z"/>',
     chat: '<path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2zm2 5v2h4V9H6zm6 0v2h6V9h-6zm-6 4v2h8v-2H6zm10 0v2h2v-2h-2z"/>',
     menu: '<path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>',
     close: '<path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/>',
@@ -125,6 +128,49 @@
   }
   function uid() {
     return Math.random().toString(36).slice(2, 9);
+  }
+  function openLink(url) {
+    const A2 = window.AndroidApp;
+    if (A2 && A2.openUrl) {
+      try {
+        return !!A2.openUrl(url);
+      } catch (e) {
+        return false;
+      }
+    }
+    if (A2) return false;
+    try {
+      return !!window.open(url, "_blank");
+    } catch (e) {
+      return false;
+    }
+  }
+  function copyText(text) {
+    const A2 = window.AndroidApp;
+    if (A2 && A2.copy) {
+      try {
+        return Promise.resolve(!!A2.copy(text));
+      } catch (e) {
+      }
+    }
+    const old = () => {
+      try {
+        const t = document.createElement("textarea");
+        t.value = text;
+        t.setAttribute("readonly", "");
+        t.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+        document.body.appendChild(t);
+        t.select();
+        t.setSelectionRange(0, text.length);
+        const ok = document.execCommand("copy");
+        t.remove();
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => true, () => old());
+    return Promise.resolve(old());
   }
 
   // src/store.js
@@ -2739,7 +2785,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796645995 : 0;
+  var built = true ? 1796646116 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -2761,6 +2807,7 @@
   var state = { ready: null, apk: null, checking: false, error: null, remote: null };
   var listeners2 = [];
   var getState = () => state;
+  var hasUpdate = () => !!(state.ready || state.apk);
   function onChange(fn) {
     listeners2.push(fn);
     return () => listeners2.splice(listeners2.indexOf(fn), 1);
@@ -4004,6 +4051,60 @@
     };
   }
 
+  // src/screens/updateBox.js
+  function updateBox() {
+    const status = h("div", { class: "form-msg" });
+    const btns = h("div", { class: "btns" });
+    const box = h(
+      "div",
+      { class: "update-box" },
+      h(
+        "p",
+        { class: "muted small" },
+        "Versi\xF3n de la app: " + fmtVersion(webVersion()) + (isAndroid() ? "  \xB7  Android " + (nativeVersion() || 1) : "")
+      ),
+      h("p", { class: "muted small" }, "Mi Cine busca versiones nuevas sola cada pocas horas y las pone al volver a la pantalla de perfiles. No hace falta reinstalar."),
+      status,
+      btns
+    );
+    const draw = (st2) => {
+      const had = btns.contains(document.activeElement) ? document.activeElement.getAttribute("data-fid") : null;
+      btns.innerHTML = "";
+      status.className = "form-msg";
+      if (st2.checking) status.textContent = "Buscando\u2026";
+      else if (st2.error) {
+        status.textContent = st2.error;
+        status.className = "form-msg err";
+      } else if (st2.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st2.ready.v) + ")" + (st2.ready.notes ? ": " + st2.ready.notes : "");
+      else if (st2.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
+      else status.textContent = "";
+      if (st2.apkMsg) status.textContent += (status.textContent ? "  " : "") + st2.apkMsg;
+      if (st2.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
+      if (st2.apk) btns.appendChild(h("button", { class: "btn" + (st2.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
+        if (!installApk()) toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
+      } }, "Actualizar la app de Android"));
+      btns.appendChild(h("button", { class: "btn", f: "upd-check", onclick: () => check(true).catch(() => {
+      }) }, "Buscar actualizaciones"));
+      if (had) {
+        const t = btns.querySelector('[data-fid="' + had + '"]:not([disabled])') || btns.querySelector("[data-f]:not([disabled])");
+        if (t) focusEl(t);
+      }
+    };
+    draw(getState());
+    const off = onChange((st2) => {
+      if (!document.body.contains(box)) return off();
+      draw(st2);
+    });
+    return box;
+  }
+  function updatesModal() {
+    openModal([
+      h("h2", { class: "modal-title" }, "Actualizaciones"),
+      updateBox(),
+      h("div", { class: "btns" }, h("button", { class: "btn", f: "upd-close", onclick: () => closeModal() }, "Cerrar"))
+    ], { focus: '[data-fid="upd-apply"],[data-fid="upd-apk"],[data-fid="upd-check"]' });
+  }
+
   // src/screens/profiles.js
   function ProfilesScreen(opts) {
     let editing = false;
@@ -4048,7 +4149,12 @@
           h("h1", { class: "title" }, editing ? "Administrar perfiles" : "\xBFQui\xE9n va a ver?"),
           fam2 && !editing ? h("p", { class: "muted fam-name" }, fam2) : null,
           grid,
-          h("button", { class: "btn ghost", f: "manage", onclick: toggle }, editing ? "Listo" : "Administrar perfiles")
+          h(
+            "div",
+            { class: "btns center" },
+            h("button", { class: "btn ghost", f: "manage", onclick: toggle }, editing ? "Listo" : "Administrar perfiles"),
+            !editing && hasUpdate() ? h("button", { class: "btn primary", f: "p-upd", onclick: updatesModal }, "\u2728 Actualizar Mi Cine") : null
+          )
         );
       }
     };
@@ -6103,51 +6209,6 @@
         )
       );
     }
-    function updateBox() {
-      const status = h("div", { class: "form-msg" });
-      const btns = h("div", { class: "btns" });
-      const box = h(
-        "div",
-        { class: "update-box" },
-        h(
-          "p",
-          { class: "muted small" },
-          "Versi\xF3n de la app: " + fmtVersion(webVersion()) + (isAndroid() ? "  \xB7  Android " + (nativeVersion() || 1) : "")
-        ),
-        h("p", { class: "muted small" }, "Mi Cine busca versiones nuevas sola cada pocas horas y las pone al volver a la pantalla de perfiles. No hace falta reinstalar."),
-        status,
-        btns
-      );
-      const draw = (st2) => {
-        const had = btns.contains(document.activeElement) ? document.activeElement.getAttribute("data-fid") : null;
-        btns.innerHTML = "";
-        status.className = "form-msg";
-        if (st2.checking) status.textContent = "Buscando\u2026";
-        else if (st2.error) {
-          status.textContent = st2.error;
-          status.className = "form-msg err";
-        } else if (st2.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st2.ready.v) + ")" + (st2.ready.notes ? ": " + st2.ready.notes : "");
-        else if (st2.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
-        else status.textContent = "";
-        if (st2.apkMsg) status.textContent += (status.textContent ? "  " : "") + st2.apkMsg;
-        if (st2.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
-        if (st2.apk) btns.appendChild(h("button", { class: "btn" + (st2.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
-          if (!installApk()) toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
-        } }, "Actualizar la app de Android"));
-        btns.appendChild(h("button", { class: "btn", f: "upd-check", onclick: () => check(true).catch(() => {
-        }) }, "Buscar actualizaciones"));
-        if (had) {
-          const t = btns.querySelector('[data-fid="' + had + '"]:not([disabled])') || btns.querySelector("[data-f]:not([disabled])");
-          if (t) focusEl(t);
-        }
-      };
-      draw(getState());
-      const off = onChange((st2) => {
-        if (!document.body.contains(box)) return off();
-        draw(st2);
-      });
-      return box;
-    }
     function curFid() {
       const a = document.activeElement;
       return a && a.getAttribute && a.getAttribute("data-fid") || null;
@@ -6257,10 +6318,25 @@
         }
         body.innerHTML = "";
         body.appendChild(h("h2", null, p ? "Conectar " + p.name + " con Trakt" : "Conectar la cuenta de Trakt de la familia"));
-        body.appendChild(h("p", null, "Con el celular o la computadora entra en"));
-        body.appendChild(h("div", { class: "trakt-url" }, (d.verification_url || "https://trakt.tv/activate").replace(/^https?:\/\//, "")));
-        body.appendChild(h("p", null, "inicia sesi\xF3n y escribe este c\xF3digo:"));
-        body.appendChild(h("div", { class: "trakt-code" }, d.user_code));
+        const url = d.verification_url || "https://trakt.tv/activate";
+        body.appendChild(h("p", null, "Con el m\xF3vil o el ordenador entra en"));
+        body.appendChild(h("a", { class: "trakt-url", href: url, target: "_blank", rel: "noopener", onclick: (e) => {
+          e.preventDefault();
+          if (!openLink(url)) toast("Abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil o el ordenador");
+        } }, url.replace(/^https?:\/\//, "")));
+        body.appendChild(h("p", null, "inicia sesi\xF3n (en una ventana de inc\xF3gnito si conectas la cuenta de otra persona) y escribe este c\xF3digo:"));
+        body.appendChild(h("div", { class: "trakt-code", title: "Toca para copiar", onclick: () => copyCode() }, d.user_code));
+        const copyCode = () => copyText(d.user_code).then((ok) => toast(ok ? "C\xF3digo " + d.user_code + " copiado" : "No se pudo copiar: escr\xEDbelo a mano"));
+        body.appendChild(h(
+          "div",
+          { class: "btns center" },
+          h("button", { class: "btn primary", f: "tr-copy", onclick: copyCode }, icon("copy"), "Copiar c\xF3digo"),
+          h("button", { class: "btn", f: "tr-open", onclick: () => {
+            copyText(d.user_code);
+            if (openLink(url)) toast("C\xF3digo copiado: p\xE9galo en la p\xE1gina de Trakt");
+            else toast("Esta tele no tiene navegador: abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil");
+          } }, icon("link"), "Copiar y abrir Trakt")
+        ));
         const status = h("p", { class: "muted small" }, "Esperando\u2026");
         body.appendChild(status);
         const until = Date.now() + (d.expires_in || 600) * 1e3;
@@ -7527,7 +7603,7 @@
         h("div", { class: "drawer-sec" }, "Categor\xEDas"),
         !profile.kids ? h("p", { class: "muted small drawer-hint" }, "Pulsa el ojo para mostrar u ocultar una categor\xEDa en el inicio.") : null,
         catsBox,
-        !profile.kids ? h("div", { class: "drawer-sec" }, "M\xE1s") : null,
+        h("div", { class: "drawer-sec" }, "M\xE1s"),
         !profile.kids ? item("layout", "sliders", "Ordenar el inicio", () => {
           closeModal();
           push2(HomeLayoutScreen(profile));
@@ -7536,6 +7612,10 @@
           closeModal();
           openSettings(profile);
         }) : null,
+        item("update", "update", hasUpdate() ? "Actualizar Mi Cine \u2728" : "Actualizaciones", () => {
+          closeModal();
+          updatesModal();
+        }),
         item("profiles", "person", "Cambiar de perfil", () => {
           closeModal();
           goProfiles(true);

@@ -1,8 +1,8 @@
 {
-  "web": 1796646116,
-  "android": 4,
+  "web": 1796647832,
+  "android": 5,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Desde el botón del perfil se puede volver atrás al perfil en el que estabas. Los Ajustes completos piden el PIN del administrador (también desde el perfil del administrador)",
-  "date": "2026-12-07T12:21:56.000Z"
+  "notes": "Todos los perfiles (también los niños) pueden buscar y poner actualizaciones desde el menú ☰, y en la pantalla de perfiles sale un botón cuando hay versión nueva. Al conectar Trakt: enlace a trakt.tv/activate y botón para copiar el código",
+  "date": "2026-12-07T12:50:32.000Z"
 }

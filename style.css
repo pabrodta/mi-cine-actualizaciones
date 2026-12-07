@@ -750,3 +750,7 @@ html.touch .browse-main .filter-bar { padding: .2rem 1.4rem 0; }
 html.touch .p-subs span { font-size: 1.5rem; }
 html.touch .p-help { display: none; }
 html.touch .p-bottom { left: 1.4rem; right: 1.4rem; bottom: 1.4rem; }
+a.trakt-url { display: inline-block; text-decoration: underline; margin-bottom: .6rem; }
+.trakt-code { cursor: pointer; }
+.trakt-modal { text-align: center; }
+.trakt-modal .btn .ico { width: 1.3rem; height: 1.3rem; margin-right: .4rem; }
