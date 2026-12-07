@@ -177,6 +177,22 @@
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => true, () => old());
     return Promise.resolve(old());
   }
+  var foldT = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+  var sameId = (i) => i ? (i.kind || "") + ":" + (i.tmdb ? "t" + i.tmdb : foldT(i.title) + "|" + (i.year || "")) : "";
+  function dedupe(list, prefer) {
+    if (!list || list.length < 2) return list || [];
+    const at = {};
+    const out = [];
+    list.forEach((i) => {
+      if (!i) return;
+      const k = sameId(i);
+      if (!(k in at)) {
+        at[k] = out.length;
+        out.push(i);
+      } else if (prefer && i.key === prefer) out[at[k]] = i;
+    });
+    return out.length === list.length ? list : out;
+  }
 
   // src/store.js
   var LS = window.localStorage;
@@ -906,7 +922,7 @@
   // src/log.js
   var KEY2 = "mc.log";
   var MAX = 150;
-  var version = true ? 1796675924 : 0;
+  var version = true ? 1796677121 : 0;
   var uploader = null;
   var upT = null;
   var where = () => "";
@@ -4106,7 +4122,7 @@
   var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796675924 : 0;
+  var built = true ? 1796677121 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -7015,7 +7031,7 @@
       const keys = {};
       a.concat(b, fromTitle(item, all)).forEach((k) => keys[k] = 1);
       keys[item.key] = 1;
-      const list = Object.keys(keys).map((k) => byKey[k]).filter(Boolean);
+      const list = dedupe(Object.keys(keys).map((k) => byKey[k]).filter(Boolean), item.key);
       if (list.length < 2) return [];
       const when2 = (i) => i.premiere || (i.year ? Date.UTC(i.year, 6, 1) : 0);
       return list.sort((x, y) => when2(x) - when2(y) || fold(x.title).localeCompare(fold(y.title)));
@@ -7054,8 +7070,11 @@
         if (sameRoot(r, i.title)) keys[i.key] = 1;
       });
       delete keys[item.key];
+      Object.keys(keys).forEach((k) => {
+        if (byKey[k] && sameId(byKey[k]) === sameId(item)) delete keys[k];
+      });
       const when2 = (i) => i.premiere || (i.year ? Date.UTC(i.year, 6, 1) : 0);
-      const list = Object.keys(keys).map((k) => byKey[k]).filter(Boolean);
+      const list = dedupe(Object.keys(keys).map((k) => byKey[k]).filter(Boolean));
       return list.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === "series" ? -1 : 1) || when2(x) - when2(y) || fold(x.title).localeCompare(fold(y.title)));
     }))().catch(() => []);
     return fmem[item.key];
@@ -8437,12 +8456,15 @@
       return __async(this, null, function* () {
         const dirs = info2 && info2.directors || [];
         const studs = info2 && info2.studios || [];
-        const used = Object.assign({ [item.key]: 1 }, sagaKeys);
+        const used = Object.assign({ [item.key]: 1, [sameId(item)]: 1 }, sagaKeys);
         const rows = [];
         const row = (kind, who, list) => {
-          const fresh = list.filter((i) => !used[i.key]);
+          const fresh = dedupe(list).filter((i) => !used[i.key] && !used[sameId(i)]);
           if (!fresh.length) return;
-          fresh.forEach((i) => used[i.key] = 1);
+          fresh.forEach((i) => {
+            used[i.key] = 1;
+            used[sameId(i)] = 1;
+          });
           rows.push(h(
             "section",
             { class: "row" },
@@ -8473,7 +8495,10 @@
         const list = (yield sagaOf(item)).filter((i) => i.key === item.key || isAllowed(profile, i));
         if (list.length < 2 || !document.body.contains(sagaBox)) return;
         sagaKeys = {};
-        list.forEach((i) => sagaKeys[i.key] = 1);
+        list.forEach((i) => {
+          sagaKeys[i.key] = 1;
+          sagaKeys[sameId(i)] = 1;
+        });
         const n = list.findIndex((i) => i.key === item.key);
         sagaBox.innerHTML = "";
         sagaBox.appendChild(h(
@@ -8523,7 +8548,7 @@
         } catch (e) {
           return;
         }
-        list = list.filter((i) => i.key !== item.key && !sagaKeys[i.key] && isAllowed(profile, i));
+        list = dedupe(list).filter((i) => i.key !== item.key && sameId(i) !== sameId(item) && !sagaKeys[i.key] && !sagaKeys[sameId(i)] && isAllowed(profile, i));
         if (!list.length || !document.body.contains(simBox)) return;
         simBox.innerHTML = "";
         simBox.appendChild(h(
@@ -9413,6 +9438,7 @@
     }
     function itemRow(title, id, list, o) {
       o = o || {};
+      list = dedupe(list);
       const box = h("div", { class: "hscroll row-items" });
       const openAll = () => push2(ListScreen(profile, title, list, o.onItem || open, {
         sort: o.sortable === false ? null : rowSortGet(id),
@@ -10248,6 +10274,7 @@
   }
   function ListScreen(profile, title, list, onClick, o) {
     o = o || {};
+    list = dedupe(list);
     let mode2 = o.sort || "natural";
     const state2 = { op: "any", age: 7 };
     let grid, count;
@@ -10294,6 +10321,7 @@
     };
   }
   function fillGrid(grid, list, onClick, scroller) {
+    list = dedupe(list);
     grid.innerHTML = "";
     const inner = h("div", { class: "grid-inner" });
     grid.appendChild(inner);

@@ -1,8 +1,8 @@
 {
-  "web": 1796677121,
+  "web": 1796677730,
   "android": 15,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Registro de fallos de todos los aparatos (Ajustes → Registro de fallos), director y productoras que se pueden pulsar y filas «Dirigido por» y «Más de» la productora (app de Android 15)",
-  "date": "2026-12-07T20:58:41.000Z"
+  "notes": "Las películas y series repetidas en el servidor (dos copias) salen una sola vez en la saga, las filas y las búsquedas",
+  "date": "2026-12-07T21:08:50.000Z"
 }
