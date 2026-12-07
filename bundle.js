@@ -384,10 +384,10 @@
     const all = mem["all" + kind];
     if (catId != null && all) return all.then((list) => list.filter((i) => i.cat === String(catId)));
     const action = kind === "movie" ? "get_vod_streams" : "get_series";
-    const norm3 = kind === "movie" ? normMovie : normSeries;
+    const norm4 = kind === "movie" ? normMovie : normSeries;
     return cached(
       kind + ":" + (catId == null ? "*" : catId),
-      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm3))
+      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm4))
     ).then((l) => catId == null ? (mem["all" + kind] = Promise.resolve(l), l) : l);
   }
   var xMovieInfo = (id) => cached("vi" + id, () => call("action=get_vod_info&vod_id=" + enc(id)));
@@ -1078,7 +1078,7 @@
   var LAST = "mc.upd.last";
   var SEEN_APK = "mc.upd.apkseen";
   var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796603099 : 0;
+  var built = true ? 1796603416 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -1629,6 +1629,60 @@
       h("div", { class: "btns" }, h("button", { class: "btn primary", f: "lp-done", onclick: () => closeModal() }, "Listo"))
     ], { focus: ".list-chip" });
   }
+  function askBirthYear(profile, onDone) {
+    const f = S.profile(profile.id) || profile;
+    const now = (/* @__PURE__ */ new Date()).getFullYear();
+    let year = +f.born || 1990;
+    let dec = Math.floor(year / 10) * 10;
+    const decBox = h("div", { class: "chips wrap" });
+    const yearBox = h("div", { class: "chips wrap" });
+    const draw = (fid) => {
+      decBox.innerHTML = "";
+      yearBox.innerHTML = "";
+      for (let d = 1940; d <= now - 5; d += 10) {
+        decBox.appendChild(h("button", { class: "chip small" + (d === dec ? " on" : ""), f: "dec-" + d, onclick: () => {
+          dec = d;
+          draw("dec-" + d);
+        } }, "A\xF1os " + String(d).slice(2)));
+      }
+      for (let y = dec; y < dec + 10 && y <= now; y++) {
+        yearBox.appendChild(h("button", { class: "chip small" + (y === year ? " on" : ""), f: "yr-" + y, onclick: () => {
+          year = y;
+          f.born = y;
+          delete f.noNostalgia;
+          S.saveProfile(f);
+          profile.born = y;
+          closeModal();
+          toast("A\xF1o de nacimiento: " + y);
+          if (onDone) onDone(y);
+        } }, String(y)));
+      }
+      if (fid) {
+        const t = document.querySelector('.modal [data-fid="' + fid + '"]');
+        if (t) focusEl(t);
+      }
+    };
+    draw();
+    openModal([
+      h("h2", { class: "modal-title" }, "\xBFEn qu\xE9 a\xF1o naci\xF3 " + f.name + "?"),
+      h("p", { class: "muted small" }, "Elige la d\xE9cada y despu\xE9s el a\xF1o. Solo se usa para la fila de Nostalgia."),
+      decBox,
+      h("div", { style: { height: "1rem" } }),
+      yearBox,
+      h(
+        "div",
+        { class: "btns" },
+        f.born ? h("button", { class: "btn", f: "yr-clear", onclick: () => {
+          delete f.born;
+          S.saveProfile(f);
+          delete profile.born;
+          closeModal();
+          if (onDone) onDone(null);
+        } }, "Quitar") : null,
+        h("button", { class: "btn", f: "yr-cancel", onclick: () => closeModal() }, "Cancelar")
+      )
+    ], { focus: '.modal [data-fid="yr-' + year + '"]' });
+  }
 
   // src/screens/login.js
   var DEFAULT_SERVER = "http://tuemby11.ddns.net:8097";
@@ -1709,6 +1763,7 @@
     xmas: "Pel\xEDculas de Navidad",
     mine: "Favoritos y mis listas",
     taste: "Seg\xFAn tus gustos",
+    nostalgia: "Nostalgia de tu infancia",
     top: "Las mejor valoradas",
     classics: "Cl\xE1sicos imprescindibles",
     gems: "Joyas por descubrir",
@@ -1722,13 +1777,14 @@
     { id: "mine", on: true },
     { id: "new", on: true },
     { id: "taste", on: true },
+    { id: "nostalgia", on: true },
     { id: "top", on: true },
     { id: "classics", on: true },
     { id: "gems", on: true },
     { id: "cats", on: true },
     { id: "hero", on: false }
   ];
-  var LAYOUT_V = 4;
+  var LAYOUT_V = 5;
   function getLayout(p) {
     const fresh = S.profile(p.id) || p;
     const saved = (fresh.home || []).filter((s) => SECTIONS[s.id]);
@@ -1752,6 +1808,11 @@
         const c = out.findIndex((s) => s.id === "cats");
         out.splice(c >= 0 ? c : out.length, 0, { id, on: true });
       });
+    }
+    if (saved.length && v < 5 && !out.some((s) => s.id === "nostalgia")) {
+      const t = out.findIndex((s) => s.id === "taste");
+      const c = out.findIndex((s) => s.id === "cats");
+      out.splice(t >= 0 ? t + 1 : c >= 0 ? c : out.length, 0, { id: "nostalgia", on: true });
     }
     DEFAULT.forEach((d) => {
       if (!out.some((s) => s.id === d.id)) out.push({ id: d.id, on: d.on });
@@ -2206,6 +2267,7 @@
         if (sec.id === "xmas") note = "Solo aparece del 15 de noviembre al 7 de enero";
         if (sec.id === "mine") note = "Una fila por cada lista que tenga t\xEDtulos";
         if (sec.id === "taste") note = "\xABPorque viste\u2026\xBB y lo mejor de tus g\xE9neros favoritos";
+        if (sec.id === "nostalgia") note = "Lo que ve\xEDais de peque\xF1os, seg\xFAn el a\xF1o de nacimiento del perfil";
         if (sec.id === "classics") note = "De hace 25 a\xF1os o m\xE1s, con buena nota";
         if (sec.id === "gems") note = "Muy bien valoradas que llevan tiempo en el servidor y no hab\xE9is visto";
         if (sec.id === "cats") note = "Todas las categor\xEDas, una fila por cada una";
@@ -2357,6 +2419,15 @@
         function drawPin() {
           pinBox.innerHTML = "";
           if (p.kids) return;
+          pinBox.appendChild(h("label", null, "A\xF1o de nacimiento (para la fila de Nostalgia)"));
+          pinBox.appendChild(h("div", { class: "btns" }, h("button", { class: "btn", f: "pborn", onclick: () => {
+            if (!orig) return toast("Guarda primero el perfil");
+            askBirthYear(p, (y) => {
+              if (y) p.born = y;
+              else delete p.born;
+              drawPin();
+            });
+          } }, p.born ? "Naci\xF3 en " + p.born + " (cambiar)" : "Poner a\xF1o de nacimiento")));
           pinBox.appendChild(h("label", null, "PIN para entrar"));
           if (p.admin) {
             pinBox.appendChild(h("p", { class: "muted small" }, "Es el superadministrador: entra con el PIN del administrador (Ajustes \u2192 PIN del administrador), que adem\xE1s abre cualquier perfil."));
@@ -3032,6 +3103,234 @@
       }
       return null;
     });
+  }
+
+  // src/nostalgia.js
+  var norm3 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  var LIST = [
+    // Años 70
+    [1975, "s", "Heidi"],
+    [1975, "s", "Los Picapiedra", "The Flintstones"],
+    [1976, "s", "Scooby-Doo", "Scooby Doo, d\xF3nde est\xE1s"],
+    [1977, "s", "Marco", "Marco, de los Apeninos a los Andes"],
+    [1977, "s", "Vickie el vikingo"],
+    [1977, "s", "Los Tele\xF1ecos", "The Muppet Show", "El show de los Muppets"],
+    [1978, "s", "La abeja Maya"],
+    [1978, "s", "Mazinger Z"],
+    [1979, "s", "Barrio S\xE9samo", "Sesame Street"],
+    [1979, "s", "\xC9rase una vez el hombre"],
+    [1977, "m", "La guerra de las galaxias", "Star Wars"],
+    [1978, "m", "Superman"],
+    [1978, "m", "Grease"],
+    // Años 80
+    [1981, "s", "Verano azul"],
+    [1982, "s", "Los Pitufos", "The Smurfs"],
+    [1982, "s", "D'Artac\xE1n y los tres mosqueperros", "Dartacan y los tres mosqueperros"],
+    [1984, "s", "La vuelta al mundo de Willy Fog"],
+    [1984, "s", "Los Fraguel", "Fraggle Rock"],
+    [1984, "s", "El equipo A", "The A-Team"],
+    [1985, "s", "David el gnomo"],
+    [1985, "s", "El coche fant\xE1stico", "Knight Rider"],
+    [1985, "s", "He-Man y los Masters del Universo", "He-Man"],
+    [1985, "s", "Inspector Gadget"],
+    [1987, "s", "Thundercats", "ThunderCats"],
+    [1987, "s", "\xC9rase una vez la vida"],
+    [1987, "s", "MacGyver"],
+    [1988, "s", "Los Diminutos"],
+    [1989, "s", "Las aventuras de los osos Gummi", "Los osos Gummi"],
+    [1981, "m", "En busca del arca perdida", "Indiana Jones"],
+    [1982, "m", "E.T. el extraterrestre", "E.T."],
+    [1984, "m", "Los cazafantasmas", "Cazafantasmas", "Ghostbusters"],
+    [1984, "m", "Gremlins"],
+    [1984, "m", "La historia interminable"],
+    [1985, "m", "Los Goonies"],
+    [1985, "m", "Regreso al futuro"],
+    [1986, "m", "Cortocircuito"],
+    [1987, "m", "La princesa prometida"],
+    [1988, "m", "Willow"],
+    [1988, "m", "Mi vecino Totoro"],
+    [1989, "m", "La sirenita"],
+    [1989, "m", "Cari\xF1o, he encogido a los ni\xF1os"],
+    // Años 90
+    [1990, "s", "Oliver y Benji", "Campeones", "Captain Tsubasa", "Campeones: Oliver y Benji"],
+    [1990, "s", "Bola de Drag\xF3n", "Dragon Ball"],
+    [1990, "s", "Los Caballeros del Zodiaco", "Saint Seiya"],
+    [1990, "s", "Chicho Terremoto"],
+    [1990, "s", "Las Tortugas Ninja", "Tortugas Ninja", "Teenage Mutant Ninja Turtles"],
+    [1990, "s", "Los Fruittis"],
+    [1991, "s", "Los Simpson", "The Simpsons"],
+    [1991, "s", "Salvados por la campana", "Saved by the Bell"],
+    [1991, "s", "Padres forzosos", "Full House"],
+    [1991, "s", "Los vigilantes de la playa", "Baywatch"],
+    [1991, "s", "Farmacia de guardia"],
+    [1993, "s", "Bola de Drag\xF3n Z", "Dragon Ball Z"],
+    [1993, "s", "Sailor Moon", "Guerrero Luna"],
+    [1993, "s", "El pr\xEDncipe de Bel-Air", "The Fresh Prince of Bel-Air"],
+    [1993, "s", "Cosas de casa", "Family Matters"],
+    [1993, "s", "Las aventuras de Tint\xEDn", "Tint\xEDn"],
+    [1993, "s", "X-Men"],
+    [1993, "s", "Batman: la serie animada", "Batman: The Animated Series"],
+    [1993, "s", "Doug"],
+    [1994, "s", "Doraemon", "Doraemon, el gato c\xF3smico"],
+    [1994, "s", "Expediente X", "The X-Files"],
+    [1995, "s", "Power Rangers", "Mighty Morphin Power Rangers"],
+    [1995, "s", "Aventuras en pa\xF1ales", "Rugrats"],
+    [1995, "s", "Animaniacs"],
+    [1995, "s", "Spider-Man", "Spider-Man: la serie animada"],
+    [1995, "s", "M\xE9dico de familia"],
+    [1996, "s", "Friends"],
+    [1996, "s", "Pinky y Cerebro", "Pinky and the Brain"],
+    [1997, "s", "Sabrina, cosas de brujas", "Sabrina, the Teenage Witch"],
+    [1997, "s", "Al salir de clase"],
+    [1997, "s", "Las tres mellizas"],
+    [1998, "s", "El laboratorio de Dexter", "Dexter's Laboratory"],
+    [1998, "s", "\xA1Oye, Arnold!", "Oye Arnold", "Hey Arnold!"],
+    [1998, "s", "Compa\xF1eros"],
+    [1998, "s", "Teletubbies"],
+    [1998, "s", "Art Attack"],
+    [1999, "s", "Pok\xE9mon", "Pokemon"],
+    [1999, "s", "Las Supernenas", "The Powerpuff Girls"],
+    [1999, "s", "Buffy, cazavampiros", "Buffy the Vampire Slayer"],
+    [1999, "s", "Johnny Bravo"],
+    [1999, "s", "Vaca y Pollo", "Cow and Chicken"],
+    [1990, "m", "Solo en casa"],
+    [1991, "m", "La bella y la bestia"],
+    [1991, "m", "Hook", "Hook (El capit\xE1n Garfio)"],
+    [1992, "m", "Aladd\xEDn", "Aladdin"],
+    [1993, "m", "Parque Jur\xE1sico", "Jurassic Park"],
+    [1993, "m", "Se\xF1ora Doubtfire", "Se\xF1ora Doubtfire, pap\xE1 de por vida"],
+    [1994, "m", "El rey le\xF3n"],
+    [1994, "m", "Forrest Gump"],
+    [1995, "m", "Toy Story"],
+    [1995, "m", "Jumanji"],
+    [1995, "m", "Casper"],
+    [1996, "m", "Space Jam"],
+    [1996, "m", "Matilda"],
+    [1996, "m", "Independence Day"],
+    [1997, "m", "Titanic"],
+    [1997, "m", "H\xE9rcules"],
+    [1998, "m", "Mul\xE1n", "Mulan"],
+    [1999, "m", "Toy Story 2"],
+    [1999, "m", "Matrix", "The Matrix"],
+    [1999, "m", "Tarz\xE1n", "Tarzan"],
+    [1999, "m", "Stuart Little"],
+    // Años 2000
+    [2e3, "s", "Digimon", "Digimon Adventure", "Digimon: Digital Monsters"],
+    [2e3, "s", "Embrujadas", "Charmed"],
+    [2001, "s", "Shin Chan", "Shin-chan"],
+    [2001, "s", "Cu\xE9ntame c\xF3mo pas\xF3", "Cu\xE9ntame"],
+    [2002, "s", "Detective Conan"],
+    [2002, "s", "Yu-Gi-Oh!", "Yu-Gi-Oh"],
+    [2002, "s", "Beyblade"],
+    [2002, "s", "Hamtaro"],
+    [2002, "s", "Bob Esponja", "SpongeBob SquarePants"],
+    [2002, "s", "Totally Spies", "Totally Spies!"],
+    [2002, "s", "Un paso adelante"],
+    [2002, "s", "Smallville"],
+    [2003, "s", "One Piece"],
+    [2003, "s", "Los Serrano"],
+    [2003, "s", "Aqu\xED no hay quien viva"],
+    [2003, "s", "Los Lunnis"],
+    [2004, "s", "C\xF3digo Lyoko", "Code Lyoko"],
+    [2004, "s", "Winx Club", "Las Winx"],
+    [2004, "s", "Los padrinos m\xE1gicos", "The Fairly OddParents"],
+    [2005, "s", "Pocoy\xF3", "Pocoyo"],
+    [2005, "s", "Lost", "Perdidos"],
+    [2006, "s", "Avatar: la leyenda de Aang", "Avatar: The Last Airbender"],
+    [2006, "s", "Ben 10"],
+    [2006, "s", "Hannah Montana"],
+    [2007, "s", "Naruto"],
+    [2007, "s", "F\xEDsica o qu\xEDmica"],
+    [2008, "s", "Phineas y Ferb", "Phineas and Ferb"],
+    [2008, "s", "iCarly"],
+    [2008, "s", "Los magos de Waverly Place", "Wizards of Waverly Place"],
+    [2008, "s", "Hora de aventuras", "Adventure Time"],
+    [2001, "m", "Harry Potter y la piedra filosofal"],
+    [2001, "m", "Shrek"],
+    [2001, "m", "Monstruos, S.A.", "Monstruos S.A."],
+    [2001, "m", "El se\xF1or de los anillos: la comunidad del anillo"],
+    [2001, "m", "El viaje de Chihiro"],
+    [2002, "m", "Ice Age: la edad de hielo", "Ice Age"],
+    [2002, "m", "Lilo y Stitch", "Lilo & Stitch"],
+    [2002, "m", "Spider-Man"],
+    [2003, "m", "Buscando a Nemo"],
+    [2003, "m", "Piratas del Caribe: la maldici\xF3n de la Perla Negra"],
+    [2004, "m", "Los Incre\xEDbles"],
+    [2005, "m", "Madagascar"],
+    [2006, "m", "Cars"],
+    [2006, "m", "High School Musical"],
+    [2007, "m", "Ratatouille"],
+    [2008, "m", "WALL\xB7E", "Wall-E"],
+    [2008, "m", "Kung Fu Panda"],
+    [2008, "m", "Crep\xFAsculo", "Twilight"],
+    [2009, "m", "Up"],
+    // Años 2010
+    [2010, "s", "Violetta"],
+    [2011, "s", "Gumball", "El asombroso mundo de Gumball"],
+    [2012, "s", "Peppa Pig"],
+    [2013, "s", "Patrulla Canina", "PAW Patrol"],
+    [2014, "s", "Steven Universe"],
+    [2015, "s", "Prodigiosa: las aventuras de Ladybug", "Miraculous"],
+    [2016, "s", "Stranger Things"],
+    [2019, "s", "Bluey"],
+    [2010, "m", "Toy Story 3"],
+    [2010, "m", "Gru, mi villano favorito", "Mi villano favorito"],
+    [2013, "m", "Frozen", "Frozen: el reino del hielo"],
+    [2015, "m", "Del rev\xE9s", "Inside Out"],
+    [2016, "m", "Vaiana", "Moana"],
+    [2017, "m", "Coco"]
+  ];
+  var PRESCHOOL = /^(barrio sesamo|teletubbies|los lunnis|pocoyo|peppa pig|patrulla canina|bluey|los fraguel|david el gnomo)$/;
+  var FROM = 4;
+  var TO = 15;
+  function birthYears(profile) {
+    const f = S.profile(profile.id) || profile;
+    if (f.born) return [+f.born];
+    return (f.traktUse || []).map((id) => S.profile(id)).filter((p) => p && p.born).map((p) => +p.born);
+  }
+  function windowText(years) {
+    if (!years.length) return "";
+    const a = Math.min.apply(null, years) + FROM;
+    const b = Math.max.apply(null, years) + TO;
+    return a + "\u2013" + b;
+  }
+  var KIDISH = /anima|famil|infantil|kids|child|niñ|aventura|adventure|fantas|comedia|comedy|ciencia ficci|sci-fi|science fiction/i;
+  function nostalgia(profile, all) {
+    const years = birthYears(profile);
+    if (!years.length) return [];
+    const inWin = (y, extra2) => years.some((b) => y + (extra2 || 0) >= b + FROM && y <= b + TO);
+    const idx = {};
+    all.forEach((i) => {
+      const n = norm3(i.title);
+      (idx[n] = idx[n] || []).push(i);
+    });
+    const find = (kind, names) => {
+      for (const nm of names) {
+        const n = norm3(nm);
+        const hit = (idx[n] || []).filter((i) => i.kind === kind)[0];
+        if (hit) return hit;
+      }
+      for (const nm of names) {
+        const n = norm3(nm);
+        if (n.length < 7) continue;
+        const hit = all.filter((i) => i.kind === kind && norm3(i.title).indexOf(n + " ") === 0)[0];
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const out = [];
+    const seen = {};
+    const add = (i) => {
+      if (i && !seen[i.key]) {
+        seen[i.key] = 1;
+        out.push(i);
+      }
+    };
+    LIST.filter((e) => PRESCHOOL.test(norm3(e[2])) ? years.some((b) => e[0] + 4 >= b + 1 && e[0] <= b + 7) : inWin(e[0], e[1] === "s" ? 6 : 0)).sort((a, b) => a[0] - b[0]).forEach((e) => add(find(e[1] === "s" ? "series" : "movie", e.slice(2))));
+    const curated = out.length;
+    const extra = all.filter((i) => !seen[i.key] && i.year && (i.rating || 0) >= 6.5 && (i.kind === "movie" ? inWin(i.year) : inWin(i.year, 4)) && (i.genres || []).some((g) => KIDISH.test(g))).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, Math.max(20, 60 - curated));
+    extra.forEach(add);
+    return out;
   }
 
   // src/es.js
@@ -4116,6 +4415,9 @@
               replace(SettingsScreen("my-pin", profile));
             }) }, "Quitar mi PIN") : null
           ),
+          h("h2", null, "A\xF1o de nacimiento"),
+          h("p", { class: "muted" }, me.born ? "Naciste en " + me.born + ". Se usa para la fila de Nostalgia." : "Ponlo para ver la fila de Nostalgia con lo que ve\xEDas de peque\xF1o."),
+          h("div", { class: "btns" }, h("button", { class: "btn", f: "my-born", onclick: () => askBirthYear(me, () => replace(SettingsScreen("my-born", profile))) }, me.born ? "Cambiar (" + me.born + ")" : "Poner a\xF1o")),
           tr ? h("h2", null, "Tu cuenta de Trakt") : null,
           tr ? h(
             "div",
@@ -4612,7 +4914,7 @@
             fillSlot(slots.rec, itemRow(title, "rec", list, { naturalLabel: "Recomendaci\xF3n" }));
           }, (e) => console.warn("Recomendaciones", e && e.message));
         }
-        if (slots.taste || slots.top || slots.classics || slots.gems) drawDiscover(slots);
+        if (slots.taste || slots.top || slots.classics || slots.gems || slots.nostalgia) drawDiscover(slots);
         if (!slots.cats) return;
         const scroller = scrollerEl;
         let cats;
@@ -4683,6 +4985,7 @@
           if (!slot || !list || list.length < 3 || !document.body.contains(slot)) return;
           slot.appendChild(itemRow(title, id, list, o));
         };
+        if (slots.nostalgia && !profile.kids) drawNostalgia(slots.nostalgia, all);
         put2(slots.top, "Las mejor valoradas", "top", topRated(all, watched), { natural: "rating" });
         put2(slots.classics, "Cl\xE1sicos imprescindibles", "classics", classics(all, watched), { naturalLabel: "Imprescindibles primero" });
         put2(slots.gems, "Joyas por descubrir", "gems", gems(all, watched), { naturalLabel: "Selecci\xF3n del d\xEDa" });
@@ -4692,6 +4995,39 @@
           favoriteGenres(profile, all).slice(0, 2).forEach((g, n) => put2(slots.taste, "Lo mejor de " + g.toLowerCase() + " para ti", "genre" + n, bestOfGenre(all, g, watched), { natural: "rating" }));
         }
       });
+    }
+    function drawNostalgia(slot, all) {
+      slot.innerHTML = "";
+      const years = birthYears(profile);
+      if (!years.length) {
+        if ((S.profile(profile.id) || profile).noNostalgia) return;
+        slot.appendChild(h(
+          "section",
+          { class: "row nostalgia-ask" },
+          h("h2", null, "Nostalgia de tu infancia"),
+          h(
+            "div",
+            { class: "nostalgia-box" },
+            h("p", null, "Dime en qu\xE9 a\xF1o naciste y te ense\xF1o las series y pel\xEDculas que ve\xEDas de peque\xF1o (Oliver y Benji, Pok\xE9mon, Digimon, Power Rangers\u2026)."),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "nos-year", onclick: () => askBirthYear(profile, () => drawNostalgia(slot, all)) }, "Poner a\xF1o de nacimiento"),
+              h("button", { class: "btn", f: "nos-no", onclick: () => {
+                const f = S.profile(profile.id) || profile;
+                f.noNostalgia = true;
+                S.saveProfile(f);
+                slot.innerHTML = "";
+                toast("Vale. Puedes ponerlo cuando quieras en tus Ajustes.");
+              } }, "Ahora no")
+            )
+          )
+        ));
+        return;
+      }
+      const list = nostalgia(profile, all).filter(src.allowed);
+      if (list.length < 3) return;
+      slot.appendChild(itemRow("Nostalgia: " + (years.length > 1 ? "vuestra" : "tu") + " infancia (" + windowText(years) + ")", "nostalgia", list, { cls: "nostalgia-row", naturalLabel: "Por \xE9poca" }));
     }
     const hasRecs = () => traktReady() && linked(profile);
     let recP = null;
@@ -4821,7 +5157,7 @@
     function recommended() {
       return __async(this, null, function* () {
         const recs = yield recommendations(profile);
-        const norm3 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+        const norm4 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
         const found = { movie: [], series: [] };
         for (const kind of ["movie", "series"]) {
           const list = recs[kind];
@@ -4831,14 +5167,14 @@
           const byTitle = {};
           cat.forEach((i) => {
             if (i.tmdb) byTmdb[String(i.tmdb)] = i;
-            const k = norm3(i.title);
+            const k = norm4(i.title);
             (byTitle[k] = byTitle[k] || []).push(i);
           });
           const find = (r) => {
             if (r.tmdb && byTmdb[String(r.tmdb)]) return byTmdb[String(r.tmdb)];
             const names = [r.title].concat(r.titlesEs || []);
             for (const n of names) {
-              const c = byTitle[norm3(n)];
+              const c = byTitle[norm4(n)];
               if (!c) continue;
               const m = c.filter((i) => !i.year || !r.year || Math.abs(i.year - r.year) <= 1)[0];
               if (m) return m;
@@ -5021,10 +5357,10 @@
       })), grid));
       let pool = null;
       const loadPool = () => pool || (pool = Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => a.concat(b)));
-      const norm3 = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const norm4 = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
       const run = debounce(() => __async(null, null, function* () {
         searchQ = input.value;
-        const q = norm3(input.value.trim());
+        const q = norm4(input.value.trim());
         grid.innerHTML = "";
         if (q.length < 2) {
           grid.appendChild(h("p", { class: "muted" }, "Escribe al menos 2 letras."));
@@ -5034,7 +5370,7 @@
         try {
           const all = yield loadPool();
           if (searchQ !== input.value) return;
-          const res = applyFilter(all.filter((i) => norm3(i.title).indexOf(q) >= 0), filt, profile).slice(0, 150);
+          const res = applyFilter(all.filter((i) => norm4(i.title).indexOf(q) >= 0), filt, profile).slice(0, 150);
           if (!res.length) {
             grid.innerHTML = "";
             grid.appendChild(h("p", { class: "muted" }, "No se encontr\xF3 nada."));
