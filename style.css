@@ -840,3 +840,14 @@ html.touch .p-skip, html.touch .p-next { right: 1rem; bottom: 7.5rem; }
 .p-skip, .p-next { bottom: 6rem; transition: bottom .2s; }
 .p-overlay.show ~ .p-skip, .p-overlay.show ~ .p-next { bottom: 12.5rem; }
 html.touch .p-overlay.show ~ .p-skip, html.touch .p-overlay.show ~ .p-next { bottom: 10rem; }
+.ep-row .ep-upto { flex: none; justify-content: center; opacity: .85; }
+html.touch .ep-row { flex-wrap: wrap; }
+html.touch .ep-row .episode { flex-basis: 100%; }
+
+/* Elegir varias en el catálogo */
+.sel-bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: 0 0 .8rem; }
+.sel-count { font-weight: 600; margin-right: .4rem; }
+.grid.picking .card { position: relative; }
+.grid.picking .card::after { content: ''; position: absolute; top: .6rem; right: .6rem; width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid #fff; background: rgba(0,0,0,.35); box-shadow: 0 .2rem .6rem rgba(0,0,0,.4); }
+.grid.picking .card.picked::after { content: '✓'; background: var(--accent); border-color: var(--accent); color: #1b1b1f; font-weight: 800; font-size: 1.3rem; line-height: 2rem; text-align: center; }
+.grid.picking .card.picked .poster, .grid.picking .card.picked img { outline: 4px solid var(--accent); outline-offset: -4px; }

@@ -3119,7 +3119,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796665242 : 0;
+  var built = true ? 1796665378 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -4775,6 +4775,36 @@
       const fresh = keys.filter((k) => !before[k]);
       if (fresh.length) S.setSeen(profile.id, fresh, true);
       return fresh.length > 0;
+    });
+  }
+  function markMany(profile, items2, on, epsOf) {
+    return __async(this, null, function* () {
+      const jobs = [];
+      for (const it of items2) {
+        let eps = null;
+        if (it.kind === "series" && epsOf) {
+          try {
+            eps = yield epsOf(it);
+          } catch (e) {
+            eps = null;
+          }
+          if (eps && eps.length) setSeenAll(profile, eps.map((e) => epKey(it, e)), on);
+        }
+        setSeenAll(profile, [it.key], on);
+        if (on) dropProgress(profile, it.key);
+        jobs.push(() => setWatched(profile, it, it.kind === "series" && eps && eps.length ? eps : null, on));
+      }
+      let sent = 0;
+      let failed = 0;
+      for (let i = 0; i < jobs.length; i += 4) {
+        const r = yield Promise.all(jobs.slice(i, i + 4).map((j) => j().then((n2) => n2, () => -1)));
+        r.forEach((n2) => {
+          if (n2 > 0) sent++;
+          else if (n2 < 0) failed++;
+        });
+      }
+      const n = items2.length;
+      toast((n === 1 ? "1 t\xEDtulo marcado" : n + " t\xEDtulos marcados") + (on ? " como vistos" : " como no vistos") + (sent ? " \xB7 guardado en Trakt" : "") + (failed ? " \xB7 Trakt no respondi\xF3 en " + failed : ""));
     });
   }
 
@@ -6980,6 +7010,23 @@
     function seasonKeys() {
       return Object.keys(seasons || {}).sort((a, b) => +a - +b);
     }
+    function seenUpTo(ep) {
+      const all = allEpisodes().filter((e) => e.season > 0 || ep.season === 0);
+      const i = all.findIndex((e) => String(e.id) === String(ep.id));
+      if (i < 0) return;
+      const todo = all.slice(0, i + 1).filter((e) => !isEpSeen(profile, item, e));
+      markEpisodes(profile, item, todo.length ? todo : [ep], allEpisodes(), true, "hasta T" + ep.season + " E" + ep.num);
+      const next = all[i + 1];
+      if (next && !isEpSeen(profile, item, next)) {
+        const pr = S.progress(profile.id)[item.key] || {};
+        S.setProgress(profile.id, item.key, { item, ep: next, t: 0, d: 0, ts: Date.now(), seen: pr.seen || {} });
+      }
+      drawEpisodes();
+      drawSeasons();
+      drawActions();
+      const f = epBox.querySelector('[data-fid="epseen' + ep.id + '"]');
+      if (f) focusEl(f);
+    }
     function allEpisodes() {
       const out = [];
       seasonKeys().forEach((k) => (seasons[k] || []).forEach((e) => out.push(epData(e, k))));
@@ -7066,7 +7113,9 @@
             drawEpisodes();
             drawSeasons();
             drawActions();
-          } }, icon(isSeenEp ? "seen" : "check"), isSeenEp ? "Visto" : "Marcar")
+          } }, icon(isSeenEp ? "seen" : "check"), isSeenEp ? "Visto" : "Marcar"),
+          // Este y todos los anteriores (para series que ya se iban viendo antes)
+          isSeenEp ? null : h("button", { class: "chip ep-upto", f: "epupto" + ep.id, title: "Marcar como vistos este cap\xEDtulo y todos los anteriores", onclick: () => seenUpTo(ep) }, "Visto hasta aqu\xED")
         ));
       });
       if (had) {
@@ -8677,7 +8726,84 @@
             natural: "added"
           }
         });
-        content.appendChild(h("div", { class: "browse" }, catList, h("div", { class: "browse-main" }, bar, grid)));
+        const pick = { on: false, sel: {} };
+        let shown = [];
+        const selBar = h("div", { class: "sel-bar" });
+        const picked = () => Object.keys(pick.sel).map((k) => pick.sel[k]);
+        const paintCard = (c) => c.classList.toggle("picked", !!pick.sel[c.getAttribute("data-fid").slice(2)]);
+        const paintCards = () => Array.prototype.forEach.call(grid.querySelectorAll('.card[data-fid^="g:"]'), paintCard);
+        function drawSel(focusFid) {
+          selBar.innerHTML = "";
+          grid.classList.toggle("picking", pick.on);
+          if (!pick.on) {
+            selBar.appendChild(h("button", { class: "chip small", f: "sel-start", title: "Elegir varias para marcarlas como vistas", onclick: () => {
+              pick.on = true;
+              pick.sel = {};
+              drawSel();
+              const f = grid.querySelector("[data-f]");
+              if (f) focusEl(f);
+            } }, icon("check"), "Seleccionar varias"));
+          } else {
+            const n = picked().length;
+            const all = shown.length > 0 && shown.every((i) => pick.sel[i.key]);
+            selBar.appendChild(h("span", { class: "sel-count" }, n ? n === 1 ? "1 elegida" : n + " elegidas" : "Pulsa en las " + (kind === "movie" ? "pel\xEDculas" : "series") + " para elegirlas"));
+            selBar.appendChild(h("button", { class: "chip small", f: "sel-all", onclick: () => {
+              shown.forEach((i) => {
+                if (all) delete pick.sel[i.key];
+                else pick.sel[i.key] = i;
+              });
+              paintCards();
+              drawSel("sel-all");
+            } }, all ? "Ninguna" : "Elegir todas"));
+            if (n) {
+              selBar.appendChild(h("button", { class: "chip small on", f: "sel-seen", onclick: () => markPicked(true) }, icon("seen"), "Marcar vistas"));
+              selBar.appendChild(h("button", { class: "chip small", f: "sel-unseen", onclick: () => markPicked(false) }, "Marcar no vistas"));
+            }
+            selBar.appendChild(h("button", { class: "chip small", f: "sel-cancel", onclick: () => {
+              pick.on = false;
+              pick.sel = {};
+              paintCards();
+              drawSel("sel-start");
+            } }, "Cancelar"));
+          }
+          if (focusFid) {
+            const t = selBar.querySelector('[data-fid="' + focusFid + '"]');
+            if (t) focusEl(t);
+          }
+        }
+        function markPicked(on) {
+          const list = picked();
+          const n = list.length;
+          const go = () => {
+            pick.on = false;
+            pick.sel = {};
+            paintCards();
+            drawSel("sel-start");
+            markMany(profile, list, on, (it) => seriesInfo(it.id).then((d) => {
+              const eps = [];
+              Object.keys(d.seasons).forEach((k) => d.seasons[k].forEach((e) => eps.push({ id: e.id, season: +(e.season || k), num: +e.episode_num || 0 })));
+              return eps;
+            })).then(() => refreshSeenBadges(content));
+            refreshSeenBadges(content);
+          };
+          if (n > 1) confirmBox("\xBFMarcar " + n + " " + (kind === "movie" ? "pel\xEDculas" : "series") + " como " + (on ? "vistas" : "no vistas") + "?", "Marcar", go);
+          else go();
+        }
+        const openOrPick = (i) => {
+          if (!pick.on) return open(i);
+          if (pick.sel[i.key]) delete pick.sel[i.key];
+          else pick.sel[i.key] = i;
+          const c = grid.querySelector('[data-fid="g:' + i.key + '"]');
+          if (c) paintCard(c);
+          const f = document.activeElement && document.activeElement.getAttribute("data-fid");
+          drawSel();
+          if (f) {
+            const t = grid.querySelector('[data-fid="' + f + '"]');
+            if (t) focusEl(t);
+          }
+        };
+        drawSel();
+        content.appendChild(h("div", { class: "browse" }, catList, h("div", { class: "browse-main" }, bar, selBar, grid)));
         let cats;
         try {
           cats = yield src.categories(kind);
@@ -8725,7 +8851,9 @@
             if (!list.length) {
               grid.innerHTML = "";
               grid.appendChild(h("p", { class: "muted filter-empty" }, isActive(filt) ? "No hay nada con estos filtros." : "No hay nada aqu\xED todav\xEDa."));
-            } else fillGrid(grid, list, open);
+            } else fillGrid(grid, list, openOrPick, null, paintCard);
+            shown = list;
+            if (pick.on) drawSel();
             if (moveFocus) {
               const f = grid.querySelector("[data-f]");
               if (f) focusEl(f);
@@ -9151,7 +9279,7 @@
       }
     };
   }
-  function fillGrid(grid, list, onClick, scroller) {
+  function fillGrid(grid, list, onClick, scroller, decorate) {
     grid.innerHTML = "";
     const inner = h("div", { class: "grid-inner" });
     grid.appendChild(inner);
@@ -9160,6 +9288,7 @@
       list.slice(n, n + CHUNK).forEach((i, k) => {
         const c = card(i, onClick, { fid: "g:" + i.key });
         c.setAttribute("data-i", n + k);
+        if (decorate) decorate(c, i);
         inner.appendChild(c);
       });
       n = Math.min(list.length, n + CHUNK);
