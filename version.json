@@ -1,1 +1,8 @@
-{"web": 1796645995, "android": 4, "minAndroid": 2, "apk": "MiCine.apk", "notes": "Idioma de películas y series: español de España por defecto (castellano antes que latino) o inglés, con subtítulos automáticos, en español, en inglés o sin ellos; se cambia durante la película con ▼ o el botón Idioma. Fecha de estreno en las tarjetas y en la ficha. Arreglado el scroll en Películas, Series, perfiles y ventanas del móvil", "date": "2026-12-07T12:19:55.000Z"}
+{
+  "web": 1796646116,
+  "android": 4,
+  "minAndroid": 2,
+  "apk": "MiCine.apk",
+  "notes": "Desde el botón del perfil se puede volver atrás al perfil en el que estabas. Los Ajustes completos piden el PIN del administrador (también desde el perfil del administrador)",
+  "date": "2026-12-07T12:21:56.000Z"
+}

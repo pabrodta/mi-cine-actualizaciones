@@ -2739,7 +2739,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796640812 : 0;
+  var built = true ? 1796645995 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -4005,12 +4005,13 @@
   }
 
   // src/screens/profiles.js
-  function ProfilesScreen() {
+  function ProfilesScreen(opts) {
     let editing = false;
     const s = {
       theme: "adult",
       rerender: true,
       isProfiles: true,
+      canBack: !!(opts && opts.canBack),
       // Al volver aquí, si hay una versión nueva descargada, se estrena
       onShow() {
         applyIfReady();
@@ -5906,8 +5907,9 @@
   }
 
   // src/screens/settings.js
-  function SettingsScreen(focusFid, profile) {
-    const limited = !!profile && !S.isAdmin(profile);
+  function SettingsScreen(focusFid, profile, opts) {
+    opts = opts || {};
+    const limited = !!profile && !S.isAdmin(profile) && !opts.admin;
     const s = {
       theme: "adult",
       focusFirst: focusFid ? '[data-fid="' + focusFid + '"]' : null,
@@ -5929,7 +5931,7 @@
             h("h2", null, "Actualizaciones"),
             updateBox(),
             enabled() ? h("h2", null, "Cuenta de familia") : null,
-            familySection((fid) => replace(SettingsScreen(fid, profile)), profile),
+            familySection((fid) => replace(SettingsScreen(fid, profile, opts)), opts.admin ? null : profile),
             h("h2", null, "Apariencia"),
             h(
               "div",
@@ -5939,7 +5941,7 @@
                 { class: "theme-card t-" + id + (S.theme() === id ? " on" : ""), f: "theme-" + id, onclick: () => {
                   S.setTheme(id);
                   applyTheme();
-                  replace(SettingsScreen("theme-" + id, profile));
+                  replace(SettingsScreen("theme-" + id, profile, opts));
                 } },
                 h("div", { class: "theme-preview" }, h("i"), h("i"), h("i")),
                 h("div", { class: "theme-name" }, name, S.theme() === id ? "  \u2713" : ""),
@@ -5955,7 +5957,7 @@
               S.pin() ? h("button", { class: "btn", f: "pin-off", onclick: () => confirmBox("\xBFQuitar el PIN de padres?", "Quitar", () => {
                 S.setPin("");
                 toast("PIN quitado");
-                replace(SettingsScreen(curFid(), profile));
+                replace(SettingsScreen(curFid(), profile, opts));
               }) }, "Quitar PIN") : null
             ),
             profile && S.isAdmin(profile) ? ownPinBox() : null,
@@ -6027,7 +6029,7 @@
                 c.traktSecret = traktSecret.value.trim();
                 S.setCfg(c);
                 toast(c.traktId ? "Datos de Trakt guardados" : "Trakt desactivado");
-                replace(SettingsScreen(curFid(), profile));
+                replace(SettingsScreen(curFid(), profile, opts));
               } }, "Guardar datos de Trakt")
             ),
             traktReady() ? traktBox() : null,
@@ -6054,9 +6056,10 @@
           { class: "form" },
           h("h1", { class: "title" }, "Ajustes de " + me.name),
           h("p", { class: "muted" }, "Los ajustes avanzados (servidor, Trakt, perfiles, filtros) solo los puede cambiar " + ((S.admin() || {}).name || "el superadministrador") + "."),
+          h("div", { class: "btns" }, h("button", { class: "btn", f: "adm-settings", onclick: () => guard(() => replace(SettingsScreen(null, profile, { admin: true }))) }, "Ajustes de administrador (pide su PIN)")),
           familyStatus(),
           linked() && !me.kids ? h("h2", null, "Aparatos") : null,
-          linked() && !me.kids ? familySection((fid) => replace(SettingsScreen(fid, profile)), me) : null,
+          linked() && !me.kids ? familySection((fid) => replace(SettingsScreen(fid, profile, opts)), me) : null,
           h("h2", null, "Actualizaciones"),
           updateBox(),
           h("h2", null, "Tu PIN"),
@@ -6069,13 +6072,13 @@
                 if (a !== b) return toast("Los PIN no coinciden");
                 S.setProfilePin(me, a);
                 toast("PIN guardado");
-                replace(SettingsScreen("my-pin", profile));
+                replace(SettingsScreen("my-pin", profile, opts));
               }, { check: false });
             }, { check: false }) }, me.pin ? "Cambiar mi PIN" : "Poner mi PIN"),
             me.pin ? h("button", { class: "btn", f: "my-pin-off", onclick: () => confirmBox("\xBFQuitar tu PIN?", "Quitar", () => {
               S.setProfilePin(me, "");
               toast("PIN quitado");
-              replace(SettingsScreen("my-pin", profile));
+              replace(SettingsScreen("my-pin", profile, opts));
             }) }, "Quitar mi PIN") : null
           ),
           h("h2", null, "Idioma de pel\xEDculas y series"),
@@ -6085,7 +6088,7 @@
           }),
           h("h2", null, "A\xF1o de nacimiento"),
           h("p", { class: "muted" }, me.born ? "Naciste en " + me.born + ". Se usa para la fila de Nostalgia." : "Ponlo para ver la fila de Nostalgia con lo que ve\xEDas de peque\xF1o."),
-          h("div", { class: "btns" }, h("button", { class: "btn", f: "my-born", onclick: () => askBirthYear(me, () => replace(SettingsScreen("my-born", profile))) }, me.born ? "Cambiar (" + me.born + ")" : "Poner a\xF1o")),
+          h("div", { class: "btns" }, h("button", { class: "btn", f: "my-born", onclick: () => askBirthYear(me, () => replace(SettingsScreen("my-born", profile, opts))) }, me.born ? "Cambiar (" + me.born + ")" : "Poner a\xF1o")),
           tr ? h("h2", null, "Tu cuenta de Trakt") : null,
           tr ? h(
             "div",
@@ -6094,7 +6097,7 @@
             h("div", { class: "trakt-name" }, me.name, h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")),
             acc ? h("button", { class: "btn", f: "tr-" + me.id, onclick: () => confirmBox("\xBFDesconectar tu Trakt?", "Desconectar", () => __async(null, null, function* () {
               yield unlink2(me);
-              replace(SettingsScreen(curFid(), profile));
+              replace(SettingsScreen(curFid(), profile, opts));
             })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + me.id, onclick: () => linkTrakt(me) }, "Conectar mi Trakt")
           ) : null
         )
@@ -6172,7 +6175,7 @@
             ),
             acc ? h("button", { class: "btn", f: "tr-shared", onclick: () => confirmBox("\xBFDesconectar la cuenta de Trakt?", "Desconectar", () => __async(null, null, function* () {
               yield unlink2(null);
-              replace(SettingsScreen(curFid(), profile));
+              replace(SettingsScreen(curFid(), profile, opts));
             })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-shared", onclick: () => linkTrakt(null) }, "Conectar")
           ),
           acc ? h("p", { class: "muted small trakt-hint" }, "Elige qu\xE9 perfiles guardan lo que ven en esta cuenta:") : null,
@@ -6185,7 +6188,7 @@
               h("div", { class: "trakt-name" }, p.name),
               h("button", { class: "chip" + (on ? " on" : ""), f: "tro-" + p.id, onclick: () => {
                 setProfileOff(p, on);
-                replace(SettingsScreen(curFid(), profile));
+                replace(SettingsScreen(curFid(), profile, opts));
               } }, on ? "Se guarda" : "No se guarda")
             );
           }) : null
@@ -6212,7 +6215,7 @@
               ),
               a ? h("button", { class: "btn", f: "tr-" + p.id, onclick: () => confirmBox("\xBFDesconectar Trakt de " + p.name + "?", "Desconectar", () => __async(null, null, function* () {
                 yield unlink2(p);
-                replace(SettingsScreen(curFid(), profile));
+                replace(SettingsScreen(curFid(), profile, opts));
               })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + p.id, onclick: () => linkTrakt(p) }, "Conectar su cuenta")
             ),
             kidsInAdult(p).length ? h("p", { class: "err small" }, "Ojo: lo que ve " + p.name + " se guarda en la cuenta de " + kidsInAdult(p).map((x) => x.name).join(" y ") + ", as\xED que a " + (kidsInAdult(p).length > 1 ? "ellos" : kidsInAdult(p)[0].name) + " le saldr\xE1n recomendaciones infantiles. Mejor conecta aqu\xED una cuenta de Trakt para los ni\xF1os y quita esa marca.") : null,
@@ -6224,7 +6227,7 @@
                 const on = use.indexOf(o.id) >= 0;
                 return h("button", { class: "chip small" + (on ? " on" : ""), f: "tru-" + p.id + "-" + o.id, onclick: () => {
                   toggleUse(p, o.id);
-                  replace(SettingsScreen(curFid(), profile));
+                  replace(SettingsScreen(curFid(), profile, opts));
                 } }, on ? "\u2713 " + o.name : o.name);
               })
             ) : null
@@ -6237,7 +6240,7 @@
       if (mode() === m) return;
       setMode(m);
       toast(m === "shared" ? "Todos los perfiles usar\xE1n la misma cuenta" : "Cada perfil usar\xE1 su propia cuenta");
-      replace(SettingsScreen(curFid(), profile));
+      replace(SettingsScreen(curFid(), profile, opts));
     }
     function linkTrakt(p) {
       return __async(this, null, function* () {
@@ -6272,7 +6275,7 @@
               closeModal();
               const fid = p ? "tr-" + p.id : "tr-shared";
               toast(p ? p.name + " ya est\xE1 conectado a Trakt" : "Cuenta de Trakt conectada");
-              replace(SettingsScreen(fid, profile));
+              replace(SettingsScreen(fid, profile, opts));
               return;
             }
           } catch (e) {
@@ -6302,13 +6305,13 @@
               if (a !== b) return toast("Los PIN no coinciden");
               S.setProfilePin(me, a);
               toast("PIN de tu perfil guardado");
-              replace(SettingsScreen("own-pin", profile));
+              replace(SettingsScreen("own-pin", profile, opts));
             }, { check: false });
           }, { check: false }) }, me.pin ? "Cambiar PIN de mi perfil" : "Poner PIN propio a mi perfil"),
           me.pin ? h("button", { class: "btn", f: "own-pin-off", onclick: () => {
             S.setProfilePin(me, "");
             toast("Tu perfil vuelve a usar el PIN del administrador");
-            replace(SettingsScreen("own-pin", profile));
+            replace(SettingsScreen("own-pin", profile, opts));
           } }, "Quitar PIN propio") : null
         )
       );
@@ -6316,7 +6319,7 @@
     function groupsBox() {
       const gs = S.groups();
       const dev = S.devGroup();
-      const again = (fid) => replace(SettingsScreen(fid, profile));
+      const again = (fid) => replace(SettingsScreen(fid, profile, opts));
       const box = h(
         "div",
         { class: "groups-box" },
@@ -6369,7 +6372,7 @@
           if (first !== second) return toast("Los PIN no coinciden");
           S.setPin(first);
           toast("PIN guardado");
-          replace(SettingsScreen(curFid(), profile));
+          replace(SettingsScreen(curFid(), profile, opts));
         }, { check: false });
       }, { check: false });
     }
@@ -6753,6 +6756,10 @@
 
   // src/screens/home.js
   var ROW_MAX = 40;
+  function openSettings(profile) {
+    if (S.isAdmin(profile)) guard(() => push2(SettingsScreen(null, profile)));
+    else push2(SettingsScreen(null, profile));
+  }
   var CHUNK = 48;
   function Source(profile, kidsData) {
     const kids = !!profile.kids;
@@ -6828,8 +6835,8 @@
           h("div", { class: "spacer" }),
           h("button", { class: "tab search-btn" + (tab === "search" ? " on" : ""), f: "tab-search", title: "Buscar", onclick: () => setTab("search") }, icon("search"), h("span", null, "Buscar")),
           !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-layout", title: "Ordenar inicio", onclick: () => push2(HomeLayoutScreen(profile)) }, icon("sliders")) : null,
-          !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-settings", title: "Ajustes", onclick: () => push2(SettingsScreen(null, profile)) }, icon("gear")) : null,
-          h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles() }, avatar(profile), h("span", null, profile.name))
+          !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-settings", title: "Ajustes", onclick: () => openSettings(profile) }, icon("gear")) : null,
+          h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles(true) }, avatar(profile), h("span", null, profile.name))
         );
         s.bar = bar;
         setSeenCheck(seenCheck);
@@ -7527,11 +7534,11 @@
         }) : null,
         !profile.kids ? item("settings", "gear", "Ajustes", () => {
           closeModal();
-          push2(SettingsScreen(null, profile));
+          openSettings(profile);
         }) : null,
         item("profiles", "person", "Cambiar de perfil", () => {
           closeModal();
-          goProfiles();
+          goProfiles(true);
         })
       );
       openModal(body, { cls: "drawer-bg", focus: '[data-fid="dr-' + (["home", "search", "movie", "series", "lists"].indexOf(tab) >= 0 ? tab : "home") + '"]', onClose: () => {
@@ -7860,10 +7867,12 @@
   }
 
   // src/main.js
-  function goProfiles() {
+  function goProfiles(fromHome) {
     if (applyIfReady()) return;
     S.ensureAdmin();
-    reset(ProfilesScreen());
+    const cur = current();
+    if (fromHome && cur && cur.isHome) push2(ProfilesScreen({ canBack: true }));
+    else reset(ProfilesScreen());
     if (linked()) push().catch(() => {
     }).then(() => pull()).catch(() => {
     });
@@ -7979,6 +7988,8 @@
     });
   }
   function openProfile(p) {
+    const cur = current();
+    if (cur && cur.isProfiles && cur.canBack) reset(ProfilesScreen());
     if (!p.kids) return push2(HomeScreen(p, null));
     push2(KidsPrepScreen(p));
   }
@@ -8115,7 +8126,10 @@
     onRemoteChange((keys) => {
       if (keys.indexOf("mc.cfg") >= 0 && S.cfg()) setConfig(S.cfg());
       const scr = current();
-      if (scr && scr.isProfiles && keys.some((k) => /^mc\.(profiles|pin|theme)$/.test(k))) goProfiles();
+      if (scr && scr.isProfiles && keys.some((k) => /^mc\.(profiles|pin|theme)$/.test(k))) {
+        if (scr.canBack) replace(ProfilesScreen({ canBack: true }));
+        else goProfiles();
+      }
     });
     startAuto(() => {
       const scr = current();
