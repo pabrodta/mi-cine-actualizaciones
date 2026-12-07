@@ -926,7 +926,7 @@
   // src/log.js
   var KEY2 = "mc.log";
   var MAX = 150;
-  var version = true ? 1796680561 : 0;
+  var version = true ? 1796680643 : 0;
   var uploader = null;
   var upT = null;
   var where = () => "";
@@ -1570,13 +1570,16 @@
       const ch = src && opt.pref ? choose(src.MediaStreams, opt.pref, opt.pick) : null;
       const exo = native && exoPlayer();
       const exoTx = exo && src && (!src.SupportsDirectPlay || !!opt.forceTranscode || !!(ch && ch.audio && !audioOk(profileFor(native, mb), ch.audio)));
+      const legacy = native && !exo;
+      const audioNow = ch && ch.audio ? ch.audio : src ? (src.MediaStreams || []).filter((x) => x.Type === "Audio" && x.IsDefault)[0] || (src.MediaStreams || []).filter((x) => x.Type === "Audio")[0] : null;
+      const legTx = legacy && src && (!src.SupportsDirectPlay || !!(audioNow && !audioOk(profileFor(native, mb), audioNow)));
       const otherAudio = (!exo || exoTx) && !!(ch && ch.audio && ch.defAudio && ch.audio.Index !== ch.defAudio.Index);
       const burn = (!exo || exoTx) && !!(ch && ch.sub && !ch.textSub);
       const tooBig = !!(mb && src && (!src.Bitrate || src.Bitrate > mb));
       const force = !!opt.forceTranscode;
-      if (src && (otherAudio || burn || tooBig || force || exoTx)) {
+      if (src && (otherAudio || burn || tooBig || force || exoTx || legTx)) {
         try {
-          const d2 = yield info2("&MediaSourceId=" + enc(src.Id) + (ch && ch.audio ? "&AudioStreamIndex=" + ch.audio.Index : "") + (burn ? "&SubtitleStreamIndex=" + ch.sub.Index : "") + "&EnableDirectPlay=false&EnableDirectStream=false");
+          const d2 = yield info2("&MediaSourceId=" + enc(src.Id) + (ch && ch.audio ? "&AudioStreamIndex=" + ch.audio.Index : audioNow && legTx ? "&AudioStreamIndex=" + audioNow.Index : "") + (burn ? "&SubtitleStreamIndex=" + ch.sub.Index : "") + "&EnableDirectPlay=false&EnableDirectStream=false");
           const s2 = d2 && d2.MediaSources && d2.MediaSources[0];
           if (s2 && s2.TranscodingUrl) {
             url = serverBase() + "/emby" + (s2.TranscodingUrl.charAt(0) === "/" ? "" : "/") + s2.TranscodingUrl.replace(/^\/emby/i, "");
@@ -4141,7 +4144,7 @@
   var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796680561 : 0;
+  var built = true ? 1796680643 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -7436,6 +7439,8 @@
               info: canQ ? streamInfo(r) : "",
               matchRate: matchRate(),
               capsText: capsText(),
+              // Reproductor antiguo: si no puede con el archivo, vuelve y se pide adaptado (una sola vez)
+              retry: !forceTx && !r.transcoding,
               // Reproductor nuevo: pistas del archivo para cambiarlas al momento
               direct: !!r.tracks,
               audio: r.tracks ? r.tracks.audio : null,
@@ -7489,7 +7494,7 @@
           return again("Cambiando la calidad\u2026");
         }
         if (x.lower && info2 && stepDown(info2.bitrate)) return again("Bajando la calidad a " + qualityLabel(maxBitrate()) + "\u2026");
-        if (x.fallback && !forceTx) {
+        if ((x.fallback || x.error && /^MediaPlayer/.test(x.error) && !(info2 && info2.transcoding)) && !forceTx) {
           save2(pos, dur, false);
           msg.textContent = "Pidiendo una versi\xF3n adaptada a este aparato\u2026";
           setTimeout(() => {
