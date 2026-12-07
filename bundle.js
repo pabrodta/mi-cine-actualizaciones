@@ -926,7 +926,7 @@
   // src/log.js
   var KEY2 = "mc.log";
   var MAX = 150;
-  var version = true ? 1796678331 : 0;
+  var version = true ? 1796679289 : 0;
   var uploader = null;
   var upT = null;
   var where = () => "";
@@ -4133,7 +4133,7 @@
   var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796678331 : 0;
+  var built = true ? 1796679289 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -5428,6 +5428,7 @@
   // src/layout.js
   var SECTIONS = {
     cont: "Seguir viendo",
+    again: "Vistos recientemente",
     new: "Estrenos",
     rec: "Recomendado para ti",
     xmas: "Pel\xEDculas de Navidad",
@@ -5442,6 +5443,7 @@
   };
   var DEFAULT = [
     { id: "cont", on: true },
+    { id: "again", on: true },
     { id: "rec", on: true },
     { id: "xmas", on: true },
     { id: "mine", on: true },
@@ -5454,7 +5456,7 @@
     { id: "cats", on: true },
     { id: "hero", on: false }
   ];
-  var LAYOUT_V = 5;
+  var LAYOUT_V = 6;
   function getLayout(p) {
     const fresh = S.profile(p.id) || p;
     const saved = (fresh.home || []).filter((s) => SECTIONS[s.id]);
@@ -5483,6 +5485,10 @@
       const t = out.findIndex((s) => s.id === "taste");
       const c = out.findIndex((s) => s.id === "cats");
       out.splice(t >= 0 ? t + 1 : c >= 0 ? c : out.length, 0, { id: "nostalgia", on: true });
+    }
+    if (saved.length && v < 6 && !out.some((s) => s.id === "again")) {
+      const c = out.findIndex((s) => s.id === "cont");
+      out.splice(c >= 0 ? c + 1 : 0, 0, { id: "again", on: true });
     }
     DEFAULT.forEach((d) => {
       if (!out.some((s) => s.id === d.id)) out.push({ id: d.id, on: d.on });
@@ -8318,7 +8324,8 @@
   }
 
   // src/screens/detail.js
-  function DetailScreen(profile, item) {
+  function DetailScreen(profile, item, opts) {
+    opts = opts || {};
     let info2 = null;
     let seasons = null;
     let season = null;
@@ -8387,7 +8394,7 @@
             info2 = d.info;
             seasons = d.seasons;
             const keys = Object.keys(seasons).sort((a, b) => +a - +b);
-            const prog = S.progress(profile.id)[item.key];
+            const prog = progress();
             season = prog && prog.ep && seasons[prog.ep.season] ? String(prog.ep.season) : keys[0];
             drawSeasons();
             drawEpisodes();
@@ -8585,16 +8592,42 @@
       const e = keys.length && seasons[keys[0]][0];
       return e ? epData(e, keys[0]) : null;
     }
+    function progress() {
+      let best = S.progress(profile.id)[item.key] ? Object.assign({ pid: profile.id }, S.progress(profile.id)[item.key]) : null;
+      S.groupsOf(profile.id).forEach((g) => {
+        const e = S.progress(g.id)[item.key];
+        if (e && (!best || (e.ts || 0) > (best.ts || 0))) best = Object.assign({ pid: g.id, with: g.name }, e);
+      });
+      if (!best && opts.resume && S.progress(opts.resume.pid || profile.id)[item.key]) best = opts.resume;
+      return best;
+    }
+    function resumeInfo(prog) {
+      if (!prog || !prog.d || !prog.t) return null;
+      const left = Math.max(0, Math.round((prog.d - prog.t) / 60));
+      const what = prog.ep ? "T" + prog.ep.season + " E" + prog.ep.num + (prog.ep.title ? " \xB7 " + prog.ep.title : "") + " \xB7 " : "";
+      return h(
+        "div",
+        { class: "resume-info" },
+        h("div", { class: "pbar" }, h("i", { style: { width: Math.min(100, prog.t / prog.d * 100) + "%" } })),
+        h("div", { class: "muted small" }, what + "Visto " + fmtTime(prog.t) + " de " + fmtTime(prog.d) + " \xB7 " + (left ? "quedan " + fmtMin(left * 60) : "casi al final") + (prog.with ? " \xB7 con " + prog.with : ""))
+      );
+    }
+    function forget(prog) {
+      S.setProgress(prog.pid || profile.id, item.key, null);
+      toast("Quitado de Seguir viendo");
+      drawActions();
+    }
     function drawActions() {
       const had = actions.contains(document.activeElement) && document.activeElement.getAttribute("data-fid");
       actions.innerHTML = "";
-      const prog = S.progress(profile.id)[item.key];
+      const prog = progress();
       if (item.kind === "movie") {
+        const again = !prog && isSeen(profile, item);
         actions.appendChild(h(
           "button",
           { class: "btn primary big", f: "play", onclick: () => push2(PlayerScreen(profile, item, null, prog ? prog.t : 0)) },
-          icon("play"),
-          prog ? "Continuar (" + fmtTime(prog.t) + ")" : "Ver pel\xEDcula"
+          icon(again ? "restart" : "play"),
+          prog ? "Continuar (" + fmtTime(prog.t) + ")" : again ? "Ver otra vez" : "Ver pel\xEDcula"
         ));
         if (prog) actions.appendChild(h("button", { class: "btn", f: "restart", onclick: () => push2(PlayerScreen(profile, item, null, 0)) }, icon("restart"), "Desde el principio"));
       } else {
@@ -8603,9 +8636,12 @@
           const target = ep || firstEpisode();
           if (!target) return toast("Cargando episodios\u2026");
           push2(PlayerScreen(profile, item, target, ep ? prog.t : 0));
-        } }, icon("play"), ep ? "Continuar T" + ep.season + " E" + ep.num : "Ver desde el episodio 1"));
+        } }, icon("play"), ep ? (prog.t > 15 ? "Continuar T" : "Ver T") + ep.season + " E" + ep.num : "Ver desde el episodio 1"));
+        if (ep && prog.t > 15) actions.appendChild(h("button", { class: "btn", f: "restart", onclick: () => push2(PlayerScreen(profile, item, ep, 0)) }, icon("restart"), "Episodio desde el principio"));
         if (ep) markers(item, ep);
       }
+      const ri = resumeInfo(prog);
+      if (ri) actions.appendChild(ri);
       if (castAvailable()) {
         const tv = !document.documentElement.classList.contains("touch");
         actions.appendChild(h("button", { class: "btn", f: "cast", title: "Ver en otro aparato", onclick: () => {
@@ -8645,6 +8681,7 @@
         icon("listAdd"),
         others ? "Listas (" + others + ")" : "Listas"
       ));
+      if (prog) actions.appendChild(h("button", { class: "btn", f: "forget", title: "Quitar de Seguir viendo", onclick: () => forget(prog) }, icon("close"), "Quitar de Seguir viendo"));
       if (!profile.kids) {
         const kids = S.profiles().filter((p) => p.kids);
         if (kids.length && needsCheck(item)) {
@@ -9371,11 +9408,11 @@
     function contEntries() {
       const by = {};
       const prog = S.progress(profile.id);
-      Object.keys(prog).forEach((k) => by[k] = prog[k]);
+      Object.keys(prog).forEach((k) => by[k] = Object.assign({ pid: profile.id }, prog[k]));
       S.groupsOf(profile.id).forEach((g) => {
         const gp = S.progress(g.id);
         Object.keys(gp).forEach((k) => {
-          if (!by[k] || (gp[k].ts || 0) > (by[k].ts || 0)) by[k] = Object.assign({}, gp[k], { with: g.name });
+          if (!by[k] || (gp[k].ts || 0) > (by[k].ts || 0)) by[k] = Object.assign({}, gp[k], { with: g.name, pid: g.id });
         });
       });
       return Object.keys(by).map((k) => by[k]).filter((e) => e.item && src.allowed(e.item)).sort((a, b) => b.ts - a.ts);
@@ -9389,12 +9426,58 @@
         sortable: false,
         card: (i) => {
           const e = byKey[i.key];
-          return card(i, () => push2(PlayerScreen(profile, e.item, e.ep, e.t)), {
+          return card(i, () => push2(DetailScreen(profile, e.item, { resume: e })), {
             fid: "cont:" + i.key,
             progress: e.d ? e.t / e.d : 0,
             sub: [e.with ? "Con " + e.with : null, e.ep ? "T" + e.ep.season + " \xB7 E" + e.ep.num : null].filter(Boolean).join(" \xB7 ") || null
           });
         }
+      });
+    }
+    const ago2 = (ts) => {
+      const d = Math.floor(((/* @__PURE__ */ new Date()).setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / 864e5);
+      return d <= 0 ? "Hoy" : d === 1 ? "Ayer" : d < 7 ? "Hace " + d + " d\xEDas" : d < 14 ? "Hace una semana" : d < 60 ? "Hace " + Math.round(d / 7) + " semanas" : "Hace " + Math.round(d / 30) + " meses";
+    };
+    function againRow() {
+      return __async(this, null, function* () {
+        const pids2 = [profile.id].concat(S.groupsOf(profile.id).map((g) => g.id));
+        const latest = {};
+        pids2.forEach((id) => S.history(id).forEach((x) => {
+          if (!latest[x.key] || x.ts > latest[x.key].ts) latest[x.key] = x;
+        }));
+        const inCont = {};
+        contEntries().forEach((e) => inCont[e.item.key] = 1);
+        const recent = Object.keys(latest).map((k) => latest[k]).filter((x) => !inCont[x.key]).sort((a, b) => b.ts - a.ts);
+        if (!recent.length) return null;
+        const [movies, series] = yield Promise.all([items("movie", null), items("series", null)]);
+        const byKey = {};
+        movies.concat(series).forEach((i) => byKey[i.key] = i);
+        const when2 = {};
+        const list = [];
+        recent.forEach((x) => {
+          const i = byKey[x.key];
+          if (i && src.allowed(i)) {
+            when2[i.key] = x.ts;
+            list.push(i);
+          }
+        });
+        if (!list.length) return null;
+        return itemRow(profile.kids ? "Para ver otra vez" : "Vistos recientemente", "again", list.slice(0, 30), {
+          sortable: false,
+          card: (i) => card(i, () => open(i), { fid: "again:" + i.key, sub: ago2(when2[i.key]) })
+        });
+      });
+    }
+    function fillAgain(slot) {
+      againRow().then((el) => {
+        const a = document.activeElement;
+        const fid = a && slot.contains(a) ? a.getAttribute("data-fid") : null;
+        fillSlot(slot, el);
+        if (fid) {
+          const t = slot.querySelector('[data-fid="' + fid + '"]') || slot.querySelector("[data-f]");
+          if (t) focusEl(t);
+        }
+      }, () => {
       });
     }
     function seenCheck(i) {
@@ -9422,6 +9505,8 @@
       const m = content.querySelector('[data-slot="mine"]');
       if (c) fillSlot(c, contRow());
       if (m) fillSlot(m, mineRow());
+      const ag = content.querySelector('[data-slot="again"]');
+      if (ag) fillAgain(ag);
       if (fid && !document.body.contains(a)) {
         const t = content.querySelector('[data-fid="' + fid + '"]') || content.querySelector("[data-f]");
         if (t) focusEl(t);
@@ -9502,6 +9587,7 @@
         content.appendChild(scrollerEl);
         if (!slots.hero) scrollerEl.classList.add("no-hero");
         if (slots.cont) fillSlot(slots.cont, contRow());
+        if (slots.again) fillAgain(slots.again);
         if (slots.mine) fillSlot(slots.mine, mineRow());
         if (slots.hero) {
           const hero = Hero();

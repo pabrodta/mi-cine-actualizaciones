@@ -1049,3 +1049,8 @@ body.theme-micine.kids {
 .t-micine .theme-preview i:nth-child(1) { background: linear-gradient(135deg, #67E8F9, #0284C7); }
 .t-micine .theme-preview i:nth-child(2) { background: #162436; box-shadow: inset 0 0 0 1px rgba(125, 211, 252, .3); }
 .t-micine .theme-preview i:nth-child(3) { background: #FBBF24; }
+
+/* Ficha: lo que se dejó a medias */
+.resume-info { order: -1; flex: 0 0 100%; margin-bottom: .2rem; }
+.resume-info > * { max-width: 44rem; }
+.resume-info .pbar { margin: 0 0 .4rem; height: .45rem; }
