@@ -1,8 +1,8 @@
 {
-  "web": 1796601226,
+  "web": 1796602672,
   "android": 2,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Fila de películas de Navidad, botón «Visto» que se guarda en Trakt y listas propias (Favoritos y las que crees) en la pestaña Mis listas",
-  "date": "2026-12-06T23:53:46.000Z"
+  "notes": "Reparto con foto y fichas de actores, títulos similares, resúmenes en español de España, filtros de edad/educativo/ritmo tranquilo, botones Atrás e Inicio, PIN por perfil y superadministrador; arreglado el filtro infantil para títulos sin edad",
+  "date": "2026-12-07T00:17:52.000Z"
 }

@@ -61,6 +61,9 @@
     restart: '<path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/>',
     sliders: '<path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/>',
     next: '<path d="M6 18l8.5-6L6 6zm9-12v12h2V6z"/>',
+    home: '<path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>',
+    filter: '<path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/>',
+    person: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z"/>',
     heart: '<path d="M12 21.4 10.6 20C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1A6 6 0 0 1 16.5 3C19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5z"/>',
     heartLine: '<path d="M16.5 3A6 6 0 0 0 12 5.1 6 6 0 0 0 7.5 3C4.4 3 2 5.4 2 8.5c0 3.8 3.4 6.9 8.6 11.5l1.4 1.3 1.4-1.3C18.6 15.4 22 12.3 22 8.5 22 5.4 19.6 3 16.5 3zm-4.4 15.6-.1.1-.1-.1C7.1 14.2 4 11.4 4 8.5 4 6.5 5.5 5 7.5 5c1.5 0 3 1 3.6 2.4h1.9C13.5 6 15 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.9-3.1 5.7-7.9 10.1z"/>',
     listAdd: '<path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z"/>',
@@ -153,6 +156,40 @@
       LS.removeItem("mc.lists." + id);
       LS.removeItem("mc.seen." + id);
       LS.removeItem("mc.hist." + id);
+    },
+    // ---------- Superadministrador y PIN de cada perfil ----------
+    // El PIN "de padres" (S.pin) es el del superadministrador: sirve para todo.
+    admin: () => load("mc.profiles", []).filter((p) => p.admin)[0] || null,
+    isAdmin: (p) => !!p && !!(S.profile(p.id) || p).admin,
+    // Si nadie es superadministrador: Pablo (o el primer adulto)
+    ensureAdmin() {
+      const all = load("mc.profiles", []);
+      if (!all.length || all.some((p) => p.admin)) return;
+      const pick = all.filter((p) => !p.kids && (p.id === "pablo" || /^pablo$/i.test(p.name)))[0] || all.filter((p) => !p.kids)[0];
+      if (!pick) return;
+      pick.admin = true;
+      save("mc.profiles", all);
+    },
+    makeAdmin(id) {
+      const all = load("mc.profiles", []);
+      all.forEach((p) => {
+        if (p.id === id) p.admin = true;
+        else delete p.admin;
+      });
+      save("mc.profiles", all);
+    },
+    // PIN que se pide para entrar a un perfil de adulto ('' = sin PIN)
+    profilePin(p) {
+      const f = S.profile(p.id) || p;
+      if (f.kids) return "";
+      return f.admin ? S.pin() : f.pin || S.pin();
+    },
+    setProfilePin(p, pin) {
+      const f = S.profile(p.id) || p;
+      if (pin) f.pin = pin;
+      else delete f.pin;
+      p.pin = f.pin;
+      S.saveProfile(f);
     },
     // Tema visual: 'pastel' o 'glass'
     theme: () => load("mc.theme", "pastel") === "glass" ? "glass" : "pastel",
@@ -347,10 +384,10 @@
     const all = mem["all" + kind];
     if (catId != null && all) return all.then((list) => list.filter((i) => i.cat === String(catId)));
     const action = kind === "movie" ? "get_vod_streams" : "get_series";
-    const norm2 = kind === "movie" ? normMovie : normSeries;
+    const norm3 = kind === "movie" ? normMovie : normSeries;
     return cached(
       kind + ":" + (catId == null ? "*" : catId),
-      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm2))
+      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm3))
     ).then((l) => catId == null ? (mem["all" + kind] = Promise.resolve(l), l) : l);
   }
   var xMovieInfo = (id) => cached("vi" + id, () => call("action=get_vod_info&vod_id=" + enc(id)));
@@ -543,6 +580,14 @@
       genre: (d.Genres || []).slice(0, 3).join(", "),
       duration_secs: ticksToSec(d.RunTimeTicks) || null,
       cast: (d.People || []).filter((p) => p.Type === "Actor").slice(0, 5).map((p) => p.Name).join(", "),
+      // Reparto con foto (actores primero, luego dirección)
+      people: (d.People || []).filter((p) => p.Type === "Actor" || p.Type === "Director").sort((a, b) => (a.Type === "Actor" ? 0 : 1) - (b.Type === "Actor" ? 0 : 1)).slice(0, 25).map((p) => ({
+        id: p.Id,
+        name: p.Name,
+        role: p.Type === "Director" ? "Direcci\xF3n" : p.Role || "",
+        img: img(p.Id, p.PrimaryImageTag, "Primary", "maxHeight=360")
+      })),
+      tmdb: d.ProviderIds && (d.ProviderIds.Tmdb || d.ProviderIds.tmdb) || null,
       backdrop_path: bdTag ? [img(d.Id, bdTag, "Backdrop/0", "maxWidth=1920")] : []
     };
   }
@@ -584,6 +629,28 @@
       return cached("sim" + item.key, () => __async(null, null, function* () {
         const d = yield eGet("/Items/" + item.id + "/Similar", "UserId=" + enc(C.userId) + "&Limit=16&EnableImageTypes=Primary&EnableUserData=false");
         return (d && d.Items || []).filter((x) => x.Type === "Movie" || x.Type === "Series").map((x) => (x.Type === "Movie" ? "m" : "s") + x.Id);
+      }));
+    });
+  }
+  function person(p) {
+    return __async(this, null, function* () {
+      if (!isE()) return { info: { name: p.name }, keys: [] };
+      return cached("per" + p.id, () => __async(null, null, function* () {
+        const [d, items2] = yield Promise.all([
+          eGet("/Users/" + C.userId + "/Items/" + p.id, "Fields=" + enc("Overview,ProviderIds,ProductionLocations,PremiereDate,EndDate")).catch(() => null),
+          eGet("/Users/" + C.userId + "/Items", "PersonIds=" + enc(p.id) + "&Recursive=true&IncludeItemTypes=Movie,Series&EnableImageTypes=None&EnableUserData=false&SortBy=ProductionYear&SortOrder=Descending")
+        ]);
+        const info = {
+          name: d && d.Name || p.name,
+          bio: d && d.Overview || "",
+          born: d && d.PremiereDate ? d.PremiereDate.slice(0, 10) : "",
+          died: d && d.EndDate ? d.EndDate.slice(0, 10) : "",
+          place: d && d.ProductionLocations && d.ProductionLocations[0] || "",
+          img: d && d.ImageTags && d.ImageTags.Primary ? img(d.Id, d.ImageTags.Primary, "Primary", "maxHeight=600") : p.img || "",
+          tmdb: d && d.ProviderIds && (d.ProviderIds.Tmdb || d.ProviderIds.tmdb) || null
+        };
+        const keys = (items2 && items2.Items || []).map((x) => (x.Type === "Movie" ? "m" : "s") + x.Id);
+        return { info, keys };
       }));
     });
   }
@@ -714,6 +781,17 @@
     r.innerHTML = "";
     if (!s.el || s.rerender || !restoring) s.el = s.render();
     r.appendChild(s.el);
+    const hasNav = stack.length > 1 && !s.noNav && s.theme !== "player";
+    r.classList.toggle("has-nav", hasNav);
+    if (hasNav) {
+      const homeIdx = homeIndex();
+      r.appendChild(h(
+        "div",
+        { class: "nav-float" },
+        h("button", { class: "nav-btn", f: "nav-back", title: "Atr\xE1s", onclick: () => back() }, icon("back"), h("span", null, "Atr\xE1s")),
+        homeIdx >= 0 && homeIdx < stack.length - 2 ? h("button", { class: "nav-btn", f: "nav-home", title: "Inicio", onclick: () => goHomeScreen() }, icon("home"), h("span", null, "Inicio")) : null
+      ));
+    }
     applyTheme(s.theme);
     let target = null;
     if (restoring && s._fid) target = r.querySelector('[data-fid="' + cssEsc(s._fid) + '"]');
@@ -748,6 +826,20 @@
     }
     stack.push(s);
     mount(s, false);
+  }
+  function homeIndex() {
+    for (let i = stack.length - 1; i >= 0; i--) if (stack[i].isHome) return i;
+    return -1;
+  }
+  function goHomeScreen() {
+    const i = homeIndex();
+    if (i < 0) return back();
+    closeModal();
+    while (stack.length - 1 > i) {
+      const o = stack.pop();
+      if (o.destroy) o.destroy();
+    }
+    mount(current(), true);
   }
   function back() {
     if (modalEl) {
@@ -985,7 +1077,7 @@
   var LAST = "mc.upd.last";
   var SEEN_APK = "mc.upd.apkseen";
   var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796601226 : 0;
+  var built = true ? 1796602672 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -1197,8 +1289,13 @@
     if (!item.cert && !(item.genres && item.genres.length)) return null;
     const a = certToAge(item.cert);
     const kg = (item.genres || []).some((g) => KID_GENRE_NAMES.test(g));
-    if (a == null && !item.cert) return null;
     return { a, kg };
+  }
+  function ageOf(item) {
+    const a = certToAge(item.cert);
+    if (a != null) return a;
+    const m = meta[item.key];
+    return m && m.a != null ? m.a : null;
   }
   function isAllowed(p, item) {
     if (!p || !p.kids) return true;
@@ -1207,12 +1304,14 @@
     if (p.allow && p.allow[k]) return true;
     const cats = p.cats && p.cats[item.kind === "movie" ? "vod" : "series"] || [];
     if (!cats.some((c) => inCat(item, c))) return false;
-    const m = serverMeta(item) || meta[k];
+    const sm = serverMeta(item);
+    const m = sm && sm.a != null ? sm : meta[k] || sm;
     if (m) return passes(p, m);
-    return !hasTmdb();
+    if (hasTmdb()) return false;
+    return !(S.cfg() && S.cfg().type === "emby");
   }
   function needsCheck(item) {
-    return hasTmdb() && !meta[item.key] && !serverMeta(item);
+    return hasTmdb() && !meta[item.key] && certToAge(item.cert) == null;
   }
   function tmdb(path, params) {
     const key = S.cfg().tmdbKey.trim();
@@ -1400,7 +1499,7 @@
       if (val.length === 4) {
         const v = val;
         setTimeout(() => {
-          if (opts.check === false || v === S.pin()) {
+          if (opts.check === false || (typeof opts.check === "function" ? opts.check(v) : v === S.pin())) {
             closeModal();
             onOk(v);
           } else {
@@ -1442,7 +1541,12 @@
   }
   function guard(onOk) {
     if (!S.pin()) onOk();
-    else askPin("PIN de padres", onOk);
+    else askPin("PIN del administrador", onOk);
+  }
+  function guardProfile(p, onOk) {
+    const own = S.profilePin(p);
+    if (!own) return onOk();
+    askPin("PIN de " + p.name, onOk, { check: (v) => v === own || !!S.pin() && v === S.pin() });
   }
   function spinner(text) {
     return h("div", { class: "loading" }, h("div", { class: "spin" }), text ? h("div", null, text) : null);
@@ -1813,15 +1917,15 @@
   }
   function lookup(item) {
     return __async(this, null, function* () {
-      const cache = load("mc.traktids", {});
-      if (cache[item.key] !== void 0) return cache[item.key];
+      const cache2 = load("mc.traktids", {});
+      if (cache2[item.key] !== void 0) return cache2[item.key];
       const type = item.kind === "movie" ? "movie" : "show";
       const q = "/search/" + type + "?query=" + enc2(item.title) + "&fields=title";
       let r = item.year ? yield req("GET", q + "&years=" + item.year) : null;
       if (!r || !r.length) r = yield req("GET", q);
       const ids = r && r[0] && r[0][type] && r[0][type].ids ? { trakt: r[0][type].ids.trakt } : null;
-      cache[item.key] = ids;
-      save("mc.traktids", cache);
+      cache2[item.key] = ids;
+      save("mc.traktids", cache2);
       return ids;
     });
   }
@@ -1919,24 +2023,24 @@
   }
   function spanishTitles(recs, kind) {
     return __async(this, null, function* () {
-      const cache = load("mc.trakt.es", {});
+      const cache2 = load("mc.trakt.es", {});
       const type = kind === "movie" ? "movies" : "shows";
-      const todo = recs.filter((r) => cache[kind + r.trakt] === void 0);
+      const todo = recs.filter((r) => cache2[kind + r.trakt] === void 0);
       let i = 0;
       const worker = () => __async(null, null, function* () {
         while (i < todo.length) {
           const r = todo[i++];
           try {
             const t = yield req("GET", "/" + type + "/" + r.trakt + "/translations/es");
-            cache[kind + r.trakt] = (t || []).filter((x) => x.title).map((x) => x.title);
+            cache2[kind + r.trakt] = (t || []).filter((x) => x.title).map((x) => x.title);
           } catch (e) {
-            cache[kind + r.trakt] = [];
+            cache2[kind + r.trakt] = [];
           }
         }
       });
       yield Promise.all([worker(), worker(), worker(), worker()]);
-      save("mc.trakt.es", cache);
-      recs.forEach((r) => r.titlesEs = cache[kind + r.trakt] || []);
+      save("mc.trakt.es", cache2);
+      recs.forEach((r) => r.titlesEs = cache2[kind + r.trakt] || []);
       return recs;
     });
   }
@@ -2003,6 +2107,53 @@
         out.shows[x.show.ids.tmdb] = eps;
       });
       save(k, { ts: Date.now() });
+      return out;
+    });
+  }
+  function traktIdFor(item) {
+    return __async(this, null, function* () {
+      const cache2 = load("mc.traktids", {});
+      const ck = "t" + item.key;
+      if (cache2[ck] !== void 0) return cache2[ck];
+      const type = item.kind === "movie" ? "movie" : "show";
+      let id = null;
+      if (item.tmdb) {
+        const r = yield req("GET", "/search/tmdb/" + item.tmdb + "?type=" + type).catch(() => null);
+        id = r && r[0] && r[0][type] && r[0][type].ids ? r[0][type].ids.trakt : null;
+      }
+      if (!id) {
+        const l = yield lookup(item).catch(() => null);
+        id = l && l.trakt;
+      }
+      cache2[ck] = id || null;
+      save("mc.traktids", cache2);
+      return cache2[ck];
+    });
+  }
+  function pickEs(list) {
+    list = (list || []).filter((t) => t && (t.overview || t.title));
+    return list.filter((t) => t.country === "es")[0] || list[0] || null;
+  }
+  function translation(item) {
+    return __async(this, null, function* () {
+      if (!traktReady()) return null;
+      const id = yield traktIdFor(item);
+      if (!id) return null;
+      const t = pickEs(yield req("GET", "/" + (item.kind === "movie" ? "movies" : "shows") + "/" + id + "/translations/es"));
+      return t ? { title: t.title, overview: t.overview, spain: t.country === "es" } : null;
+    });
+  }
+  function seasonTranslations(item, season) {
+    return __async(this, null, function* () {
+      if (!traktReady() || item.kind === "movie") return {};
+      const id = yield traktIdFor(item);
+      if (!id) return {};
+      const eps = yield req("GET", "/shows/" + id + "/seasons/" + season + "?extended=full&translations=es");
+      const out = {};
+      (eps || []).forEach((e) => {
+        const t = pickEs(e.translations);
+        if (t) out[e.number] = { title: t.title, overview: t.overview, spain: t.country === "es" };
+      });
       return out;
     });
   }
@@ -2111,11 +2262,13 @@
           h("button", { class: "chip" + (p.kids ? " on" : ""), f: "t-kids", onclick: () => setKids(true) }, "Ni\xF1o o ni\xF1a")
         );
         function setKids(v) {
+          if (v && p.admin) return toast("El superadministrador no puede ser un perfil infantil");
           p.kids = v;
           typeBtns.children[0].classList.toggle("on", !v);
           typeBtns.children[1].classList.toggle("on", v);
           redrawAvatar();
           drawKids();
+          drawPin();
         }
         function drawKids() {
           kidsBox.innerHTML = "";
@@ -2181,7 +2334,42 @@
             back();
           });
         }
+        const pinBox = h("div", { class: "pin-box" });
+        function drawPin() {
+          pinBox.innerHTML = "";
+          if (p.kids) return;
+          pinBox.appendChild(h("label", null, "PIN para entrar"));
+          if (p.admin) {
+            pinBox.appendChild(h("p", { class: "muted small" }, "Es el superadministrador: entra con el PIN del administrador (Ajustes \u2192 PIN del administrador), que adem\xE1s abre cualquier perfil."));
+            return;
+          }
+          pinBox.appendChild(h("p", { class: "muted small" }, p.pin ? "Tiene su propio PIN. El del administrador tambi\xE9n sirve." : S.pin() ? "Sin PIN propio: se entra con el PIN del administrador." : "Sin PIN: cualquiera puede entrar."));
+          pinBox.appendChild(h(
+            "div",
+            { class: "btns" },
+            h("button", { class: "btn", f: "ppin", onclick: () => askPin("PIN nuevo para " + (p.name || "este perfil"), (a) => {
+              askPin("Repite el PIN", (b) => {
+                if (a !== b) return toast("Los PIN no coinciden");
+                p.pin = a;
+                toast("PIN guardado (pulsa Guardar)");
+                drawPin();
+              }, { check: false });
+            }, { check: false }) }, p.pin ? "Cambiar su PIN" : "Ponerle PIN propio"),
+            p.pin ? h("button", { class: "btn", f: "ppin-off", onclick: () => {
+              delete p.pin;
+              toast("PIN quitado (pulsa Guardar)");
+              drawPin();
+            } }, "Quitar su PIN") : null,
+            orig ? h("button", { class: "btn", f: "padmin", onclick: () => confirmBox("\xBFHacer a " + p.name + " superadministrador? Ser\xE1 el \xFAnico con acceso a todos los ajustes.", "S\xED", () => {
+              S.makeAdmin(p.id);
+              p.admin = true;
+              toast(p.name + " es ahora el superadministrador");
+              drawPin();
+            }) }, "Hacer superadministrador") : null
+          ));
+        }
         drawKids();
+        drawPin();
         return h(
           "div",
           { class: "screen vscroll" },
@@ -2197,6 +2385,7 @@
             h("label", null, "Tipo de perfil"),
             typeBtns,
             kidsBox,
+            pinBox,
             h(
               "div",
               { class: "btns" },
@@ -2232,7 +2421,8 @@
               "div",
               { class: "profile" + (editing ? " editing" : ""), f: "p-" + p.id, onclick: () => pick(p) },
               avatar(p, true),
-              h("div", { class: "profile-name" }, p.name, !p.kids && S.pin() && !editing ? icon("lock", "small") : null)
+              h("div", { class: "profile-name" }, p.name, !p.kids && S.profilePin(p) && !editing ? icon("lock", "small") : null),
+              editing && p.admin ? h("div", { class: "muted small" }, "Superadministrador") : null
             )
           ),
           editing ? h(
@@ -2272,7 +2462,7 @@
     }
     function pick(p) {
       if (editing) return push(ProfileEditScreen(p));
-      if (!p.kids) guard(() => openProfile(p));
+      if (!p.kids) guardProfile(p, () => openProfile(p));
       else openProfile(p);
     }
     s.onBack = () => {
@@ -2422,6 +2612,354 @@
       if (fresh.length) S.setSeen(profile.id, fresh, true);
       return fresh.length > 0;
     });
+  }
+
+  // src/filters.js
+  var AGES = [0, 7, 12, 16, 18];
+  var ageLabel = (a) => a === 0 ? "TP" : a + "+";
+  function bucket(a) {
+    if (a == null) return null;
+    if (a < 7) return 0;
+    if (a < 12) return 7;
+    if (a < 16) return 12;
+    if (a < 18) return 16;
+    return 18;
+  }
+  var norm2 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  var EDU_GENRE = /educa|documental|documentary|ciencia|science|naturaleza|nature|historia|history|preescolar|preschool|learning|aprend/i;
+  var EDU_TITLE = new RegExp("^(" + [
+    "numberblocks",
+    "alphablocks",
+    "pocoyo",
+    "barrio sesamo",
+    "sesame street",
+    "plaza sesamo",
+    "daniel tigre",
+    "daniel tiger",
+    "hey duggee",
+    "super why",
+    "dora la exploradora",
+    "dora the explorer",
+    "las pistas de blue",
+    "blue'?s clues",
+    "octonautas",
+    "octonauts",
+    "sid,? el nino cientifico",
+    "sid the science kid",
+    "ask the storybots",
+    "storybots",
+    "doki",
+    "puffin rock",
+    "ada twist",
+    "waffles",
+    "el autobus magico",
+    "the magic school bus",
+    "wild kratts",
+    "los hermanos kratt",
+    "cleo y cuquin",
+    "los lunnis",
+    "lunnis",
+    "pequenos einsteins",
+    "little einsteins",
+    "la casa de mickey mouse",
+    "mickey mouse clubhouse",
+    "bob el constructor",
+    "bob the builder",
+    "peg \\+ cat",
+    "peg y gato",
+    "cyberchase",
+    "odd squad",
+    "patrulla impar",
+    "luna, chip y ella",
+    "charlie y los numeros",
+    "planeta tierra",
+    "planet earth",
+    "nuestro planeta",
+    "our planet",
+    "erase una vez",
+    "once upon a time\\.\\.\\. life",
+    "el mundo de luna",
+    "earth to luna",
+    "trotro",
+    "meteoheroes",
+    "jelly jamm",
+    "pinkfong",
+    "baby shark",
+    "cocomelon"
+  ].join("|") + ")");
+  var CALM_TITLE = new RegExp("^(" + [
+    "bluey",
+    "peppa pig",
+    "peppa",
+    "puffin rock",
+    "daniel tigre",
+    "daniel tiger",
+    "hey duggee",
+    "trotro",
+    "pocoyo",
+    "kipper",
+    "osito",
+    "little bear",
+    "caillou",
+    "charlie y lola",
+    "charlie and lola",
+    "miffy",
+    "sarah y el pato",
+    "sarah & duck",
+    "sarah and duck",
+    "timmy",
+    "llama llama",
+    "adivina cuanto te quiero",
+    "guess how much i love you",
+    "pingu",
+    "franklin",
+    "maisy",
+    "stella y sam",
+    "winnie the pooh",
+    "las nuevas aventuras de winnie the pooh",
+    "mi vecino totoro",
+    "my neighbor totoro",
+    "ponyo",
+    "nicky y la bruja",
+    "kikis delivery service",
+    "nicky, ricky",
+    "ernest y celestine",
+    "ernest et celestine",
+    "tinga tinga",
+    "babar",
+    "el pequeno reino de ben y holly",
+    "ben and holly",
+    "twirlywoos",
+    "in the night garden",
+    "el jardin de los suenos",
+    "shaun the sheep",
+    "la oveja shaun",
+    "pip y posy",
+    "pip and posy",
+    "los cuentos de beatrix potter",
+    "peter rabbit",
+    "zou",
+    "clifford",
+    "jelly jamm",
+    "the snowman",
+    "el muneco de nieve",
+    "moominvalley",
+    "los mumin",
+    "pikwik",
+    "ana y los mostrillos",
+    "tilly y sus amigos"
+  ].join("|") + ")( |:|$)");
+  var isEdu = (i) => (i.genres || []).some((g) => EDU_GENRE.test(g)) || EDU_TITLE.test(norm2(i.title));
+  var isCalm = (i) => CALM_TITLE.test(norm2(i.title));
+  function applyFilter(list, f, profile) {
+    if (!f) return list;
+    const cap = profile && profile.kids ? bucket(profile.age) : null;
+    return list.filter((i) => {
+      if (f.op && f.op !== "any") {
+        const b = bucket(ageOf(i));
+        if (b == null) return false;
+        if (f.op === "eq" && b !== f.age) return false;
+        if (f.op === "le" && b > f.age) return false;
+        if (f.op === "ge" && b < f.age) return false;
+      }
+      if (cap != null) {
+        const b = bucket(ageOf(i));
+        if (b != null && b > cap) return false;
+      }
+      if (f.edu && !isEdu(i)) return false;
+      if (f.calm && !isCalm(i)) return false;
+      return true;
+    });
+  }
+  var isActive = (f) => !!f && (f.op && f.op !== "any" || f.edu || f.calm);
+  function describe(f) {
+    if (!f || !f.op || f.op === "any") return "Todas las edades";
+    return (f.op === "eq" ? "Solo " : f.op === "le" ? "Hasta " : "Desde ") + ageLabel(f.age);
+  }
+
+  // src/es.js
+  var KEY3 = "mc.es";
+  var cache = load(KEY3, {});
+  function put(k, v) {
+    cache[k] = v;
+    const keys = Object.keys(cache);
+    if (keys.length > 400) keys.slice(0, keys.length - 400).forEach((x) => delete cache[x]);
+    save(KEY3, cache);
+  }
+  var EN = /\b(the|and|with|his|her|their|when|who|after|from|into|must)\b/gi;
+  var looksEnglish = (t) => (String(t || "").match(EN) || []).length >= 3;
+  function fromTmdb(item, tmdbId) {
+    return __async(this, null, function* () {
+      if (!hasTmdb() || !tmdbId) return null;
+      const d = yield tmdb("/" + (item.kind === "movie" ? "movie" : "tv") + "/" + tmdbId, "language=es-ES");
+      return d && d.overview ? { overview: d.overview, spain: true } : null;
+    });
+  }
+  function overview(item, serverText, tmdbId) {
+    return __async(this, null, function* () {
+      const k = item.key;
+      if (cache[k] !== void 0) return cache[k] || null;
+      let r = null;
+      let failed = false;
+      try {
+        r = yield fromTmdb(item, tmdbId || item.tmdb);
+      } catch (e) {
+        failed = true;
+      }
+      if (!r) {
+        try {
+          r = yield translation(Object.assign({}, item, { tmdb: tmdbId || item.tmdb }));
+        } catch (e) {
+          failed = true;
+        }
+      }
+      if (!r && failed) return null;
+      const use = r && r.overview && (r.spain || !serverText || looksEnglish(serverText)) ? r.overview : "";
+      put(k, use);
+      return use || null;
+    });
+  }
+  function episodes(item, season, tmdbId) {
+    return __async(this, null, function* () {
+      const k = item.key + ":s" + season;
+      if (cache[k] !== void 0) return cache[k] || {};
+      const out = {};
+      try {
+        if (hasTmdb() && (tmdbId || item.tmdb)) {
+          const d = yield tmdb("/tv/" + (tmdbId || item.tmdb) + "/season/" + season, "language=es-ES");
+          (d && d.episodes || []).forEach((e) => {
+            if (e.overview) out[e.episode_number] = { title: e.name, overview: e.overview };
+          });
+        }
+        if (!Object.keys(out).length) {
+          const t = yield seasonTranslations(Object.assign({}, item, { tmdb: tmdbId || item.tmdb }), season);
+          Object.keys(t).forEach((n) => {
+            if (t[n].spain) out[n] = t[n];
+          });
+        }
+      } catch (e) {
+        return out;
+      }
+      put(k, out);
+      return out;
+    });
+  }
+  function bio(tmdbId) {
+    return __async(this, null, function* () {
+      if (!hasTmdb() || !tmdbId) return null;
+      const k = "p" + tmdbId;
+      if (cache[k] !== void 0) return cache[k] || null;
+      let t = "";
+      try {
+        const d = yield tmdb("/person/" + tmdbId, "language=es-ES");
+        t = d && d.biography || "";
+      } catch (e) {
+      }
+      put(k, t);
+      return t || null;
+    });
+  }
+
+  // src/screens/person.js
+  function personCard(p, onClick) {
+    const ph = h("div", { class: "person-ph" }, h("span", null, initials(p.name)));
+    const pic = h("div", { class: "person-pic" }, ph);
+    if (p.img) {
+      const img2 = h("img", { alt: "", decoding: "async" });
+      img2.onload = () => pic.classList.add("loaded");
+      img2.onerror = () => img2.remove();
+      img2.src = p.img;
+      pic.appendChild(img2);
+    }
+    return h(
+      "div",
+      { class: "person-card", f: "per:" + p.id, onclick: onClick },
+      pic,
+      h("div", { class: "person-name" }, p.name),
+      p.role ? h("div", { class: "person-role" }, p.role) : null
+    );
+  }
+  var MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  function fmtDate(d) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || "");
+    return m ? +m[3] + " de " + MONTHS[+m[2] - 1] + " de " + m[1] : "";
+  }
+  function age(born, died) {
+    const b = Date.parse(born);
+    if (!b) return null;
+    const e = died ? Date.parse(died) : Date.now();
+    return Math.floor((e - b) / (365.25 * 864e5));
+  }
+  function PersonScreen(profile, person2) {
+    let body;
+    const s = {
+      theme: profile.kids ? "kids" : "adult",
+      focusFirst: ".grid [data-f]",
+      render() {
+        body = h("div", { class: "person-body" }, spinner("Buscando\u2026"));
+        load2();
+        return h("div", { class: "screen vscroll person-screen" }, body);
+      }
+    };
+    function load2() {
+      return __async(this, null, function* () {
+        let data;
+        let all;
+        try {
+          [data, all] = yield Promise.all([person(person2), Promise.all([items("movie", null), items("series", null)])]);
+        } catch (e) {
+          body.innerHTML = "";
+          body.appendChild(errorBox("No se pudo cargar: " + e.message, () => {
+            body.innerHTML = "";
+            body.appendChild(spinner());
+            load2();
+          }));
+          return;
+        }
+        const byKey = {};
+        all[0].concat(all[1]).forEach((i) => byKey[i.key] = i);
+        const list = data.keys.map((k) => byKey[k]).filter((i) => i && isAllowed(profile, i));
+        const inf = data.info;
+        const a = age(inf.born, inf.died);
+        const facts = [];
+        if (person2.role) facts.push(person2.role === "Direcci\xF3n" ? "Direcci\xF3n" : "Personaje: " + person2.role);
+        if (inf.born) facts.push("Naci\xF3 el " + fmtDate(inf.born) + (a != null && !inf.died ? " (" + a + " a\xF1os)" : "") + (inf.place ? " en " + inf.place : ""));
+        if (inf.died) facts.push("Muri\xF3 el " + fmtDate(inf.died) + (a != null ? " (" + a + " a\xF1os)" : ""));
+        const bioEl = h("p", { class: "person-bio" }, profile.kids ? "" : inf.bio || "");
+        const pic = h("div", { class: "person-pic big" }, h("div", { class: "person-ph" }, h("span", null, initials(inf.name))));
+        if (inf.img) {
+          const img2 = h("img", { alt: "" });
+          img2.onload = () => pic.classList.add("loaded");
+          img2.onerror = () => img2.remove();
+          img2.src = inf.img;
+          pic.appendChild(img2);
+        }
+        const grid = h("div", { class: "grid person-grid" });
+        body.innerHTML = "";
+        body.appendChild(h(
+          "div",
+          { class: "person-head" },
+          pic,
+          h(
+            "div",
+            { class: "person-info" },
+            h("h1", null, inf.name),
+            facts.map((f2) => h("div", { class: "muted person-fact" }, f2)),
+            bioEl
+          )
+        ));
+        body.appendChild(h("h2", { class: "person-sub" }, icon("person"), list.length ? list.length === 1 ? "1 t\xEDtulo en el servidor" : list.length + " t\xEDtulos en el servidor" : "No hay m\xE1s t\xEDtulos suyos en el servidor"));
+        body.appendChild(grid);
+        if (list.length) fillGrid(grid, list, (i) => push(DetailScreen(profile, i)));
+        const f = grid.querySelector("[data-f]");
+        const act = document.activeElement;
+        if (f && (!act || act === document.body || act.getAttribute("data-fid") === "nav-back")) focusEl(f);
+        if (!profile.kids) bio(inf.tmdb).then((t) => {
+          if (t && document.body.contains(bioEl)) bioEl.textContent = t;
+        });
+      });
+    }
+    return s;
   }
 
   // src/screens/player.js
@@ -2839,7 +3377,8 @@
     let info = null;
     let seasons = null;
     let season = null;
-    let epBox, seasonBox, actions, plotEl, metaEl, bg;
+    let epBox, seasonBox, actions, plotEl, metaEl, bg, castBox, simBox;
+    const epEs = {};
     const s = {
       theme: profile.kids ? "kids" : "adult",
       focusFirst: '[data-fid="play"]',
@@ -2869,7 +3408,9 @@
               actions
             )
           ),
-          item.kind === "series" ? h("div", { class: "series-box" }, seasonBox, epBox) : null
+          item.kind === "series" ? h("div", { class: "series-box" }, seasonBox, epBox) : null,
+          castBox = h("div", { class: "detail-rows" }),
+          simBox = h("div", { class: "detail-rows" })
         );
       },
       onShow(restoring) {
@@ -2913,10 +3454,63 @@
         if (info.duration_secs) extra.push(fmtMin(+info.duration_secs));
         else if (info.duration) extra.push(info.duration);
         extra.forEach((t) => metaEl.appendChild(h("span", null, t)));
-        if (info.cast && !profile.kids) plotEl.parentNode.insertBefore(h("p", { class: "cast" }, "Reparto: " + info.cast), plotEl.nextSibling);
+        if (info.cast && !profile.kids && !(info.people && info.people.length)) plotEl.parentNode.insertBefore(h("p", { class: "cast" }, "Reparto: " + info.cast), plotEl.nextSibling);
+        drawCast();
+        drawSimilar();
+        overview(item, info.plot || info.description || "", info.tmdb).then((t) => {
+          if (t && document.body.contains(plotEl)) plotEl.textContent = t;
+        });
+        if (seasons && !profile.kids) loadEpEs();
         const bd = Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path;
         if (bd) bg.style.backgroundImage = 'url("' + bd + '")';
         drawActions();
+      });
+    }
+    function drawCast() {
+      const people = info && info.people || [];
+      castBox.innerHTML = "";
+      if (!people.length) return;
+      castBox.appendChild(h(
+        "section",
+        { class: "row cast-row" },
+        h("h2", null, "Reparto"),
+        h("div", { class: "hscroll row-items" }, people.map((pp) => personCard(pp, () => push(PersonScreen(profile, pp)))))
+      ));
+    }
+    function drawSimilar() {
+      return __async(this, null, function* () {
+        let list = [];
+        try {
+          const [movies, series] = yield Promise.all([items("movie", null), items("series", null)]);
+          const byKey = {};
+          movies.concat(series).forEach((i) => byKey[i.key] = i);
+          const keys = yield similar(item);
+          list = keys.map((k) => byKey[k]).filter(Boolean);
+          if (!list.length) {
+            const pool = item.kind === "movie" ? movies : series;
+            list = pool.filter((i) => i.key !== item.key && (i.cat === item.cat || (item.genres || []).some((g) => (i.genres || []).indexOf(g) >= 0))).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 20);
+          }
+        } catch (e) {
+          return;
+        }
+        list = list.filter((i) => i.key !== item.key && isAllowed(profile, i));
+        if (!list.length || !document.body.contains(simBox)) return;
+        simBox.innerHTML = "";
+        simBox.appendChild(h(
+          "section",
+          { class: "row" },
+          h("h2", null, item.kind === "movie" ? "Pel\xEDculas similares" : "Series similares"),
+          h("div", { class: "hscroll row-items" }, list.slice(0, 30).map((i) => card(i, (x) => push(DetailScreen(profile, x)), { fid: "sim:" + i.key })))
+        ));
+      });
+    }
+    function loadEpEs() {
+      const se = season;
+      if (epEs[se] !== void 0) return;
+      epEs[se] = {};
+      episodes(item, se, info && info.tmdb).then((m) => {
+        epEs[se] = m || {};
+        if (Object.keys(epEs[se]).length && season === se && document.body.contains(epBox)) drawEpisodes();
       });
     }
     function firstEpisode() {
@@ -3018,6 +3612,7 @@
           season = k;
           drawSeasons();
           drawEpisodes();
+          if (info && !profile.kids) loadEpEs();
         } }, "Temporada " + k)));
       }
       const eps = (seasons && seasons[season] || []).map((e) => epData(e, season));
@@ -3072,7 +3667,7 @@
               { class: "ep-info" },
               h("div", { class: "ep-title" }, ep.num + ". " + cleanEpTitle(ep.title, item.title)),
               inf.duration ? h("div", { class: "muted small" }, inf.duration) : null,
-              inf.plot && !profile.kids ? h("div", { class: "ep-plot" }, inf.plot) : null,
+              !profile.kids && (epEs[season] && epEs[season][ep.num] || inf.plot) ? h("div", { class: "ep-plot" }, epEs[season] && epEs[season][ep.num] && epEs[season][ep.num].overview || inf.plot) : null,
               cur && p.d ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(p.t / p.d * 100) + "%" } })) : null,
               isSeenEp && !cur ? h("div", { class: "seen" }, icon("check"), "Visto") : null
             )
@@ -3107,12 +3702,14 @@
   }
 
   // src/screens/settings.js
-  function SettingsScreen(focusFid) {
+  function SettingsScreen(focusFid, profile) {
+    const limited = !!profile && !S.isAdmin(profile);
     const s = {
       theme: "adult",
       focusFirst: focusFid ? '[data-fid="' + focusFid + '"]' : null,
       rerender: true,
       render() {
+        if (limited) return renderLimited();
         const cfg = S.cfg() || {};
         const tmdb2 = h("input", { f: "tmdb", type: "text", value: cfg.tmdbKey || "", placeholder: "Clave de API de TMDB (opcional)" });
         const tmdbMsg = h("div", { class: "form-msg" });
@@ -3136,15 +3733,15 @@
                 { class: "theme-card t-" + id + (S.theme() === id ? " on" : ""), f: "theme-" + id, onclick: () => {
                   S.setTheme(id);
                   applyTheme();
-                  replace(SettingsScreen("theme-" + id));
+                  replace(SettingsScreen("theme-" + id, profile));
                 } },
                 h("div", { class: "theme-preview" }, h("i"), h("i"), h("i")),
                 h("div", { class: "theme-name" }, name, S.theme() === id ? "  \u2713" : ""),
                 h("div", { class: "muted small" }, desc)
               ))
             ),
-            h("h2", null, "PIN de padres"),
-            h("p", { class: "muted" }, S.pin() ? "Hay un PIN activo. Se pide para entrar a perfiles de adultos, administrar perfiles y abrir los ajustes." : "Sin PIN, los ni\xF1os podr\xEDan entrar al perfil de adultos. Te recomendamos crear uno."),
+            h("h2", null, "PIN del administrador"),
+            h("p", { class: "muted" }, S.pin() ? "Hay un PIN activo. Es el de " + ((S.admin() || {}).name || "el superadministrador") + ", abre cualquier perfil y es el \xFAnico que deja administrar perfiles. Cada adulto puede tener adem\xE1s su propio PIN (Administrar perfiles \u2192 su perfil)." : "Sin PIN, los ni\xF1os podr\xEDan entrar a los perfiles de adultos. Te recomendamos crear uno."),
             h(
               "div",
               { class: "btns" },
@@ -3152,7 +3749,7 @@
               S.pin() ? h("button", { class: "btn", f: "pin-off", onclick: () => confirmBox("\xBFQuitar el PIN de padres?", "Quitar", () => {
                 S.setPin("");
                 toast("PIN quitado");
-                replace(SettingsScreen(curFid()));
+                replace(SettingsScreen(curFid(), profile));
               }) }, "Quitar PIN") : null
             ),
             h("h2", null, "Filtro por edad: clave de TMDB (opcional)"),
@@ -3214,7 +3811,7 @@
                 c.traktSecret = traktSecret.value.trim();
                 S.setCfg(c);
                 toast(c.traktId ? "Datos de Trakt guardados" : "Trakt desactivado");
-                replace(SettingsScreen(curFid()));
+                replace(SettingsScreen(curFid(), profile));
               } }, "Guardar datos de Trakt")
             ),
             traktReady() ? traktBox() : null,
@@ -3229,6 +3826,53 @@
         );
       }
     };
+    function renderLimited() {
+      const me = S.profile(profile.id) || profile;
+      const tr = traktReady() && mode() === "each";
+      const acc = tr ? account(me) : null;
+      return h(
+        "div",
+        { class: "screen vscroll" },
+        h(
+          "div",
+          { class: "form" },
+          h("h1", { class: "title" }, "Ajustes de " + me.name),
+          h("p", { class: "muted" }, "Los ajustes avanzados (servidor, Trakt, perfiles, filtros) solo los puede cambiar " + ((S.admin() || {}).name || "el superadministrador") + "."),
+          h("h2", null, "Actualizaciones"),
+          updateBox(),
+          h("h2", null, "Tu PIN"),
+          h("p", { class: "muted" }, me.pin ? "Tienes tu propio PIN para entrar." : S.pin() ? "Ahora entras con el PIN del administrador. Puedes poner uno tuyo." : "Ahora cualquiera puede entrar a tu perfil."),
+          h(
+            "div",
+            { class: "btns" },
+            h("button", { class: "btn primary", f: "my-pin", onclick: () => askPin("Tu PIN nuevo (4 n\xFAmeros)", (a) => {
+              askPin("Repite el PIN", (b) => {
+                if (a !== b) return toast("Los PIN no coinciden");
+                S.setProfilePin(me, a);
+                toast("PIN guardado");
+                replace(SettingsScreen("my-pin", profile));
+              }, { check: false });
+            }, { check: false }) }, me.pin ? "Cambiar mi PIN" : "Poner mi PIN"),
+            me.pin ? h("button", { class: "btn", f: "my-pin-off", onclick: () => confirmBox("\xBFQuitar tu PIN?", "Quitar", () => {
+              S.setProfilePin(me, "");
+              toast("PIN quitado");
+              replace(SettingsScreen("my-pin", profile));
+            }) }, "Quitar mi PIN") : null
+          ),
+          tr ? h("h2", null, "Tu cuenta de Trakt") : null,
+          tr ? h(
+            "div",
+            { class: "trakt-row" },
+            avatar(me),
+            h("div", { class: "trakt-name" }, me.name, h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")),
+            acc ? h("button", { class: "btn", f: "tr-" + me.id, onclick: () => confirmBox("\xBFDesconectar tu Trakt?", "Desconectar", () => __async(null, null, function* () {
+              yield unlink(me);
+              replace(SettingsScreen(curFid(), profile));
+            })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + me.id, onclick: () => linkTrakt(me) }, "Conectar mi Trakt")
+          ) : null
+        )
+      );
+    }
     function updateBox() {
       const status = h("div", { class: "form-msg" });
       const btns = h("div", { class: "btns" });
@@ -3301,7 +3945,7 @@
             ),
             acc ? h("button", { class: "btn", f: "tr-shared", onclick: () => confirmBox("\xBFDesconectar la cuenta de Trakt?", "Desconectar", () => __async(null, null, function* () {
               yield unlink(null);
-              replace(SettingsScreen(curFid()));
+              replace(SettingsScreen(curFid(), profile));
             })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-shared", onclick: () => linkTrakt(null) }, "Conectar")
           ),
           acc ? h("p", { class: "muted small trakt-hint" }, "Elige qu\xE9 perfiles guardan lo que ven en esta cuenta:") : null,
@@ -3314,7 +3958,7 @@
               h("div", { class: "trakt-name" }, p.name),
               h("button", { class: "chip" + (on ? " on" : ""), f: "tro-" + p.id, onclick: () => {
                 setProfileOff(p, on);
-                replace(SettingsScreen(curFid()));
+                replace(SettingsScreen(curFid(), profile));
               } }, on ? "Se guarda" : "No se guarda")
             );
           }) : null
@@ -3341,7 +3985,7 @@
               ),
               a ? h("button", { class: "btn", f: "tr-" + p.id, onclick: () => confirmBox("\xBFDesconectar Trakt de " + p.name + "?", "Desconectar", () => __async(null, null, function* () {
                 yield unlink(p);
-                replace(SettingsScreen(curFid()));
+                replace(SettingsScreen(curFid(), profile));
               })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + p.id, onclick: () => linkTrakt(p) }, "Conectar su cuenta")
             ),
             others.length ? h(
@@ -3352,7 +3996,7 @@
                 const on = use.indexOf(o.id) >= 0;
                 return h("button", { class: "chip small" + (on ? " on" : ""), f: "tru-" + p.id + "-" + o.id, onclick: () => {
                   toggleUse(p, o.id);
-                  replace(SettingsScreen(curFid()));
+                  replace(SettingsScreen(curFid(), profile));
                 } }, on ? "\u2713 " + o.name : o.name);
               })
             ) : null
@@ -3365,7 +4009,7 @@
       if (mode() === m) return;
       setMode(m);
       toast(m === "shared" ? "Todos los perfiles usar\xE1n la misma cuenta" : "Cada perfil usar\xE1 su propia cuenta");
-      replace(SettingsScreen(curFid()));
+      replace(SettingsScreen(curFid(), profile));
     }
     function linkTrakt(p) {
       return __async(this, null, function* () {
@@ -3400,7 +4044,7 @@
               closeModal();
               const fid = p ? "tr-" + p.id : "tr-shared";
               toast(p ? p.name + " ya est\xE1 conectado a Trakt" : "Cuenta de Trakt conectada");
-              replace(SettingsScreen(fid));
+              replace(SettingsScreen(fid, profile));
               return;
             }
           } catch (e) {
@@ -3421,7 +4065,7 @@
           if (first !== second) return toast("Los PIN no coinciden");
           S.setPin(first);
           toast("PIN guardado");
-          replace(SettingsScreen(curFid()));
+          replace(SettingsScreen(curFid(), profile));
         }, { check: false });
       }, { check: false });
     }
@@ -3472,9 +4116,12 @@
     let content;
     let io = null;
     let searchQ = "";
+    let filt = load("mc.filt." + profile.id, { op: "any", age: 7, edu: false, calm: false });
     let drawnStamp = 0;
     const s = {
       theme: profile.kids ? "kids" : "adult",
+      isHome: true,
+      noNav: true,
       focusFirst: '[data-fid="tab-home"]',
       render() {
         content = h("div", { class: "content" });
@@ -3501,7 +4148,7 @@
           ),
           h("div", { class: "spacer" }),
           !profile.kids ? h("button", { class: "tab icon-only", f: "tab-layout", title: "Ordenar inicio", onclick: () => push(HomeLayoutScreen(profile)) }, icon("sliders")) : null,
-          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-settings", onclick: () => push(SettingsScreen()) }, icon("gear")) : null,
+          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-settings", title: "Ajustes", onclick: () => push(SettingsScreen(null, profile)) }, icon("gear")) : null,
           h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles() }, avatar(profile), h("span", null, profile.name))
         );
         s.bar = bar;
@@ -3844,7 +4491,7 @@
     function recommended() {
       return __async(this, null, function* () {
         const recs = yield recommendations(profile);
-        const norm2 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+        const norm3 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
         const found = { movie: [], series: [] };
         for (const kind of ["movie", "series"]) {
           const list = recs[kind];
@@ -3854,14 +4501,14 @@
           const byTitle = {};
           cat.forEach((i) => {
             if (i.tmdb) byTmdb[String(i.tmdb)] = i;
-            const k = norm2(i.title);
+            const k = norm3(i.title);
             (byTitle[k] = byTitle[k] || []).push(i);
           });
           const find = (r) => {
             if (r.tmdb && byTmdb[String(r.tmdb)]) return byTmdb[String(r.tmdb)];
             const names = [r.title].concat(r.titlesEs || []);
             for (const n of names) {
-              const c = byTitle[norm2(n)];
+              const c = byTitle[norm3(n)];
               if (!c) continue;
               const m = c.filter((i) => !i.year || !r.year || Math.abs(i.year - r.year) <= 1)[0];
               if (m) return m;
@@ -3891,7 +4538,12 @@
       return __async(this, null, function* () {
         const catList = h("div", { class: "cat-list vscroll" }, spinner());
         const grid = h("div", { class: "grid vscroll" });
-        content.appendChild(h("div", { class: "browse" }, catList, grid));
+        const bar = filterBar(() => {
+          const id = sel;
+          sel = null;
+          choose(id, false);
+        });
+        content.appendChild(h("div", { class: "browse" }, catList, h("div", { class: "browse-main" }, bar, grid)));
         let cats;
         try {
           cats = yield src.categories(kind);
@@ -3933,8 +4585,11 @@
           grid.appendChild(spinner());
           src.items(kind, id).then((list) => {
             if (my !== token2) return;
-            list = list.slice().sort((a, b) => b.added - a.added);
-            fillGrid(grid, list, open);
+            list = applyFilter(list.slice().sort((a, b) => b.added - a.added), filt, profile);
+            if (!list.length) {
+              grid.innerHTML = "";
+              grid.appendChild(h("p", { class: "muted filter-empty" }, isActive(filt) ? "No hay nada con estos filtros." : "No hay nada aqu\xED todav\xEDa."));
+            } else fillGrid(grid, list, open);
             if (moveFocus) {
               const f = grid.querySelector("[data-f]");
               if (f) focusEl(f);
@@ -4013,16 +4668,107 @@
       ));
       showGrid();
     }
+    function filterBar(onChange2) {
+      const bar = h("div", { class: "filter-bar" });
+      const draw = (focusFid) => {
+        bar.innerHTML = "";
+        const ageOn = filt.op && filt.op !== "any";
+        bar.appendChild(h(
+          "button",
+          { class: "chip small" + (ageOn ? " on" : ""), f: "flt-age", onclick: () => ageModal(() => {
+            changed("flt-age");
+          }) },
+          icon("filter"),
+          ageOn ? describe(filt) : "Edad"
+        ));
+        bar.appendChild(h(
+          "button",
+          { class: "chip small" + (filt.edu ? " on" : ""), f: "flt-edu", onclick: () => {
+            filt.edu = !filt.edu;
+            changed("flt-edu");
+          } },
+          filt.edu ? icon("check") : null,
+          "Educativo"
+        ));
+        bar.appendChild(h(
+          "button",
+          { class: "chip small" + (filt.calm ? " on" : ""), f: "flt-calm", title: "Dibujos con ritmo pausado y pocos est\xEDmulos", onclick: () => {
+            filt.calm = !filt.calm;
+            changed("flt-calm");
+          } },
+          filt.calm ? icon("check") : null,
+          "Ritmo tranquilo"
+        ));
+        if (isActive(filt)) bar.appendChild(h("button", { class: "chip small", f: "flt-clear", onclick: () => {
+          filt = { op: "any", age: filt.age, edu: false, calm: false };
+          changed("flt-age");
+        } }, "Quitar filtros"));
+        if (focusFid) {
+          const t = bar.querySelector('[data-fid="' + focusFid + '"]');
+          if (t) focusEl(t);
+        }
+      };
+      const changed = (fid) => {
+        save("mc.filt." + profile.id, filt);
+        draw(fid);
+        onChange2();
+      };
+      draw();
+      return bar;
+    }
+    function ageModal(done) {
+      const cap = profile.kids ? bucket(profile.age) : 18;
+      const ages = AGES.filter((a) => a <= cap);
+      let op = filt.op || "any";
+      let age2 = ages.indexOf(filt.age) >= 0 ? filt.age : ages[Math.min(1, ages.length - 1)];
+      const opBox = h("div", { class: "chips" });
+      const ageBox = h("div", { class: "chips" });
+      const draw = (fid) => {
+        opBox.innerHTML = "";
+        ageBox.innerHTML = "";
+        [["any", "Todas"], ["eq", "Igual a"], ["le", "Hasta (menor o igual)"], ["ge", "Desde (mayor o igual)"]].forEach(([id, label]) => opBox.appendChild(h("button", { class: "chip" + (op === id ? " on" : ""), f: "op-" + id, onclick: () => {
+          op = id;
+          draw("op-" + id);
+        } }, label)));
+        ages.forEach((a) => ageBox.appendChild(h("button", { class: "chip" + (age2 === a && op !== "any" ? " on" : "") + (op === "any" ? " off" : ""), f: "age-" + a, onclick: () => {
+          age2 = a;
+          if (op === "any") op = "le";
+          draw("age-" + a);
+        } }, ageLabel(a))));
+        if (fid) {
+          const t = document.querySelector('.modal [data-fid="' + fid + '"]');
+          if (t) focusEl(t);
+        }
+      };
+      draw();
+      openModal([
+        h("h2", { class: "modal-title" }, "Filtrar por edad recomendada"),
+        opBox,
+        h("p", { class: "muted small" }, profile.kids ? "Nunca salen t\xEDtulos para m\xE1s de " + ageLabel(cap) + "." : "TP = todos los p\xFAblicos. Los t\xEDtulos sin edad conocida no salen al filtrar."),
+        ageBox,
+        h(
+          "div",
+          { class: "btns" },
+          h("button", { class: "btn primary", f: "age-ok", onclick: () => {
+            filt.op = op;
+            filt.age = age2;
+            closeModal();
+            done();
+          } }, "Aplicar"),
+          h("button", { class: "btn", f: "age-cancel", onclick: () => closeModal() }, "Cancelar")
+        )
+      ], { focus: ".modal .chip.on" });
+    }
     function drawSearch() {
       const input = h("input", { class: "search-input", f: "search-input", type: "search", placeholder: "T\xEDtulo de pel\xEDcula o serie\u2026", value: searchQ });
       const grid = h("div", { class: "grid vscroll" });
-      content.appendChild(h("div", { class: "search" }, input, grid));
+      content.appendChild(h("div", { class: "search" }, h("div", { class: "search-top" }, input, filterBar(() => run())), grid));
       let pool = null;
       const loadPool = () => pool || (pool = Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => a.concat(b)));
-      const norm2 = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const norm3 = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
       const run = debounce(() => __async(null, null, function* () {
         searchQ = input.value;
-        const q = norm2(input.value.trim());
+        const q = norm3(input.value.trim());
         grid.innerHTML = "";
         if (q.length < 2) {
           grid.appendChild(h("p", { class: "muted" }, "Escribe al menos 2 letras."));
@@ -4032,7 +4778,7 @@
         try {
           const all = yield loadPool();
           if (searchQ !== input.value) return;
-          const res = all.filter((i) => norm2(i.title).indexOf(q) >= 0).slice(0, 150);
+          const res = applyFilter(all.filter((i) => norm3(i.title).indexOf(q) >= 0), filt, profile).slice(0, 150);
           if (!res.length) {
             grid.innerHTML = "";
             grid.appendChild(h("p", { class: "muted" }, "No se encontr\xF3 nada."));
@@ -4059,6 +4805,7 @@
   function ListScreen(profile, title, list, onClick) {
     return {
       theme: profile.kids ? "kids" : "adult",
+      noNav: true,
       focusFirst: ".grid [data-f]",
       render() {
         const grid = h("div", { class: "grid vscroll" });
@@ -4104,6 +4851,7 @@
   // src/main.js
   function goProfiles() {
     if (applyIfReady()) return;
+    S.ensureAdmin();
     reset(ProfilesScreen());
   }
   function migrateProfiles() {
@@ -4113,7 +4861,7 @@
     if (old.name === "Adultos") old.name = "Juntos";
     old.traktUse = ["pablo", "esther"];
     list.unshift(
-      { id: "pablo", name: "Pablo", color: COLORS[1], kids: false, age: 18 },
+      { id: "pablo", name: "Pablo", color: COLORS[1], kids: false, age: 18, admin: true },
       { id: "esther", name: "Esther", color: COLORS[2], kids: false, age: 18 }
     );
     S.setProfiles(list);
@@ -4158,7 +4906,7 @@
       }
       const cats = { vod: suggestKidCats(vc), series: suggestKidCats(sc) };
       S.setProfiles([
-        { id: "pablo", name: "Pablo", color: COLORS[1], kids: false, age: 18 },
+        { id: "pablo", name: "Pablo", color: COLORS[1], kids: false, age: 18, admin: true },
         { id: "esther", name: "Esther", color: COLORS[2], kids: false, age: 18 },
         { id: "juntos", name: "Juntos", color: COLORS[0], kids: false, age: 18, traktUse: ["pablo", "esther"] },
         { id: "marc", name: "Marc", color: COLORS[4], kids: true, age: 5, cats: JSON.parse(JSON.stringify(cats)) },
