@@ -627,3 +627,16 @@ html.nogap .row-title > * + * { margin-left: .5rem; }
 .nostalgia-box { margin: .4rem 4rem 1rem; padding: 1.4rem 1.8rem; border-radius: var(--radius); background: var(--bg2); max-width: 70rem; }
 .nostalgia-box p { font-size: 1.2rem; }
 .nostalgia-box .btns { margin-top: 1rem; }
+
+/* Cuenta de familia */
+.link-box { text-align: center; }
+.link-box .btns { justify-content: center; flex-wrap: wrap; }
+.link-code { display: flex; justify-content: center; gap: 1.2rem; margin: 1.6rem 0 1rem; min-height: 6rem; align-items: center; }
+.link-code span { font-size: 4.6rem; font-weight: 700; letter-spacing: .5rem; background: var(--bg2, rgba(255,255,255,.08)); padding: .4rem 1.4rem; border-radius: 1rem; font-variant-numeric: tabular-nums; }
+.rec-code { font-size: 3rem; font-weight: 700; letter-spacing: .3rem; text-align: center; margin: 1.2rem 0; padding: 1rem; border-radius: 1rem; background: rgba(255,255,255,.08); font-family: monospace; }
+.code-input { text-align: center; font-size: 2.2rem; letter-spacing: .4rem; text-transform: uppercase; }
+.dev-list { display: flex; flex-direction: column; gap: .6rem; margin: 1rem 0; min-width: 32rem; }
+.dev-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem 1rem; border-radius: .8rem; background: rgba(255,255,255,.06); }
+.dev-name { font-size: 1.25rem; }
+html.touch .link-code span { font-size: 3rem; }
+html.touch .dev-list { min-width: 0; }

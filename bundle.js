@@ -128,17 +128,25 @@
       return d;
     }
   }
+  var hook = null;
+  var setSaveHook = (fn) => hook = fn;
   function save(k, v) {
     try {
       LS.setItem(k, JSON.stringify(v));
     } catch (e) {
       console.warn("No se pudo guardar", k, e);
     }
+    if (hook) hook(k);
+  }
+  function remove(k) {
+    const had = LS.getItem(k) != null;
+    LS.removeItem(k);
+    if (had && hook) hook(k);
   }
   var S = {
     cfg: () => load("mc.cfg", null),
     setCfg: (c) => save("mc.cfg", c),
-    clearCfg: () => LS.removeItem("mc.cfg"),
+    clearCfg: () => remove("mc.cfg"),
     profiles: () => load("mc.profiles", []),
     setProfiles: (p) => save("mc.profiles", p),
     profile: (id) => load("mc.profiles", []).filter((p) => p.id === id)[0] || null,
@@ -151,11 +159,7 @@
     },
     deleteProfile(id) {
       save("mc.profiles", load("mc.profiles", []).filter((p) => p.id !== id));
-      LS.removeItem("mc.prog." + id);
-      LS.removeItem("mc.list." + id);
-      LS.removeItem("mc.lists." + id);
-      LS.removeItem("mc.seen." + id);
-      LS.removeItem("mc.hist." + id);
+      ["prog", "list", "lists", "seen", "hist", "sort", "bsort", "filt"].forEach((x) => remove("mc." + x + "." + id));
     },
     // ---------- Superadministrador y PIN de cada perfil ----------
     // El PIN "de padres" (S.pin) es el del superadministrador: sirve para todo.
@@ -204,7 +208,7 @@
     addHistory(pid, item) {
       if (!item || !item.key) return;
       const h2 = load("mc.hist." + pid, []).filter((x) => x.key !== item.key);
-      h2.unshift({ key: item.key, kind: item.kind, id: item.id, title: item.title, ts: Date.now() });
+      h2.unshift({ key: item.key, kind: item.kind, id: item.id, title: item.title, year: item.year, tmdb: item.tmdb, ts: Date.now() });
       save("mc.hist." + pid, h2.slice(0, 40));
     },
     setProgress(pid, key, entry) {
@@ -286,6 +290,138 @@
     },
     toggleList: (pid, item) => S.toggleInList(pid, "fav", item)
   };
+
+  // src/cloudConfig.js
+  var FIREBASE = {
+    apiKey: "AIzaSyBvs2sFK2KaTrlDrGeo9hsdiA03c7M3dl0",
+    projectId: "mi-cine-familia"
+  };
+
+  // src/ids.js
+  var norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  var base = (k) => String(k).split(":")[0];
+  function referenced() {
+    const refs = {};
+    S.profiles().forEach((p) => {
+      Object.keys(S.seen(p.id)).forEach((k) => refs[base(k)] = 1);
+      Object.keys(S.progress(p.id)).forEach((k) => refs[k] = 1);
+      S.history(p.id).forEach((x) => refs[x.key] = 1);
+      S.lists(p.id).forEach((l) => Object.keys(l.items || {}).forEach((k) => refs[k] = 1));
+      ["allow", "block"].forEach((x) => Object.keys(p[x] || {}).forEach((k) => refs[k] = 1));
+    });
+    return refs;
+  }
+  var done = typeof WeakSet === "function" ? /* @__PURE__ */ new WeakSet() : null;
+  function rememberIds(list) {
+    if (!list || !list.length) return;
+    if (done) {
+      if (done.has(list)) return;
+      done.add(list);
+    }
+    const refs = referenced();
+    const ids = load("mc.ids", {});
+    let changed2 = false;
+    list.forEach((i) => {
+      if (!refs[i.key]) return;
+      const cur = ids[i.key];
+      if (cur && cur.t === (i.tmdb || null) && cur.n === i.title) return;
+      ids[i.key] = { t: i.tmdb || null, k: i.kind, n: i.title, y: i.year || null };
+      changed2 = true;
+    });
+    if (changed2) save("mc.ids", ids);
+  }
+  function remap(newItems) {
+    const ids = load("mc.ids", {});
+    S.profiles().forEach((p) => {
+      S.lists(p.id).forEach((l) => Object.keys(l.items || {}).forEach((k) => {
+        const it = l.items[k];
+        if (!ids[k]) ids[k] = { t: it.tmdb || null, k: it.kind, n: it.title, y: it.year || null };
+      }));
+      const pr = S.progress(p.id);
+      Object.keys(pr).forEach((k) => {
+        const it = pr[k].item;
+        if (it && !ids[k]) ids[k] = { t: it.tmdb || null, k: it.kind, n: it.title, y: it.year || null };
+      });
+      S.history(p.id).forEach((x) => {
+        if (!ids[x.key]) ids[x.key] = { t: x.tmdb || null, k: x.kind, n: x.title, y: x.year || null };
+      });
+    });
+    const byT = {};
+    const byNY = {};
+    const byN = {};
+    newItems.forEach((i) => {
+      if (i.tmdb) byT[i.kind + ":" + i.tmdb] = i;
+      byNY[i.kind + ":" + norm(i.title) + ":" + (i.year || "")] = i;
+      const n = i.kind + ":" + norm(i.title);
+      byN[n] = byN[n] === void 0 ? i : null;
+    });
+    const map = {};
+    const refs = referenced();
+    let ok = 0;
+    let lost = 0;
+    Object.keys(refs).forEach((k) => {
+      const d = ids[k];
+      const kind = d && d.k ? d.k : k.charAt(0) === "s" ? "series" : "movie";
+      const it = d && (d.t && byT[kind + ":" + d.t] || byNY[kind + ":" + norm(d.n) + ":" + (d.y || "")] || byN[kind + ":" + norm(d.n)]);
+      if (it) {
+        map[k] = it;
+        ok++;
+      } else lost++;
+    });
+    const keep = (it) => ({ kind: it.kind, id: it.id, key: it.key, title: it.title, year: it.year, poster: it.poster, ext: it.ext, cat: it.cat, cats: it.cats, genres: it.genres, cert: it.cert, rating: it.rating, tmdb: it.tmdb });
+    S.profiles().forEach((p) => {
+      const pid = p.id;
+      const seen = {};
+      const so = S.seen(pid);
+      Object.keys(so).forEach((k) => {
+        const it = map[base(k)];
+        if (it) seen[it.key + k.slice(base(k).length)] = so[k];
+      });
+      save("mc.seen." + pid, seen);
+      const lists = S.lists(pid).map((l) => {
+        const items2 = {};
+        Object.keys(l.items || {}).forEach((k) => {
+          const it = map[k];
+          if (it) items2[it.key] = Object.assign(keep(it), { ts: l.items[k].ts });
+        });
+        return Object.assign({}, l, { items: items2 });
+      });
+      save("mc.lists." + pid, lists);
+      const pr = S.progress(pid);
+      const np = {};
+      Object.keys(pr).forEach((k) => {
+        const it = map[k];
+        if (it && it.kind === "movie") np[it.key] = Object.assign({}, pr[k], { item: it, ep: null, seen: {} });
+      });
+      save("mc.prog." + pid, np);
+      save("mc.hist." + pid, S.history(pid).filter((x) => map[x.key]).map((x) => Object.assign({}, x, { key: map[x.key].key, id: map[x.key].id })));
+    });
+    const profs = S.profiles().map((p) => {
+      const c = Object.assign({}, p);
+      ["allow", "block"].forEach((x) => {
+        if (!p[x]) return;
+        c[x] = {};
+        Object.keys(p[x]).forEach((k) => {
+          if (map[k]) c[x][map[k].key] = p[x][k];
+        });
+      });
+      if (p.allowSnap) {
+        c.allowSnap = {};
+        Object.keys(p.allowSnap).forEach((k) => {
+          if (map[k]) c.allowSnap[map[k].key] = map[k];
+        });
+      }
+      return c;
+    });
+    S.setProfiles(profs);
+    const nids = {};
+    Object.keys(map).forEach((k) => {
+      const it = map[k];
+      nids[it.key] = { t: it.tmdb || null, k: it.kind, n: it.title, y: it.year || null };
+    });
+    save("mc.ids", nids);
+    return { ok, lost };
+  }
 
   // src/api.js
   var C = null;
@@ -384,10 +520,10 @@
     const all = mem["all" + kind];
     if (catId != null && all) return all.then((list) => list.filter((i) => i.cat === String(catId)));
     const action = kind === "movie" ? "get_vod_streams" : "get_series";
-    const norm4 = kind === "movie" ? normMovie : normSeries;
+    const norm5 = kind === "movie" ? normMovie : normSeries;
     return cached(
       kind + ":" + (catId == null ? "*" : catId),
-      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm4))
+      () => call("action=" + action + (catId != null ? "&category_id=" + enc(catId) : "")).then(arr).then((l) => l.map(norm5))
     ).then((l) => catId == null ? (mem["all" + kind] = Promise.resolve(l), l) : l);
   }
   var xMovieInfo = (id) => cached("vi" + id, () => call("action=get_vod_info&vod_id=" + enc(id)));
@@ -737,7 +873,17 @@
   var vodCategories = () => isE() ? eCats("movie") : xVodCats();
   var seriesCategories = () => isE() ? eCats("series") : xSeriesCats();
   var categories = (kind) => kind === "movie" ? vodCategories() : seriesCategories();
-  var items = (kind, catId) => isE() ? eItems(kind, catId) : xItems(kind, catId);
+  var items = (kind, catId) => {
+    const p = isE() ? eItems(kind, catId) : xItems(kind, catId);
+    if (!catId) p.then((l) => {
+      try {
+        rememberIds(l);
+      } catch (e) {
+      }
+    }, () => {
+    });
+    return p;
+  };
   var movieInfo = (id) => isE() ? eMovieInfo(id) : xMovieInfo(id);
   var seriesInfo = (id) => isE() ? eSeriesInfo(id) : xSeriesInfo(id);
   function playUrl(item, ep, startSec, native) {
@@ -746,6 +892,610 @@
   }
   function stopped(posSec) {
     if (isE()) eStopped(posSec);
+  }
+
+  // src/sha256.js
+  var K = [
+    1116352408,
+    1899447441,
+    3049323471,
+    3921009573,
+    961987163,
+    1508970993,
+    2453635748,
+    2870763221,
+    3624381080,
+    310598401,
+    607225278,
+    1426881987,
+    1925078388,
+    2162078206,
+    2614888103,
+    3248222580,
+    3835390401,
+    4022224774,
+    264347078,
+    604807628,
+    770255983,
+    1249150122,
+    1555081692,
+    1996064986,
+    2554220882,
+    2821834349,
+    2952996808,
+    3210313671,
+    3336571891,
+    3584528711,
+    113926993,
+    338241895,
+    666307205,
+    773529912,
+    1294757372,
+    1396182291,
+    1695183700,
+    1986661051,
+    2177026350,
+    2456956037,
+    2730485921,
+    2820302411,
+    3259730800,
+    3345764771,
+    3516065817,
+    3600352804,
+    4094571909,
+    275423344,
+    430227734,
+    506948616,
+    659060556,
+    883997877,
+    958139571,
+    1322822218,
+    1537002063,
+    1747873779,
+    1955562222,
+    2024104815,
+    2227730452,
+    2361852424,
+    2428436474,
+    2756734187,
+    3204031479,
+    3329325298
+  ];
+  function utf8(s) {
+    const out = [];
+    const e = unescape(encodeURIComponent(s));
+    for (let i = 0; i < e.length; i++) out.push(e.charCodeAt(i));
+    return out;
+  }
+  function sha256(str) {
+    const b = utf8(str);
+    const bits = b.length * 8;
+    b.push(128);
+    while (b.length % 64 !== 56) b.push(0);
+    for (let i = 7; i >= 0; i--) b.push(i >= 4 ? 0 : bits >>> i * 8 & 255);
+    const H = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635, 1541459225];
+    const w = new Array(64);
+    const r = (x, n) => x >>> n | x << 32 - n;
+    for (let o = 0; o < b.length; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = b[o + i * 4] << 24 | b[o + i * 4 + 1] << 16 | b[o + i * 4 + 2] << 8 | b[o + i * 4 + 3];
+      for (let i = 16; i < 64; i++) {
+        const s0 = r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ w[i - 15] >>> 3;
+        const s1 = r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ w[i - 2] >>> 10;
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1 | 0;
+      }
+      let [a, bb, c, d, e, f, g, hh] = H;
+      for (let i = 0; i < 64; i++) {
+        const t1 = hh + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + (e & f ^ ~e & g) + K[i] + w[i] | 0;
+        const t2 = (r(a, 2) ^ r(a, 13) ^ r(a, 22)) + (a & bb ^ a & c ^ bb & c) | 0;
+        hh = g;
+        g = f;
+        f = e;
+        e = d + t1 | 0;
+        d = c;
+        c = bb;
+        bb = a;
+        a = t1 + t2 | 0;
+      }
+      H[0] = H[0] + a | 0;
+      H[1] = H[1] + bb | 0;
+      H[2] = H[2] + c | 0;
+      H[3] = H[3] + d | 0;
+      H[4] = H[4] + e | 0;
+      H[5] = H[5] + f | 0;
+      H[6] = H[6] + g | 0;
+      H[7] = H[7] + hh | 0;
+    }
+    return H.map((x) => ("00000000" + (x >>> 0).toString(16)).slice(-8)).join("");
+  }
+
+  // src/cloud.js
+  var LS2 = window.localStorage;
+  var enc2 = encodeURIComponent;
+  var conf = () => window.MICINE_FB || FIREBASE;
+  var enabled = () => !!(conf().apiKey && conf().projectId);
+  var AUTH = () => conf().authBase || "https://identitytoolkit.googleapis.com/v1";
+  var TOKEN = () => conf().tokenBase || "https://securetoken.googleapis.com/v1";
+  var FS = () => (conf().fsBase || "https://firestore.googleapis.com/v1") + "/projects/" + conf().projectId + "/databases/(default)/documents";
+  var docName = (p) => "projects/" + conf().projectId + "/databases/(default)/documents/" + p;
+  function get(k, d) {
+    try {
+      const v = LS2.getItem(k);
+      return v ? JSON.parse(v) : d;
+    } catch (e) {
+      return d;
+    }
+  }
+  function put(k, v) {
+    try {
+      if (v == null) LS2.removeItem(k);
+      else LS2.setItem(k, JSON.stringify(v));
+    } catch (e) {
+    }
+  }
+  var SYNC = /^mc\.(cfg|profiles|pin|theme|trakt\.shared|ids|(prog|hist|seen|lists|sort|bsort|filt)\.[a-z0-9]+)$/i;
+  var isSynced = (k) => SYNC.test(k);
+  var fieldOf = (k) => k.replace(/\./g, "__");
+  var keyOf = (f) => f.replace(/__/g, ".");
+  var LOCAL_CFG = ["token", "userId", "oldServer"];
+  function localValue(k) {
+    const v = LS2.getItem(k);
+    if (v == null || k !== "mc.cfg") return v;
+    try {
+      const c = JSON.parse(v);
+      LOCAL_CFG.forEach((x) => delete c[x]);
+      return JSON.stringify(c);
+    } catch (e) {
+      return v;
+    }
+  }
+  var sameSrv = (a, b) => String(a || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase() === String(b || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase();
+  function applyValue(k, v) {
+    if (v == null) return LS2.removeItem(k);
+    if (k === "mc.cfg") {
+      try {
+        const r = JSON.parse(v);
+        const l = get("mc.cfg", null);
+        if (l && sameSrv(l.server, r.server) && l.user === r.user && l.pass === r.pass) LOCAL_CFG.forEach((x) => {
+          if (l[x] != null) r[x] = l[x];
+        });
+        v = JSON.stringify(r);
+      } catch (e) {
+      }
+    }
+    LS2.setItem(k, v);
+  }
+  var fam = () => get("mc.fam", null);
+  var linked = () => enabled() && !!(fam() && fam().fid);
+  var familyId = () => (fam() || {}).fid || null;
+  var st = () => get("mc.sync", { rev: {}, pend: {} });
+  var setSt = (s) => put("mc.sync", s);
+  var authP = null;
+  function auth() {
+    const a = get("mc.fb", null);
+    if (a && a.id && a.exp > Date.now() + 6e4) return Promise.resolve(a);
+    if (authP) return authP;
+    authP = (() => __async(null, null, function* () {
+      let out = null;
+      if (a && a.rt) {
+        try {
+          const r = yield fetchJson(TOKEN() + "/token?key=" + enc2(conf().apiKey), {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "grant_type=refresh_token&refresh_token=" + enc2(a.rt)
+          }, 2e4);
+          out = { uid: r.user_id || a.uid, id: r.id_token, rt: r.refresh_token, exp: Date.now() + (+r.expires_in || 3600) * 1e3 };
+        } catch (e) {
+          if (e.status !== 400) throw e;
+        }
+      }
+      if (!out) {
+        const r = yield fetchJson(AUTH() + "/accounts:signUp?key=" + enc2(conf().apiKey), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ returnSecureToken: true })
+        }, 2e4);
+        out = { uid: r.localId, id: r.idToken, rt: r.refreshToken, exp: Date.now() + (+r.expiresIn || 3600) * 1e3 };
+        if (a && a.uid && a.uid !== out.uid) put("mc.fam", null);
+      }
+      put("mc.fb", out);
+      return out;
+    }))();
+    return authP.then((r) => {
+      authP = null;
+      return r;
+    }, (e) => {
+      authP = null;
+      throw e;
+    });
+  }
+  var myUid = () => (get("mc.fb", null) || {}).uid || null;
+  function fs(method, path, body, query) {
+    return __async(this, null, function* () {
+      const a = yield auth();
+      return fetchJson(FS() + (path ? (path.charAt(0) === ":" ? "" : "/") + path : "") + (query ? "?" + query : ""), {
+        method,
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + a.id },
+        body: body ? JSON.stringify(body) : void 0
+      }, 2e4);
+    });
+  }
+  function toFields(o) {
+    const f = {};
+    Object.keys(o).forEach((k) => {
+      const v = o[k];
+      if (v == null) f[k] = { nullValue: null };
+      else if (typeof v === "boolean") f[k] = { booleanValue: v };
+      else if (typeof v === "number") f[k] = { integerValue: String(Math.round(v)) };
+      else f[k] = { stringValue: String(v) };
+    });
+    return { fields: f };
+  }
+  function fromFields(d) {
+    const o = {};
+    const f = d && d.fields || {};
+    Object.keys(f).forEach((k) => {
+      const v = f[k];
+      if ("stringValue" in v) o[k] = v.stringValue;
+      else if ("integerValue" in v) o[k] = +v.integerValue;
+      else if ("booleanValue" in v) o[k] = v.booleanValue;
+      else if ("timestampValue" in v) o[k] = v.timestampValue;
+      else o[k] = null;
+    });
+    return o;
+  }
+  function getDoc(path) {
+    return __async(this, null, function* () {
+      try {
+        return fromFields(yield fs("GET", path));
+      } catch (e) {
+        if (e.status === 404) return null;
+        throw e;
+      }
+    });
+  }
+  var createDoc = (path, data) => fs("PATCH", path, toFields(data), "currentDocument.exists=false");
+  var setDoc = (path, data) => fs("PATCH", path, toFields(data));
+  function updateDoc(path, data) {
+    const mask = Object.keys(data).map((k) => "updateMask.fieldPaths=" + enc2(k)).join("&");
+    return fs("PATCH", path, toFields(data), mask + "&currentDocument.exists=true");
+  }
+  var delDoc = (path) => fs("DELETE", path);
+  var ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  function rand(n, set2) {
+    let s = "";
+    const c = window.crypto && window.crypto.getRandomValues ? window.crypto.getRandomValues(new Uint8Array(n)) : null;
+    for (let i = 0; i < n; i++) s += set2.charAt((c ? c[i] : Math.floor(Math.random() * 256)) % set2.length);
+    return s;
+  }
+  var normCode = (c) => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/O/g, "0").replace(/I/g, "1");
+  var fmtRec = (c) => c.slice(0, 4) + "-" + c.slice(4, 8) + "-" + c.slice(8, 12);
+  var recId = (c) => sha256("id:" + normCode(c));
+  var recKey = (c) => sha256("k:" + normCode(c));
+  function createFamily() {
+    return __async(this, null, function* () {
+      const a = yield auth();
+      const fid = rand(20, "abcdefghijklmnopqrstuvwxyz0123456789");
+      const code = rand(12, ALPHA);
+      yield createDoc("families/" + fid + "/members/" + a.uid, { name: deviceName(), ts: Date.now(), first: true });
+      yield createDoc("families/" + fid + "/secret/rec", { k: recKey(code), h: recId(code) });
+      yield setDoc("recover/" + recId(code), { fid });
+      put("mc.fam", { fid });
+      const s = { rev: {}, pend: {} };
+      allLocalKeys().forEach((k) => s.pend[k] = 1);
+      setSt(s);
+      yield push();
+      return fmtRec(code);
+    });
+  }
+  function newRecoveryCode() {
+    return __async(this, null, function* () {
+      const fid = familyId();
+      const code = rand(12, ALPHA);
+      const old = yield getDoc("families/" + fid + "/secret/rec");
+      yield setDoc("recover/" + recId(code), { fid });
+      yield setDoc("families/" + fid + "/secret/rec", { k: recKey(code), h: recId(code) });
+      if (old && old.h) yield delDoc("recover/" + old.h).catch(() => {
+      });
+      return fmtRec(code);
+    });
+  }
+  function allLocalKeys() {
+    const out = [];
+    for (let i = 0; i < LS2.length; i++) {
+      const k = LS2.key(i);
+      if (isSynced(k)) out.push(k);
+    }
+    return out;
+  }
+  function startPairing(onLinked, onError) {
+    let stopped2 = false;
+    let code = null;
+    const ctl = { stop: () => {
+      stopped2 = true;
+      if (code) delDoc("pair/" + code).catch(() => {
+      });
+    }, code: null, ready: null };
+    ctl.ready = (() => __async(null, null, function* () {
+      const a = yield auth();
+      for (let i = 0; i < 6 && !code; i++) {
+        const c = rand(6, "0123456789");
+        try {
+          yield createDoc("pair/" + c, { uid: a.uid, name: deviceName(), ts: Date.now() });
+          code = c;
+        } catch (e) {
+          if (e.status !== 400 && e.status !== 409 && e.status !== 403) throw e;
+        }
+      }
+      if (!code) throw new Error("No se pudo crear el c\xF3digo");
+      ctl.code = code;
+      (() => __async(null, null, function* () {
+        const until = Date.now() + 15 * 6e4;
+        while (!stopped2 && Date.now() < until) {
+          yield new Promise((r) => setTimeout(r, 3e3));
+          if (stopped2) return;
+          let d = null;
+          try {
+            d = yield getDoc("pair/" + code);
+          } catch (e) {
+            continue;
+          }
+          if (d && d.fid) {
+            stopped2 = true;
+            put("mc.fam", { fid: d.fid });
+            yield delDoc("pair/" + code).catch(() => {
+            });
+            try {
+              yield joinSync();
+            } catch (e) {
+              return onError && onError(e);
+            }
+            return onLinked();
+          }
+        }
+        if (!stopped2 && onError) onError(new Error("El c\xF3digo caduc\xF3"));
+      }))();
+      return code;
+    }))();
+    return ctl;
+  }
+  function approve(code) {
+    return __async(this, null, function* () {
+      const c = String(code || "").replace(/\D/g, "");
+      if (c.length !== 6) throw new Error("El c\xF3digo tiene 6 n\xFAmeros");
+      const fid = familyId();
+      const d = yield getDoc("pair/" + c);
+      if (!d || !d.uid) throw new Error("No hay ning\xFAn aparato esperando con ese c\xF3digo");
+      yield setDoc("families/" + fid + "/members/" + d.uid, { name: d.name || "Aparato", ts: Date.now(), by: myUid() });
+      yield updateDoc("pair/" + c, { fid });
+      return d.name || "Aparato";
+    });
+  }
+  function recover(code) {
+    return __async(this, null, function* () {
+      if (normCode(code).length !== 12) throw new Error("El c\xF3digo de recuperaci\xF3n tiene 12 letras y n\xFAmeros");
+      const a = yield auth();
+      const r = yield getDoc("recover/" + recId(code));
+      if (!r || !r.fid) throw new Error("Ese c\xF3digo de recuperaci\xF3n no es v\xE1lido");
+      try {
+        yield createDoc("families/" + r.fid + "/members/" + a.uid, { name: deviceName(), ts: Date.now(), k: recKey(code) });
+      } catch (e) {
+        if (e.status !== 400 && e.status !== 409) throw new Error("Ese c\xF3digo de recuperaci\xF3n ya no es v\xE1lido");
+      }
+      put("mc.fam", { fid: r.fid });
+      yield joinSync();
+    });
+  }
+  function devices() {
+    return __async(this, null, function* () {
+      const fid = familyId();
+      const r = yield fs("GET", "families/" + fid + "/members", null, "pageSize=100");
+      const me = myUid();
+      return (r && r.documents || []).map((d) => {
+        const o = fromFields(d);
+        const uid2 = d.name.split("/").pop();
+        return { uid: uid2, name: o.name || "Aparato", ts: o.ts || 0, me: uid2 === me };
+      }).sort((a, b) => a.ts - b.ts);
+    });
+  }
+  var unlink = (uid2) => delDoc("families/" + familyId() + "/members/" + uid2);
+  var IDX = () => "families/" + familyId() + "/kv/_index";
+  var kvPath = (k) => "families/" + familyId() + "/kv/" + fieldOf(k);
+  var pushT = null;
+  var pushing = null;
+  var listeners = [];
+  var onRemoteChange = (fn) => listeners.push(fn);
+  function changed(k) {
+    if (!linked() || !isSynced(k)) return;
+    const s = st();
+    s.pend[k] = 1;
+    setSt(s);
+    clearTimeout(pushT);
+    pushT = setTimeout(() => push().catch(() => {
+    }), 1500);
+  }
+  function push() {
+    return __async(this, null, function* () {
+      if (!linked()) return;
+      if (pushing) {
+        yield pushing.catch(() => {
+        });
+      }
+      const s = st();
+      const keys = Object.keys(s.pend);
+      if (!keys.length) return;
+      const sent = {};
+      const writes = keys.map((k) => {
+        const v = localValue(k);
+        sent[k] = v;
+        return { update: Object.assign({ name: docName(kvPath(k)) }, toFields({ k, v })) };
+      });
+      writes.push({ transform: { document: docName(IDX()), fieldTransforms: keys.map((k) => ({ fieldPath: fieldOf(k), setToServerValue: "REQUEST_TIME" })) } });
+      pushing = fs("POST", ":commit", { writes }).then((r) => {
+        const tr = r && r.writeResults && r.writeResults[r.writeResults.length - 1] && r.writeResults[r.writeResults.length - 1].transformResults || [];
+        const now = st();
+        keys.forEach((k, i) => {
+          if (tr[i] && tr[i].timestampValue) now.rev[k] = tr[i].timestampValue;
+          if (localValue(k) === sent[k]) delete now.pend[k];
+        });
+        setSt(now);
+      });
+      try {
+        yield pushing;
+      } finally {
+        pushing = null;
+      }
+    });
+  }
+  function fetchKeys(keys) {
+    return __async(this, null, function* () {
+      if (!keys.length) return {};
+      const out = {};
+      for (let i = 0; i < keys.length; i += 100) {
+        const part = keys.slice(i, i + 100);
+        const r = yield fs("POST", ":batchGet", { documents: part.map((k) => docName(kvPath(k))) });
+        (r || []).forEach((x) => {
+          if (!x.found) return;
+          const o = fromFields(x.found);
+          if (o.k) out[o.k] = o.v == null ? null : o.v;
+        });
+      }
+      return out;
+    });
+  }
+  function readIndex() {
+    return __async(this, null, function* () {
+      const idx = yield getDoc(IDX());
+      const out = {};
+      Object.keys(idx || {}).forEach((f) => out[keyOf(f)] = idx[f]);
+      return out;
+    });
+  }
+  var pulling = null;
+  function pull() {
+    if (!linked()) return Promise.resolve([]);
+    if (pulling) return pulling;
+    pulling = (() => __async(null, null, function* () {
+      const idx = yield readIndex();
+      const s = st();
+      const want = Object.keys(idx).filter((k) => isSynced(k) && idx[k] !== s.rev[k] && !s.pend[k]);
+      const vals = yield fetchKeys(want);
+      const now = st();
+      const changedKeys = [];
+      want.forEach((k) => {
+        if (now.pend[k]) return;
+        if (k in vals) {
+          if (localValue(k) !== vals[k]) {
+            applyValue(k, vals[k]);
+            changedKeys.push(k);
+          }
+        }
+        now.rev[k] = idx[k];
+      });
+      setSt(now);
+      if (Object.keys(now.pend).length) push().catch(() => {
+      });
+      if (changedKeys.length) listeners.forEach((fn) => {
+        try {
+          fn(changedKeys);
+        } catch (e) {
+        }
+      });
+      return changedKeys;
+    }))();
+    return pulling.then((r) => {
+      pulling = null;
+      return r;
+    }, (e) => {
+      pulling = null;
+      throw e;
+    });
+  }
+  function joinSync() {
+    return __async(this, null, function* () {
+      const idx = yield readIndex();
+      const remoteKeys = Object.keys(idx).filter(isSynced);
+      const vals = yield fetchKeys(remoteKeys);
+      const s = { rev: {}, pend: {} };
+      const local = {};
+      allLocalKeys().forEach((k) => local[k] = localValue(k));
+      remoteKeys.forEach((k) => {
+        s.rev[k] = idx[k];
+        if (!(k in vals)) return;
+        const r = vals[k];
+        const l = local[k];
+        if (l == null || r == null) {
+          applyValue(k, r == null ? l : r);
+          if (r == null && l != null) s.pend[k] = 1;
+          return;
+        }
+        const m = merge(k, l, r);
+        applyValue(k, m);
+        if (m !== r) s.pend[k] = 1;
+      });
+      Object.keys(local).forEach((k) => {
+        if (!(k in vals)) s.pend[k] = 1;
+      });
+      setSt(s);
+      yield push();
+    });
+  }
+  function merge(k, l, r) {
+    let L, R;
+    try {
+      L = JSON.parse(l);
+      R = JSON.parse(r);
+    } catch (e) {
+      return r;
+    }
+    let out = R;
+    if (/^mc\.seen\./.test(k) || k === "mc.ids") out = Object.assign({}, L, R);
+    else if (/^mc\.prog\./.test(k)) {
+      out = Object.assign({}, R);
+      Object.keys(L).forEach((x) => {
+        if (!out[x] || (L[x].ts || 0) > (out[x].ts || 0)) out[x] = L[x];
+      });
+    } else if (/^mc\.hist\./.test(k)) {
+      const by = {};
+      L.concat(R).forEach((x) => {
+        if (!by[x.key] || (x.ts || 0) > (by[x.key].ts || 0)) by[x.key] = x;
+      });
+      out = Object.keys(by).map((x) => by[x]).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 40);
+    } else if (/^mc\.lists\./.test(k)) {
+      out = R.map((x) => Object.assign({}, x, { items: Object.assign({}, x.items) }));
+      L.forEach((x) => {
+        const same = out.filter((y) => y.id === x.id || y.name === x.name)[0];
+        if (same) Object.keys(x.items || {}).forEach((i) => {
+          if (!same.items[i]) same.items[i] = x.items[i];
+        });
+        else out.push(x);
+      });
+    } else if (k === "mc.profiles") {
+      out = R.slice();
+      L.forEach((p) => {
+        if (out.some((x) => x.id === p.id)) return;
+        const c = Object.assign({}, p);
+        delete c.admin;
+        out.push(c);
+      });
+    } else if (k === "mc.pin") out = R || L;
+    return JSON.stringify(out);
+  }
+  var auto = false;
+  function startAuto(busy) {
+    if (auto) return;
+    auto = true;
+    const tick = () => {
+      if (linked() && !(busy && busy())) pull().catch(() => {
+      });
+    };
+    setInterval(tick, 3 * 6e4);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) tick();
+    });
+  }
+  function pullQuick(ms) {
+    if (!linked()) return Promise.resolve([]);
+    return Promise.race([pull().catch(() => []), new Promise((r) => setTimeout(() => r([]), ms || 4e3))]);
   }
 
   // src/nav.js
@@ -809,7 +1559,7 @@
     if (t) lastTheme = t;
     document.body.className = lastTheme + " theme-" + S.theme();
   }
-  function push(s) {
+  function push2(s) {
     rememberFocus();
     stack.push(s);
     mount(s, false);
@@ -1071,366 +1821,6 @@
     if (s && s.onNativeDone) s.onNativeDone(pos, dur, ended);
   }
 
-  // src/update.js
-  var UPDATE_BASE = "https://raw.githubusercontent.com/pabrodta/mi-cine-actualizaciones/main/";
-  var base = () => window.MICINE_UPDATE_BASE || UPDATE_BASE;
-  var KEY2 = "mc.upd";
-  var LAST = "mc.upd.last";
-  var SEEN_APK = "mc.upd.apkseen";
-  var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796603416 : 0;
-  function webVersion() {
-    return window.MICINE_RUNNING_WEB || built || 0;
-  }
-  function nativeVersion() {
-    const A = window.AndroidApp;
-    try {
-      return A && A.nativeVersion ? +A.nativeVersion() : 0;
-    } catch (e) {
-      return 0;
-    }
-  }
-  var isAndroid = () => !!window.AndroidApp;
-  function fmtVersion(v) {
-    if (!v) return "de desarrollo";
-    const d = new Date(v * 1e3);
-    const p = (n) => (n < 10 ? "0" : "") + n;
-    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
-  }
-  var state = { ready: null, apk: null, checking: false, error: null, remote: null };
-  var listeners = [];
-  var getState = () => state;
-  function onChange(fn) {
-    listeners.push(fn);
-    return () => listeners.splice(listeners.indexOf(fn), 1);
-  }
-  function set(p) {
-    state = Object.assign({}, state, p);
-    listeners.slice().forEach((fn) => {
-      try {
-        fn(state);
-      } catch (e) {
-      }
-    });
-  }
-  function stored() {
-    try {
-      const u = JSON.parse(localStorage.getItem(KEY2) || "null");
-      return u && u.v > webVersion() ? u : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  function get(url, asText) {
-    return new Promise((resolve, reject) => {
-      const x = new XMLHttpRequest();
-      x.open("GET", url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now());
-      x.timeout = 6e4;
-      x.onload = () => {
-        if (x.status >= 200 && x.status < 300) {
-          if (asText) return resolve(x.responseText);
-          try {
-            resolve(JSON.parse(x.responseText));
-          } catch (e) {
-            reject(new Error("Respuesta no v\xE1lida"));
-          }
-        } else {
-          const e = new Error(x.status === 404 ? "Todav\xEDa no hay actualizaciones publicadas" : "Error " + x.status);
-          e.status = x.status;
-          reject(e);
-        }
-      };
-      x.onerror = () => reject(new Error("Sin conexi\xF3n con el servidor de actualizaciones"));
-      x.ontimeout = () => reject(new Error("El servidor de actualizaciones no responde"));
-      x.send();
-    });
-  }
-  function check(manual) {
-    return __async(this, null, function* () {
-      if (state.checking) return state;
-      set({ checking: true, error: null });
-      try {
-        const v = yield get(base() + "version.json");
-        localStorage.setItem(LAST, String(Date.now()));
-        const patch = { remote: v, apk: null };
-        if (isAndroid() && v.android && v.android > nativeVersion()) patch.apk = v;
-        const okNative = !isAndroid() || !v.minAndroid || nativeVersion() >= v.minAndroid;
-        const have = stored();
-        const bad = +localStorage.getItem("mc.upd.bad") || 0;
-        if (v.web > webVersion() && v.web !== bad && okNative && !(have && have.v >= v.web)) {
-          const [js, css] = yield Promise.all([get(base() + "bundle.js", true), get(base() + "style.css", true)]);
-          if (js.length < 2e4 || js.indexOf("MiCine") < 0 || css.length < 2e3) throw new Error("La descarga lleg\xF3 incompleta");
-          try {
-            localStorage.setItem(KEY2, JSON.stringify({ v: v.web, js, css, notes: v.notes || "" }));
-          } catch (e) {
-            throw new Error("No hay espacio para guardar la actualizaci\xF3n");
-          }
-        }
-        patch.ready = stored();
-        set(Object.assign(patch, { checking: false }));
-      } catch (e) {
-        set({ checking: false, error: e.message, ready: stored() });
-        if (manual) throw e;
-      }
-      return state;
-    });
-  }
-  function applyNow() {
-    if (!stored()) return false;
-    location.reload();
-    return true;
-  }
-  function applyIfReady() {
-    return stored() ? applyNow() : false;
-  }
-  function installApk() {
-    const v = state.apk || state.remote;
-    if (!isAndroid() || !v) return false;
-    const A = window.AndroidApp;
-    if (!A.installUpdate) return false;
-    A.installUpdate(base() + (v.apk || "MiCine.apk"));
-    return true;
-  }
-  function shouldNagApk() {
-    const v = state.apk;
-    if (!v) return false;
-    if (+localStorage.getItem(SEEN_APK) === v.android) return false;
-    localStorage.setItem(SEEN_APK, String(v.android));
-    return true;
-  }
-  function startAuto(onFound) {
-    const run = () => {
-      const last = +localStorage.getItem(LAST) || 0;
-      if (Date.now() - last < CHECK_EVERY) {
-        set({ ready: stored() });
-        return;
-      }
-      check(false).then((s) => {
-        if (onFound && (s.ready || s.apk)) onFound(s);
-      });
-    };
-    setTimeout(run, 8e3);
-    setInterval(run, 30 * 60 * 1e3);
-  }
-  function bootOk() {
-    try {
-      localStorage.removeItem("mc.upd.boot");
-    } catch (e) {
-    }
-  }
-  window.MiCineUpdate = function(msg) {
-    set({ apkMsg: msg });
-  };
-
-  // src/kids.js
-  var KID_CAT = /infantil|niñ[oa]s?|kids?\b|child|anima(ci[oó]n|cion|da|do|tion)|disney|pixar|dreamworks|famil|dibujo|cartoon|peque|junior|nick|baby|beb[eé]|toons?\b/i;
-  var NO_KIDS = /adult|xxx|\+ ?18|18 ?\+|er[oó]tic|terror|horror|anime/i;
-  function suggestKidCats(cats) {
-    return cats.filter((c) => KID_CAT.test(c.category_name) && !NO_KIDS.test(c.category_name)).map((c) => String(c.category_id));
-  }
-  var CERT_AGE = {
-    TP: 0,
-    A: 0,
-    APTA: 0,
-    AL: 0,
-    L: 0,
-    U: 0,
-    G: 0,
-    "TV-Y": 0,
-    "TV-G": 0,
-    "0": 0,
-    "TV-Y7": 7,
-    "TV-Y7-FV": 7,
-    PG: 8,
-    "TV-PG": 10,
-    "PG-13": 13,
-    "TV-14": 14,
-    R: 17,
-    "TV-MA": 17,
-    "NC-17": 18,
-    X: 18
-  };
-  function certToAge(c) {
-    if (c == null) return null;
-    c = String(c).trim().toUpperCase();
-    if (!c) return null;
-    if (c in CERT_AGE) return CERT_AGE[c];
-    c = c.replace(/^[A-Z]{2}[-/ ]/, "");
-    if (c === "APTA" || c === "TP" || c === "ER") return 0;
-    if (c === "NR" || c === "UNRATED" || c === "NOT RATED") return null;
-    if (c in CERT_AGE) return CERT_AGE[c];
-    const m = c.match(/(\d{1,2})/);
-    return m ? +m[1] : null;
-  }
-  var KID_GENRES = [16, 10751, 10762];
-  var meta = load("mc.meta", {});
-  var dirty = 0;
-  function saveMeta(force) {
-    if (++dirty >= 25 || force) {
-      dirty = 0;
-      save("mc.meta", meta);
-    }
-  }
-  function clearMeta() {
-    meta = {};
-    save("mc.meta", meta);
-  }
-  function hasTmdb() {
-    const c = S.cfg();
-    return !!(c && c.tmdbKey);
-  }
-  function passes(p, m) {
-    if (m.a == null) return !!m.kg;
-    if (m.a > p.age) return false;
-    if (p.age <= 7 && !m.kg) return false;
-    return true;
-  }
-  var KID_GENRE_NAMES = /anima|famil|infantil|kids|child|niñ/i;
-  function serverMeta(item) {
-    if (!item.cert && !(item.genres && item.genres.length)) return null;
-    const a = certToAge(item.cert);
-    const kg = (item.genres || []).some((g) => KID_GENRE_NAMES.test(g));
-    return { a, kg };
-  }
-  function ageOf(item) {
-    const a = certToAge(item.cert);
-    if (a != null) return a;
-    const m = meta[item.key];
-    return m && m.a != null ? m.a : null;
-  }
-  function isAllowed(p, item) {
-    if (!p || !p.kids) return true;
-    const k = item.key;
-    if (p.block && p.block[k]) return false;
-    if (p.allow && p.allow[k]) return true;
-    const cats = p.cats && p.cats[item.kind === "movie" ? "vod" : "series"] || [];
-    if (!cats.some((c) => inCat(item, c))) return false;
-    const sm = serverMeta(item);
-    const m = sm && sm.a != null ? sm : meta[k] || sm;
-    if (m) return passes(p, m);
-    if (hasTmdb()) return false;
-    return !(S.cfg() && S.cfg().type === "emby");
-  }
-  function needsCheck(item) {
-    return hasTmdb() && !meta[item.key] && certToAge(item.cert) == null;
-  }
-  function tmdb(path, params) {
-    const key = S.cfg().tmdbKey.trim();
-    const bearer = key.length > 40;
-    const base2 = window.MICINE_TMDB_BASE || "https://api.themoviedb.org/3";
-    const url = base2 + path + "?" + (params || "") + (bearer ? "" : "&api_key=" + encodeURIComponent(key));
-    return fetchJson(url, bearer ? { headers: { Authorization: "Bearer " + key } } : void 0, 15e3);
-  }
-  function testTmdb(key) {
-    const c = S.cfg() || {};
-    const prev = c.tmdbKey;
-    c.tmdbKey = key;
-    S.setCfg(c);
-    return tmdb("/configuration", "").then(
-      () => true,
-      (e) => {
-        c.tmdbKey = prev;
-        S.setCfg(c);
-        throw e;
-      }
-    );
-  }
-  function classify(item) {
-    return __async(this, null, function* () {
-      const tv = item.kind !== "movie";
-      let id = item.tmdb;
-      if (!id) {
-        const n = cleanName(item.title);
-        const q = "query=" + encodeURIComponent(n.title) + "&language=es-ES&include_adult=false";
-        const y = item.year || n.year;
-        let r = y ? yield tmdb("/search/" + (tv ? "tv" : "movie"), q + (tv ? "&first_air_date_year=" : "&year=") + y) : null;
-        if (!r || !r.results || !r.results.length) r = yield tmdb("/search/" + (tv ? "tv" : "movie"), q);
-        const best = r && r.results && r.results[0];
-        if (!best) return { a: null, kg: false, nf: 1 };
-        if (best.adult) return { a: 18, kg: false };
-        id = best.id;
-      }
-      const d = yield tmdb("/" + (tv ? "tv" : "movie") + "/" + id, "append_to_response=" + (tv ? "content_ratings" : "release_dates"));
-      const genres = (d.genres || []).map((g) => g.id);
-      const kg = genres.some((g) => KID_GENRES.indexOf(g) >= 0);
-      const certs = {};
-      if (tv) {
-        (d.content_ratings && d.content_ratings.results || []).forEach((r) => certs[r.iso_3166_1] = r.rating);
-      } else {
-        (d.release_dates && d.release_dates.results || []).forEach((r) => {
-          const c = (r.release_dates || []).map((x) => x.certification).filter(Boolean)[0];
-          if (c) certs[r.iso_3166_1] = c;
-        });
-      }
-      let a = certToAge(certs.ES);
-      if (a == null) a = certToAge(certs.US);
-      if (a == null) a = certToAge(certs.MX);
-      if (a == null) a = certToAge(certs.GB);
-      if (d.adult) a = 18;
-      return { a, kg };
-    });
-  }
-  function checkAll(list, onProgress, isCancelled) {
-    return __async(this, null, function* () {
-      const todo = list.filter(needsCheck);
-      let done = 0;
-      let i = 0;
-      const worker = () => __async(null, null, function* () {
-        while (i < todo.length && !(isCancelled && isCancelled())) {
-          const it = todo[i++];
-          try {
-            meta[it.key] = yield classify(it);
-            saveMeta();
-          } catch (e) {
-            console.warn("TMDB", it.title, e && e.message);
-          }
-          done++;
-          if (onProgress) onProgress(done, todo.length);
-        }
-      });
-      yield Promise.all([worker(), worker(), worker(), worker()]);
-      saveMeta(true);
-      return todo.length;
-    });
-  }
-  function kidsCatalog(p) {
-    return __async(this, null, function* () {
-      const out = { movie: [], series: [] };
-      const jobs = [];
-      (p.cats.vod || []).forEach((c) => jobs.push(items("movie", c).then((l) => out.movie = out.movie.concat(l), () => {
-      })));
-      (p.cats.series || []).forEach((c) => jobs.push(items("series", c).then((l) => out.series = out.series.concat(l), () => {
-      })));
-      yield Promise.all(jobs);
-      ["movie", "series"].forEach((kind) => {
-        const seen = {};
-        out[kind] = out[kind].filter((i) => !seen[i.key] && (seen[i.key] = 1));
-      });
-      const snaps = p.allowSnap || {};
-      Object.keys(snaps).forEach((k) => {
-        const it = snaps[k];
-        const l = out[it.kind];
-        if (!l.some((x) => x.key === k)) l.push(it);
-      });
-      return out;
-    });
-  }
-  function setKidAccess(p, item, visible) {
-    p.allow = p.allow || {};
-    p.block = p.block || {};
-    p.allowSnap = p.allowSnap || {};
-    delete p.allow[item.key];
-    delete p.block[item.key];
-    delete p.allowSnap[item.key];
-    p.block[item.key] = 1;
-    if (visible) {
-      delete p.block[item.key];
-      p.allow[item.key] = 1;
-      p.allowSnap[item.key] = item;
-    }
-    S.saveProfile(p);
-  }
-
   // src/components.js
   var COLORS = ["#a8e6cf", "#a0c4ff", "#ffc6d9", "#ffe8a3", "#9fe3e6", "#c9e4a6", "#b8d4f0", "#ffb5b0"];
   var OLD_COLORS = ["#ff7a45", "#36cfc9", "#9254de", "#f759ab", "#ffc53d", "#73d13d", "#40a9ff", "#ff4d4f"];
@@ -1560,11 +1950,12 @@
       retry ? h("button", { class: "btn", f: true, onclick: retry }, "Reintentar") : null
     );
   }
-  function askText(title, value, okLabel, onOk, onCancel) {
-    const input = h("input", { class: "search-input modal-input", f: "txt-input", type: "text", maxlength: 40, value: value || "", placeholder: "Nombre de la lista" });
+  function askText(title, value, okLabel, onOk, onCancel, o) {
+    o = o || {};
+    const input = h("input", { class: "search-input modal-input" + (o.code ? " code-input" : ""), f: "txt-input", type: o.type || "text", inputmode: o.inputmode || null, maxlength: o.maxlength || 40, value: value || "", placeholder: o.placeholder || "Nombre de la lista", autocapitalize: o.code ? "characters" : null, autocomplete: "off" });
     const ok = () => {
       const v = input.value.trim();
-      if (!v) return toast("Escribe un nombre");
+      if (!v) return toast(o.empty || "Escribe un nombre");
       closeModal();
       onOk(v);
     };
@@ -1577,6 +1968,7 @@
     });
     openModal([
       h("h2", { class: "modal-title" }, title),
+      o.hint ? h("p", { class: "muted small" }, o.hint) : null,
       input,
       h(
         "div",
@@ -1684,15 +2076,610 @@
     ], { focus: '.modal [data-fid="yr-' + year + '"]' });
   }
 
+  // src/screens/family.js
+  var ago = (ts) => {
+    if (!ts) return "";
+    const d = Math.floor((Date.now() - ts) / 864e5);
+    return d <= 0 ? "hoy" : d === 1 ? "ayer" : "hace " + d + " d\xEDas";
+  };
+  function LinkScreen(onLinked, onManual) {
+    let ctl = null;
+    const s = {
+      theme: "adult",
+      focusFirst: '[data-fid="link-rec"]',
+      noNav: !!onManual,
+      render() {
+        const code = h("div", { class: "link-code" }, spinner());
+        const status = h("p", { class: "muted small" }, "");
+        const start = () => {
+          if (ctl) ctl.stop();
+          code.innerHTML = "";
+          code.appendChild(spinner());
+          status.textContent = "";
+          status.className = "muted small";
+          ctl = startPairing(() => {
+            toast("\xA1Aparato vinculado a la cuenta de familia!");
+            onLinked();
+          }, (e) => {
+            status.textContent = e.message + ". ";
+            status.className = "err";
+            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start }, "Pedir otro c\xF3digo"));
+          });
+          ctl.ready.then((c) => {
+            code.innerHTML = "";
+            code.appendChild(h("span", null, c.slice(0, 3)));
+            code.appendChild(h("span", null, c.slice(3)));
+            status.textContent = "Esperando\u2026 (el c\xF3digo vale 15 minutos)";
+          }, (e) => {
+            code.innerHTML = "";
+            status.textContent = "No se pudo conectar con la cuenta de familia (" + e.message + "). ";
+            status.className = "err";
+            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start }, "Reintentar"));
+          });
+        };
+        start();
+        return h(
+          "div",
+          { class: "screen center vscroll" },
+          h(
+            "div",
+            { class: "login-box link-box" },
+            h("div", { class: "logo" }, "Mi ", h("b", null, "Cine")),
+            h("h2", null, "Vincular con la cuenta de familia"),
+            h(
+              "p",
+              null,
+              "En un m\xF3vil o tele que ya tenga Mi Cine, entra en el perfil del administrador \u2192 ",
+              h("b", null, "Ajustes \u2192 Cuenta de familia \u2192 Vincular aparato"),
+              " y escribe este c\xF3digo:"
+            ),
+            code,
+            status,
+            h("p", { class: "muted small" }, "Este aparato recibir\xE1 los perfiles, los PIN, las listas, lo visto y los datos del servidor. No hace falta escribir nada m\xE1s aqu\xED."),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn", f: "link-rec", onclick: () => askText(
+                "C\xF3digo de recuperaci\xF3n",
+                "",
+                "Recuperar",
+                (v) => recoverWith(v, onLinked),
+                null,
+                { placeholder: "XXXX-XXXX-XXXX", code: true, maxlength: 16, empty: "Escribe el c\xF3digo", hint: "Solo si no queda ning\xFAn aparato vinculado: es el c\xF3digo de 12 letras y n\xFAmeros que te dio la app al crear la cuenta." }
+              ) }, "Tengo el c\xF3digo de recuperaci\xF3n"),
+              onManual ? h("button", { class: "btn", f: "link-manual", onclick: () => {
+                if (ctl) ctl.stop();
+                onManual();
+              } }, "Configurar a mano") : null
+            )
+          )
+        );
+      },
+      destroy() {
+        if (ctl) ctl.stop();
+      }
+    };
+    return s;
+  }
+  function recoverWith(code, onLinked) {
+    return __async(this, null, function* () {
+      const node = openModal([spinner("Recuperando la cuenta de familia\u2026")]);
+      try {
+        yield recover(code);
+        if (document.body.contains(node)) closeModal();
+        toast("\xA1Cuenta de familia recuperada!");
+        onLinked();
+      } catch (e) {
+        if (document.body.contains(node)) closeModal();
+        toast(e.message);
+      }
+    });
+  }
+  function showRecovery(code, then) {
+    openModal([
+      h("h2", { class: "modal-title" }, "C\xF3digo de recuperaci\xF3n"),
+      h("div", { class: "rec-code" }, code),
+      h("p", null, "Hazle una foto o ap\xFAntalo y gu\xE1rdalo bien. Solo hace falta si un d\xEDa no queda ning\xFAn aparato vinculado (por ejemplo, si cambias de m\xF3vil y de teles a la vez)."),
+      h("p", { class: "muted small" }, "Con \xE9l se recupera todo: perfiles, listas, lo visto y los datos del servidor."),
+      h("div", { class: "btns" }, h("button", { class: "btn primary", f: "rec-ok", onclick: () => {
+        closeModal();
+        if (then) then();
+      } }, "Ya lo he guardado"))
+    ], { focus: '[data-fid="rec-ok"]' });
+  }
+  function familySection(rerender) {
+    if (!enabled()) return null;
+    const box = h("div", { class: "family-box" });
+    if (!linked()) {
+      box.appendChild(h(
+        "p",
+        { class: "muted" },
+        'Con la cuenta de familia, todos los aparatos de casa comparten perfiles, PIN, listas, lo visto, "Seguir viendo" y los datos del servidor. ',
+        "Si una tele pierde los datos o cambias de servidor, no se pierde nada. No hace falta email."
+      ));
+      box.appendChild(h(
+        "div",
+        { class: "btns" },
+        h("button", { class: "btn primary", f: "fam-create", onclick: () => guard(create) }, "Crear cuenta de familia"),
+        h("button", { class: "btn", f: "fam-join", onclick: () => push2(LinkScreen(() => {
+          back();
+          rerender("fam-link");
+        })) }, "Unir este aparato a la familia")
+      ));
+      return box;
+    }
+    box.appendChild(h("p", { class: "muted" }, "Este aparato est\xE1 en la cuenta de familia: los cambios se guardan para todos los aparatos vinculados."));
+    box.appendChild(h(
+      "div",
+      { class: "btns" },
+      h("button", { class: "btn primary", f: "fam-link", onclick: () => guard(approve2) }, "Vincular aparato"),
+      h("button", { class: "btn", f: "fam-devs", onclick: devicesModal }, "Aparatos vinculados"),
+      h("button", { class: "btn", f: "fam-sync", onclick: syncNow }, "Sincronizar ahora"),
+      h("button", { class: "btn", f: "fam-rec", onclick: () => guard(() => confirmBox("\xBFCrear un c\xF3digo de recuperaci\xF3n nuevo? El anterior dejar\xE1 de valer.", "Crear", newRec)) }, "C\xF3digo de recuperaci\xF3n nuevo")
+    ));
+    return box;
+    function create() {
+      return __async(this, null, function* () {
+        const node = openModal([spinner("Creando la cuenta de familia\u2026")]);
+        try {
+          const code = yield createFamily();
+          if (document.body.contains(node)) closeModal();
+          showRecovery(code, () => rerender("fam-link"));
+        } catch (e) {
+          if (document.body.contains(node)) closeModal();
+          toast("No se pudo crear: " + e.message);
+        }
+      });
+    }
+    function approve2() {
+      askText("Vincular aparato", "", "Vincular", (v) => __async(null, null, function* () {
+        const node = openModal([spinner("Vinculando\u2026")]);
+        try {
+          const name = yield approve(v);
+          if (document.body.contains(node)) closeModal();
+          toast(name + " ya est\xE1 en la cuenta de familia");
+        } catch (e) {
+          if (document.body.contains(node)) closeModal();
+          toast(e.message);
+        }
+      }), null, { placeholder: "000000", type: "tel", inputmode: "numeric", maxlength: 7, code: true, empty: "Escribe el c\xF3digo", hint: "Escribe el c\xF3digo de 6 n\xFAmeros que se ve en el aparato nuevo." });
+    }
+    function devicesModal() {
+      return __async(this, null, function* () {
+        const list = h("div", { class: "dev-list" }, spinner());
+        openModal([
+          h("h2", { class: "modal-title" }, "Aparatos vinculados"),
+          list,
+          h("div", { class: "btns" }, h("button", { class: "btn", f: "dev-close", onclick: () => closeModal() }, "Cerrar"))
+        ], { focus: '[data-fid="dev-close"]' });
+        let devs;
+        try {
+          devs = yield devices();
+        } catch (e) {
+          list.innerHTML = "";
+          list.appendChild(h("p", { class: "err" }, "No se pudo cargar: " + e.message));
+          return;
+        }
+        list.innerHTML = "";
+        devs.forEach((d) => list.appendChild(h(
+          "div",
+          { class: "dev-row" },
+          h("div", { class: "dev-name" }, d.name + (d.me ? " (este aparato)" : ""), h("span", { class: "muted small" }, "  \xB7 vinculado " + ago(d.ts))),
+          d.me ? null : h("button", { class: "btn small", f: "dev-" + d.uid, onclick: () => guard(() => __async(null, null, function* () {
+            try {
+              yield unlink(d.uid);
+              toast(d.name + " ya no est\xE1 en la cuenta de familia");
+              closeModal();
+              devicesModal();
+            } catch (e) {
+              toast(e.message);
+            }
+          })) }, "Desvincular")
+        )));
+        const f = list.querySelector("[data-f]");
+        if (f) focusEl(f);
+      });
+    }
+    function syncNow() {
+      return __async(this, null, function* () {
+        try {
+          yield push();
+          const ch = yield pull();
+          toast(ch.length ? "Sincronizado: " + ch.length + " cambios recibidos" : "Todo al d\xEDa");
+          if (ch.length) rerender("fam-sync");
+        } catch (e) {
+          toast("No se pudo sincronizar: " + e.message);
+        }
+      });
+    }
+    function newRec() {
+      return __async(this, null, function* () {
+        try {
+          showRecovery(yield newRecoveryCode());
+        } catch (e) {
+          toast(e.message);
+        }
+      });
+    }
+  }
+  function familyStatus() {
+    if (!linked()) return null;
+    return h("p", { class: "muted small" }, "Este aparato est\xE1 en la cuenta de familia de " + ((S.admin() || {}).name || "casa") + ": tus cambios se guardan en todos los aparatos.");
+  }
+
+  // src/update.js
+  var UPDATE_BASE = "https://raw.githubusercontent.com/pabrodta/mi-cine-actualizaciones/main/";
+  var base2 = () => window.MICINE_UPDATE_BASE || UPDATE_BASE;
+  var KEY2 = "mc.upd";
+  var LAST = "mc.upd.last";
+  var SEEN_APK = "mc.upd.apkseen";
+  var CHECK_EVERY = 6 * 3600 * 1e3;
+  var built = true ? 1796636322 : 0;
+  function webVersion() {
+    return window.MICINE_RUNNING_WEB || built || 0;
+  }
+  function nativeVersion() {
+    const A = window.AndroidApp;
+    try {
+      return A && A.nativeVersion ? +A.nativeVersion() : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+  var isAndroid = () => !!window.AndroidApp;
+  function fmtVersion(v) {
+    if (!v) return "de desarrollo";
+    const d = new Date(v * 1e3);
+    const p = (n) => (n < 10 ? "0" : "") + n;
+    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  var state = { ready: null, apk: null, checking: false, error: null, remote: null };
+  var listeners2 = [];
+  var getState = () => state;
+  function onChange(fn) {
+    listeners2.push(fn);
+    return () => listeners2.splice(listeners2.indexOf(fn), 1);
+  }
+  function set(p) {
+    state = Object.assign({}, state, p);
+    listeners2.slice().forEach((fn) => {
+      try {
+        fn(state);
+      } catch (e) {
+      }
+    });
+  }
+  function stored() {
+    try {
+      const u = JSON.parse(localStorage.getItem(KEY2) || "null");
+      return u && u.v > webVersion() ? u : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function get2(url, asText) {
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open("GET", url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now());
+      x.timeout = 6e4;
+      x.onload = () => {
+        if (x.status >= 200 && x.status < 300) {
+          if (asText) return resolve(x.responseText);
+          try {
+            resolve(JSON.parse(x.responseText));
+          } catch (e) {
+            reject(new Error("Respuesta no v\xE1lida"));
+          }
+        } else {
+          const e = new Error(x.status === 404 ? "Todav\xEDa no hay actualizaciones publicadas" : "Error " + x.status);
+          e.status = x.status;
+          reject(e);
+        }
+      };
+      x.onerror = () => reject(new Error("Sin conexi\xF3n con el servidor de actualizaciones"));
+      x.ontimeout = () => reject(new Error("El servidor de actualizaciones no responde"));
+      x.send();
+    });
+  }
+  function check(manual) {
+    return __async(this, null, function* () {
+      if (state.checking) return state;
+      set({ checking: true, error: null });
+      try {
+        const v = yield get2(base2() + "version.json");
+        localStorage.setItem(LAST, String(Date.now()));
+        const patch = { remote: v, apk: null };
+        if (isAndroid() && v.android && v.android > nativeVersion()) patch.apk = v;
+        const okNative = !isAndroid() || !v.minAndroid || nativeVersion() >= v.minAndroid;
+        const have = stored();
+        const bad = +localStorage.getItem("mc.upd.bad") || 0;
+        if (v.web > webVersion() && v.web !== bad && okNative && !(have && have.v >= v.web)) {
+          const [js, css] = yield Promise.all([get2(base2() + "bundle.js", true), get2(base2() + "style.css", true)]);
+          if (js.length < 2e4 || js.indexOf("MiCine") < 0 || css.length < 2e3) throw new Error("La descarga lleg\xF3 incompleta");
+          try {
+            localStorage.setItem(KEY2, JSON.stringify({ v: v.web, js, css, notes: v.notes || "" }));
+          } catch (e) {
+            throw new Error("No hay espacio para guardar la actualizaci\xF3n");
+          }
+        }
+        patch.ready = stored();
+        set(Object.assign(patch, { checking: false }));
+      } catch (e) {
+        set({ checking: false, error: e.message, ready: stored() });
+        if (manual) throw e;
+      }
+      return state;
+    });
+  }
+  function applyNow() {
+    if (!stored()) return false;
+    location.reload();
+    return true;
+  }
+  function applyIfReady() {
+    return stored() ? applyNow() : false;
+  }
+  function installApk() {
+    const v = state.apk || state.remote;
+    if (!isAndroid() || !v) return false;
+    const A = window.AndroidApp;
+    if (!A.installUpdate) return false;
+    A.installUpdate(base2() + (v.apk || "MiCine.apk"));
+    return true;
+  }
+  function shouldNagApk() {
+    const v = state.apk;
+    if (!v) return false;
+    if (+localStorage.getItem(SEEN_APK) === v.android) return false;
+    localStorage.setItem(SEEN_APK, String(v.android));
+    return true;
+  }
+  function startAuto2(onFound) {
+    const run = () => {
+      const last = +localStorage.getItem(LAST) || 0;
+      if (Date.now() - last < CHECK_EVERY) {
+        set({ ready: stored() });
+        return;
+      }
+      check(false).then((s) => {
+        if (onFound && (s.ready || s.apk)) onFound(s);
+      });
+    };
+    setTimeout(run, 8e3);
+    setInterval(run, 30 * 60 * 1e3);
+  }
+  function bootOk() {
+    try {
+      localStorage.removeItem("mc.upd.boot");
+    } catch (e) {
+    }
+  }
+  window.MiCineUpdate = function(msg) {
+    set({ apkMsg: msg });
+  };
+
+  // src/kids.js
+  var KID_CAT = /infantil|niñ[oa]s?|kids?\b|child|anima(ci[oó]n|cion|da|do|tion)|disney|pixar|dreamworks|famil|dibujo|cartoon|peque|junior|nick|baby|beb[eé]|toons?\b/i;
+  var NO_KIDS = /adult|xxx|\+ ?18|18 ?\+|er[oó]tic|terror|horror|anime/i;
+  function suggestKidCats(cats) {
+    return cats.filter((c) => KID_CAT.test(c.category_name) && !NO_KIDS.test(c.category_name)).map((c) => String(c.category_id));
+  }
+  var CERT_AGE = {
+    TP: 0,
+    A: 0,
+    APTA: 0,
+    AL: 0,
+    L: 0,
+    U: 0,
+    G: 0,
+    "TV-Y": 0,
+    "TV-G": 0,
+    "0": 0,
+    "TV-Y7": 7,
+    "TV-Y7-FV": 7,
+    PG: 8,
+    "TV-PG": 10,
+    "PG-13": 13,
+    "TV-14": 14,
+    R: 17,
+    "TV-MA": 17,
+    "NC-17": 18,
+    X: 18
+  };
+  function certToAge(c) {
+    if (c == null) return null;
+    c = String(c).trim().toUpperCase();
+    if (!c) return null;
+    if (c in CERT_AGE) return CERT_AGE[c];
+    c = c.replace(/^[A-Z]{2}[-/ ]/, "");
+    if (c === "APTA" || c === "TP" || c === "ER") return 0;
+    if (c === "NR" || c === "UNRATED" || c === "NOT RATED") return null;
+    if (c in CERT_AGE) return CERT_AGE[c];
+    const m = c.match(/(\d{1,2})/);
+    return m ? +m[1] : null;
+  }
+  var KID_GENRES = [16, 10751, 10762];
+  var meta = load("mc.meta", {});
+  var dirty = 0;
+  function saveMeta(force) {
+    if (++dirty >= 25 || force) {
+      dirty = 0;
+      save("mc.meta", meta);
+    }
+  }
+  function clearMeta() {
+    meta = {};
+    save("mc.meta", meta);
+  }
+  function hasTmdb() {
+    const c = S.cfg();
+    return !!(c && c.tmdbKey);
+  }
+  function passes(p, m) {
+    if (m.a == null) return !!m.kg;
+    if (m.a > p.age) return false;
+    if (p.age <= 7 && !m.kg) return false;
+    return true;
+  }
+  var KID_GENRE_NAMES = /anima|famil|infantil|kids|child|niñ/i;
+  function serverMeta(item) {
+    if (!item.cert && !(item.genres && item.genres.length)) return null;
+    const a = certToAge(item.cert);
+    const kg = (item.genres || []).some((g) => KID_GENRE_NAMES.test(g));
+    return { a, kg };
+  }
+  function ageOf(item) {
+    const a = certToAge(item.cert);
+    if (a != null) return a;
+    const m = meta[item.key];
+    return m && m.a != null ? m.a : null;
+  }
+  function isAllowed(p, item) {
+    if (!p || !p.kids) return true;
+    const k = item.key;
+    if (p.block && p.block[k]) return false;
+    if (p.allow && p.allow[k]) return true;
+    const cats = p.cats && p.cats[item.kind === "movie" ? "vod" : "series"] || [];
+    if (!cats.some((c) => inCat(item, c))) return false;
+    const sm = serverMeta(item);
+    const m = sm && sm.a != null ? sm : meta[k] || sm;
+    if (m) return passes(p, m);
+    if (hasTmdb()) return false;
+    return !(S.cfg() && S.cfg().type === "emby");
+  }
+  function needsCheck(item) {
+    return hasTmdb() && !meta[item.key] && certToAge(item.cert) == null;
+  }
+  function tmdb(path, params) {
+    const key = S.cfg().tmdbKey.trim();
+    const bearer = key.length > 40;
+    const base3 = window.MICINE_TMDB_BASE || "https://api.themoviedb.org/3";
+    const url = base3 + path + "?" + (params || "") + (bearer ? "" : "&api_key=" + encodeURIComponent(key));
+    return fetchJson(url, bearer ? { headers: { Authorization: "Bearer " + key } } : void 0, 15e3);
+  }
+  function testTmdb(key) {
+    const c = S.cfg() || {};
+    const prev = c.tmdbKey;
+    c.tmdbKey = key;
+    S.setCfg(c);
+    return tmdb("/configuration", "").then(
+      () => true,
+      (e) => {
+        c.tmdbKey = prev;
+        S.setCfg(c);
+        throw e;
+      }
+    );
+  }
+  function classify(item) {
+    return __async(this, null, function* () {
+      const tv = item.kind !== "movie";
+      let id = item.tmdb;
+      if (!id) {
+        const n = cleanName(item.title);
+        const q = "query=" + encodeURIComponent(n.title) + "&language=es-ES&include_adult=false";
+        const y = item.year || n.year;
+        let r = y ? yield tmdb("/search/" + (tv ? "tv" : "movie"), q + (tv ? "&first_air_date_year=" : "&year=") + y) : null;
+        if (!r || !r.results || !r.results.length) r = yield tmdb("/search/" + (tv ? "tv" : "movie"), q);
+        const best = r && r.results && r.results[0];
+        if (!best) return { a: null, kg: false, nf: 1 };
+        if (best.adult) return { a: 18, kg: false };
+        id = best.id;
+      }
+      const d = yield tmdb("/" + (tv ? "tv" : "movie") + "/" + id, "append_to_response=" + (tv ? "content_ratings" : "release_dates"));
+      const genres = (d.genres || []).map((g) => g.id);
+      const kg = genres.some((g) => KID_GENRES.indexOf(g) >= 0);
+      const certs = {};
+      if (tv) {
+        (d.content_ratings && d.content_ratings.results || []).forEach((r) => certs[r.iso_3166_1] = r.rating);
+      } else {
+        (d.release_dates && d.release_dates.results || []).forEach((r) => {
+          const c = (r.release_dates || []).map((x) => x.certification).filter(Boolean)[0];
+          if (c) certs[r.iso_3166_1] = c;
+        });
+      }
+      let a = certToAge(certs.ES);
+      if (a == null) a = certToAge(certs.US);
+      if (a == null) a = certToAge(certs.MX);
+      if (a == null) a = certToAge(certs.GB);
+      if (d.adult) a = 18;
+      return { a, kg };
+    });
+  }
+  function checkAll(list, onProgress, isCancelled) {
+    return __async(this, null, function* () {
+      const todo = list.filter(needsCheck);
+      let done2 = 0;
+      let i = 0;
+      const worker = () => __async(null, null, function* () {
+        while (i < todo.length && !(isCancelled && isCancelled())) {
+          const it = todo[i++];
+          try {
+            meta[it.key] = yield classify(it);
+            saveMeta();
+          } catch (e) {
+            console.warn("TMDB", it.title, e && e.message);
+          }
+          done2++;
+          if (onProgress) onProgress(done2, todo.length);
+        }
+      });
+      yield Promise.all([worker(), worker(), worker(), worker()]);
+      saveMeta(true);
+      return todo.length;
+    });
+  }
+  function kidsCatalog(p) {
+    return __async(this, null, function* () {
+      const out = { movie: [], series: [] };
+      const jobs = [];
+      (p.cats.vod || []).forEach((c) => jobs.push(items("movie", c).then((l) => out.movie = out.movie.concat(l), () => {
+      })));
+      (p.cats.series || []).forEach((c) => jobs.push(items("series", c).then((l) => out.series = out.series.concat(l), () => {
+      })));
+      yield Promise.all(jobs);
+      ["movie", "series"].forEach((kind) => {
+        const seen = {};
+        out[kind] = out[kind].filter((i) => !seen[i.key] && (seen[i.key] = 1));
+      });
+      const snaps = p.allowSnap || {};
+      Object.keys(snaps).forEach((k) => {
+        const it = snaps[k];
+        const l = out[it.kind];
+        if (!l.some((x) => x.key === k)) l.push(it);
+      });
+      return out;
+    });
+  }
+  function setKidAccess(p, item, visible) {
+    p.allow = p.allow || {};
+    p.block = p.block || {};
+    p.allowSnap = p.allowSnap || {};
+    delete p.allow[item.key];
+    delete p.block[item.key];
+    delete p.allowSnap[item.key];
+    p.block[item.key] = 1;
+    if (visible) {
+      delete p.block[item.key];
+      p.allow[item.key] = 1;
+      p.allowSnap[item.key] = item;
+    }
+    S.saveProfile(p);
+  }
+
   // src/screens/login.js
   var DEFAULT_SERVER = "http://tuemby11.ddns.net:8097";
   var OLD_SERVERS = /tuemby13\.ddns\.net/i;
   var sameServer = (a, b) => String(a || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase() === String(b || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase();
-  function forgetOldServer() {
-    const ls = window.localStorage;
-    const keys = [];
-    for (let i = 0; i < ls.length; i++) keys.push(ls.key(i));
-    keys.filter((k) => /^mc\.(prog|list|lists|seen|hist)\./.test(k)).forEach((k) => ls.removeItem(k));
+  function relinkTitles() {
+    return __async(this, null, function* () {
+      try {
+        const [m, se] = yield Promise.all([items("movie", null), items("series", null)]);
+        return remap(m.concat(se));
+      } catch (e) {
+        return null;
+      }
+    });
   }
   function LoginScreen(onDone) {
     const old = S.cfg() || {};
@@ -1717,10 +2704,15 @@
             btn.disabled = true;
             try {
               Object.assign(cfg, yield login(cfg));
-              if (old.oldServer || old.server && old.user && !sameServer(old.server, cfg.server)) forgetOldServer();
+              const moved = old.oldServer || old.server && old.user && (!sameServer(old.server, cfg.server) || old.user !== cfg.user);
               delete cfg.oldServer;
               S.setCfg(cfg);
               setConfig(cfg);
+              if (moved) {
+                msg.textContent = "Buscando tus t\xEDtulos en el servidor nuevo\u2026";
+                const r = yield relinkTitles();
+                if (r && (r.ok || r.lost)) toast("Lo visto y tus listas se han pasado al servidor nuevo (" + r.ok + " t\xEDtulos" + (r.lost ? ", " + r.lost + " no est\xE1n en este servidor" : "") + ")");
+              }
               onDone();
             } catch (e) {
               msg.textContent = e.message;
@@ -1740,7 +2732,7 @@
             "div",
             { class: "login-box" },
             h("div", { class: "logo" }, "Mi ", h("b", null, "Cine")),
-            h("p", { class: "muted" }, "Escribe los datos de tu servicio. Solo se guardan en esta tele."),
+            h("p", { class: "muted" }, S.cfg() && S.cfg().user ? "Escribe los datos de tu servicio." : "Escribe los datos de tu servicio. Si usas la cuenta de familia, se guardan para todos tus aparatos."),
             h("label", null, "Servidor"),
             server,
             h("label", null, "Usuario o email"),
@@ -1833,7 +2825,7 @@
   // src/trakt.js
   var BASE = () => window.MICINE_TRAKT_BASE || "https://api.trakt.tv";
   var OOB = "urn:ietf:wg:oauth:2.0:oob";
-  var enc2 = encodeURIComponent;
+  var enc3 = encodeURIComponent;
   function creds() {
     const c = S.cfg() || {};
     return { id: (c.traktId || "").trim(), secret: (c.traktSecret || "").trim() };
@@ -1882,7 +2874,7 @@
     });
     return out;
   }
-  function linked(p) {
+  function linked2(p) {
     if (!p) return !!account(null);
     return targets(p).length > 0;
   }
@@ -1901,10 +2893,10 @@
     fresh.traktOff = !!off;
     S.saveProfile(fresh);
   }
-  function req(method, path, body, token2, base2) {
+  function req(method, path, body, token2, base3) {
     const headers = { "Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": creds().id };
     if (token2) headers.Authorization = "Bearer " + token2;
-    return fetchJson((base2 || BASE()) + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
+    return fetchJson((base3 || BASE()) + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
   }
   var AUTH_ALT = "https://auth.trakt.tv";
   var authBase = null;
@@ -1957,7 +2949,7 @@
       acct(p).set(t);
     });
   }
-  function unlink(p) {
+  function unlink2(p) {
     return __async(this, null, function* () {
       const a = acct(p);
       const t = a.get();
@@ -1997,7 +2989,7 @@
       const cache2 = load("mc.traktids", {});
       if (cache2[item.key] !== void 0) return cache2[item.key];
       const type = item.kind === "movie" ? "movie" : "show";
-      const q = "/search/" + type + "?query=" + enc2(item.title) + "&fields=title";
+      const q = "/search/" + type + "?query=" + enc3(item.title) + "&fields=title";
       let r = item.year ? yield req("GET", q + "&years=" + item.year) : null;
       if (!r || !r.length) r = yield req("GET", q);
       const ids = r && r[0] && r[0][type] && r[0][type].ids ? { trakt: r[0][type].ids.trakt } : null;
@@ -2010,14 +3002,14 @@
     return __async(this, null, function* () {
       const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
       if (!ids) return null;
-      const base2 = { title: item.title, ids };
-      if (item.year) base2.year = item.year;
-      if (item.kind === "movie") return { movie: base2 };
-      return { show: base2, episode: { season: ep.season, number: ep.num } };
+      const base3 = { title: item.title, ids };
+      if (item.year) base3.year = item.year;
+      if (item.kind === "movie") return { movie: base3 };
+      return { show: base3, episode: { season: ep.season, number: ep.num } };
     });
   }
   function scrobbler(profile, item, ep) {
-    if (!traktReady() || !linked(profile)) return null;
+    if (!traktReady() || !linked2(profile)) return null;
     let bodyP = null;
     let last = null;
     let stopped2 = false;
@@ -2125,18 +3117,18 @@
     return __async(this, null, function* () {
       const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
       if (!ids) return null;
-      const base2 = { title: item.title, ids };
-      if (item.year) base2.year = item.year;
-      if (item.kind === "movie") return { movies: [base2] };
+      const base3 = { title: item.title, ids };
+      if (item.year) base3.year = item.year;
+      if (item.kind === "movie") return { movies: [base3] };
       const bySeason = {};
       (eps || []).forEach((e) => (bySeason[e.season] = bySeason[e.season] || []).push({ number: e.num }));
-      base2.seasons = Object.keys(bySeason).map((n) => ({ number: +n, episodes: bySeason[n] }));
-      return { shows: [base2] };
+      base3.seasons = Object.keys(bySeason).map((n) => ({ number: +n, episodes: bySeason[n] }));
+      return { shows: [base3] };
     });
   }
   function setWatched(profile, item, eps, on) {
     return __async(this, null, function* () {
-      if (!traktReady() || !linked(profile)) return 0;
+      if (!traktReady() || !linked2(profile)) return 0;
       const body = yield historyBody(item, eps);
       if (!body) throw new Error("No se encontr\xF3 en Trakt");
       if (on) {
@@ -2162,7 +3154,7 @@
   }
   function watchedFromTrakt(profile, force) {
     return __async(this, null, function* () {
-      if (!traktReady() || !linked(profile)) return null;
+      if (!traktReady() || !linked2(profile)) return null;
       const k = "mc.trakt.w." + profile.id;
       const prev = load(k, null);
       if (!force && prev && Date.now() - prev.ts < 6 * 3600 * 1e3) return null;
@@ -2263,7 +3255,7 @@
       list.innerHTML = "";
       layout.forEach((sec, i) => {
         let note = null;
-        if (sec.id === "rec") note = traktReady() && linked(profile) ? "Trakt y lo que se ha visto en este perfil" : "Seg\xFAn lo que se ha visto en este perfil (mejor con Trakt)";
+        if (sec.id === "rec") note = traktReady() && linked2(profile) ? "Trakt y lo que se ha visto en este perfil" : "Seg\xFAn lo que se ha visto en este perfil (mejor con Trakt)";
         if (sec.id === "xmas") note = "Solo aparece del 15 de noviembre al 7 de enero";
         if (sec.id === "mine") note = "Una fila por cada lista que tenga t\xEDtulos";
         if (sec.id === "taste") note = "\xABPorque viste\u2026\xBB y lo mejor de tus g\xE9neros favoritos";
@@ -2481,7 +3473,7 @@
               { class: "btns" },
               h("button", { class: "btn primary", f: "save", onclick: saveIt }, "Guardar"),
               h("button", { class: "btn", f: "cancel", onclick: () => back() }, "Cancelar"),
-              orig ? h("button", { class: "btn", f: "layout", onclick: () => push(HomeLayoutScreen(orig)) }, "Ordenar su inicio") : null,
+              orig ? h("button", { class: "btn", f: "layout", onclick: () => push2(HomeLayoutScreen(orig)) }, "Ordenar su inicio") : null,
               orig ? h("button", { class: "btn danger", f: "del", onclick: del }, "Eliminar perfil") : null
             )
           )
@@ -2517,7 +3509,7 @@
           ),
           editing ? h(
             "div",
-            { class: "profile add", f: "p-add", onclick: () => push(ProfileEditScreen(null)) },
+            { class: "profile add", f: "p-add", onclick: () => push2(ProfileEditScreen(null)) },
             h("div", { class: "avatar big add" }, h("span", null, "+")),
             h("div", { class: "profile-name" }, "A\xF1adir perfil")
           ) : null
@@ -2551,7 +3543,7 @@
       }
     }
     function pick(p) {
-      if (editing) return push(ProfileEditScreen(p));
+      if (editing) return push2(ProfileEditScreen(p));
       if (!p.kids) guardProfile(p, () => openProfile(p));
       else openProfile(p);
     }
@@ -2567,7 +3559,7 @@
   }
 
   // src/xmas.js
-  var norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  var norm2 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   var TITLE = new RegExp([
     "navidad",
     "navide",
@@ -2646,7 +3638,7 @@
       server.forEach((k) => byServer[k] = 1);
       const tm = yield tmdbIds();
       const out = movies.filter(
-        (i) => byServer[i.key] || i.tmdb && tm[i.tmdb] || TITLE.test(norm(i.title)) || (i.genres || []).some((g) => GENRE.test(g))
+        (i) => byServer[i.key] || i.tmdb && tm[i.tmdb] || TITLE.test(norm2(i.title)) || (i.genres || []).some((g) => GENRE.test(g))
       );
       return out.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.year || 0) - (a.year || 0));
     });
@@ -2657,10 +3649,10 @@
   var isSeen = (profile, item) => S.isSeen(profile.id, item.key);
   var isEpSeen = (profile, item, ep) => S.isSeen(profile.id, epKey(item, ep));
   function report(on, p, what) {
-    const base2 = (on ? "Marcado como visto" : "Marcado como no visto") + (what ? " (" + what + ")" : "");
+    const base3 = (on ? "Marcado como visto" : "Marcado como no visto") + (what ? " (" + what + ")" : "");
     return p.then(
-      (n) => toast(n ? base2 + " \xB7 guardado en Trakt" : base2),
-      (e) => toast(base2 + " \xB7 Trakt no respondi\xF3 (" + (e && e.message) + ")")
+      (n) => toast(n ? base3 + " \xB7 guardado en Trakt" : base3),
+      (e) => toast(base3 + " \xB7 Trakt no respondi\xF3 (" + (e && e.message) + ")")
     );
   }
   function markMovie(profile, item, on) {
@@ -2715,7 +3707,7 @@
     if (a < 18) return 16;
     return 18;
   }
-  var norm2 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  var norm3 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   var EDU_GENRE = /educa|documental|documentary|ciencia|science|naturaleza|nature|historia|history|preescolar|preschool|learning|aprend/i;
   var EDU_TITLE = new RegExp("^(" + [
     "numberblocks",
@@ -2839,8 +3831,8 @@
     "ana y los mostrillos",
     "tilly y sus amigos"
   ].join("|") + ")( |:|$)");
-  var isEdu = (i) => (i.genres || []).some((g) => EDU_GENRE.test(g)) || EDU_TITLE.test(norm2(i.title));
-  var isCalm = (i) => CALM_TITLE.test(norm2(i.title));
+  var isEdu = (i) => (i.genres || []).some((g) => EDU_GENRE.test(g)) || EDU_TITLE.test(norm3(i.title));
+  var isCalm = (i) => CALM_TITLE.test(norm3(i.title));
   function applyFilter(list, f, profile) {
     if (!f) return list;
     const cap = profile && profile.kids ? bucket(profile.age) : null;
@@ -2905,7 +3897,7 @@
     const chip = (fid, on, label, fn, title) => h("button", { class: "chip small" + (on ? " on" : ""), f: fid, title: title || "", onclick: fn }, on && fid !== "flt-sort" && fid !== "flt-age" ? icon("check") : null, label);
     const toggle = (k, fid) => () => {
       state2[k] = !state2[k];
-      changed(fid);
+      changed2(fid);
     };
     const draw = (focusFid) => {
       bar.innerHTML = "";
@@ -2925,7 +3917,7 @@
       const ageOn = state2.op && state2.op !== "any";
       bar.appendChild(h(
         "button",
-        { class: "chip small" + (ageOn ? " on" : ""), f: "flt-age", onclick: () => ageModal(profile, state2, () => changed("flt-age")) },
+        { class: "chip small" + (ageOn ? " on" : ""), f: "flt-age", onclick: () => ageModal(profile, state2, () => changed2("flt-age")) },
         icon("filter"),
         ageOn ? describe(state2) : "Edad"
       ));
@@ -2939,14 +3931,14 @@
         state2.calm = false;
         state2.classic = false;
         state2.top = false;
-        changed("flt-age");
+        changed2("flt-age");
       } }, "Quitar filtros"));
       if (focusFid) {
         const t = bar.querySelector('[data-fid="' + focusFid + '"]');
         if (t) focusEl(t);
       }
     };
-    const changed = (fid) => {
+    const changed2 = (fid) => {
       draw(fid);
       onChange2();
     };
@@ -2976,7 +3968,7 @@
       { focus: ".list-chip.on" }
     );
   }
-  function ageModal(profile, state2, done) {
+  function ageModal(profile, state2, done2) {
     const cap = profile.kids ? bucket(profile.age) : 18;
     const ages = AGES.filter((a) => a <= cap);
     let op = state2.op || "any";
@@ -3013,7 +4005,7 @@
           state2.op = op;
           state2.age = age2;
           closeModal();
-          done();
+          done2();
         } }, "Aplicar"),
         h("button", { class: "btn", f: "age-cancel", onclick: () => closeModal() }, "Cancelar")
       )
@@ -3106,7 +4098,7 @@
   }
 
   // src/nostalgia.js
-  var norm3 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  var norm4 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   var LIST = [
     // Años 70
     [1975, "s", "Heidi"],
@@ -3301,19 +4293,19 @@
     const inWin = (y, extra2) => years.some((b) => y + (extra2 || 0) >= b + FROM && y <= b + TO);
     const idx = {};
     all.forEach((i) => {
-      const n = norm3(i.title);
+      const n = norm4(i.title);
       (idx[n] = idx[n] || []).push(i);
     });
     const find = (kind, names) => {
       for (const nm of names) {
-        const n = norm3(nm);
+        const n = norm4(nm);
         const hit = (idx[n] || []).filter((i) => i.kind === kind)[0];
         if (hit) return hit;
       }
       for (const nm of names) {
-        const n = norm3(nm);
+        const n = norm4(nm);
         if (n.length < 7) continue;
-        const hit = all.filter((i) => i.kind === kind && norm3(i.title).indexOf(n + " ") === 0)[0];
+        const hit = all.filter((i) => i.kind === kind && norm4(i.title).indexOf(n + " ") === 0)[0];
         if (hit) return hit;
       }
       return null;
@@ -3326,7 +4318,7 @@
         out.push(i);
       }
     };
-    LIST.filter((e) => PRESCHOOL.test(norm3(e[2])) ? years.some((b) => e[0] + 4 >= b + 1 && e[0] <= b + 7) : inWin(e[0], e[1] === "s" ? 6 : 0)).sort((a, b) => a[0] - b[0]).forEach((e) => add(find(e[1] === "s" ? "series" : "movie", e.slice(2))));
+    LIST.filter((e) => PRESCHOOL.test(norm4(e[2])) ? years.some((b) => e[0] + 4 >= b + 1 && e[0] <= b + 7) : inWin(e[0], e[1] === "s" ? 6 : 0)).sort((a, b) => a[0] - b[0]).forEach((e) => add(find(e[1] === "s" ? "series" : "movie", e.slice(2))));
     const curated = out.length;
     const extra = all.filter((i) => !seen[i.key] && i.year && (i.rating || 0) >= 6.5 && (i.kind === "movie" ? inWin(i.year) : inWin(i.year, 4)) && (i.genres || []).some((g) => KIDISH.test(g))).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, Math.max(20, 60 - curated));
     extra.forEach(add);
@@ -3336,7 +4328,7 @@
   // src/es.js
   var KEY3 = "mc.es";
   var cache = load(KEY3, {});
-  function put(k, v) {
+  function put2(k, v) {
     cache[k] = v;
     const keys = Object.keys(cache);
     if (keys.length > 400) keys.slice(0, keys.length - 400).forEach((x) => delete cache[x]);
@@ -3371,7 +4363,7 @@
       }
       if (!r && failed) return null;
       const use = r && r.overview && (r.spain || !serverText || looksEnglish(serverText)) ? r.overview : "";
-      put(k, use);
+      put2(k, use);
       return use || null;
     });
   }
@@ -3396,7 +4388,7 @@
       } catch (e) {
         return out;
       }
-      put(k, out);
+      put2(k, out);
       return out;
     });
   }
@@ -3411,7 +4403,7 @@
         t = d && d.biography || "";
       } catch (e) {
       }
-      put(k, t);
+      put2(k, t);
       return t || null;
     });
   }
@@ -3506,7 +4498,7 @@
         ));
         body.appendChild(h("h2", { class: "person-sub" }, icon("person"), list.length ? list.length === 1 ? "1 t\xEDtulo en el servidor" : list.length + " t\xEDtulos en el servidor" : "No hay m\xE1s t\xEDtulos suyos en el servidor"));
         body.appendChild(grid);
-        if (list.length) fillGrid(grid, list, (i) => push(DetailScreen(profile, i)));
+        if (list.length) fillGrid(grid, list, (i) => push2(DetailScreen(profile, i)));
         const f = grid.querySelector("[data-f]");
         const act = document.activeElement;
         if (f && (!act || act === document.body || act.getAttribute("data-fid") === "nav-back")) focusEl(f);
@@ -3777,8 +4769,8 @@
     }
     function seekBy(sec) {
       const d = video.duration || 0;
-      const base2 = pendingSeek != null ? pendingSeek : video.currentTime;
-      pendingSeek = Math.max(0, d ? Math.min(d - 2, base2 + sec) : base2 + sec);
+      const base3 = pendingSeek != null ? pendingSeek : video.currentTime;
+      pendingSeek = Math.max(0, d ? Math.min(d - 2, base3 + sec) : base3 + sec);
       draw();
       showSeekLabel();
       flash();
@@ -3789,15 +4781,15 @@
         seekLbl.classList.remove("show");
       }, 700);
     }
-    function accel(k, base2) {
+    function accel(k, base3) {
       const now = Date.now();
       if (k === lastKey2 && now - lastKeyAt < 450) streak++;
       else streak = 0;
       lastKey2 = k;
       lastKeyAt = now;
-      if (!streak) return base2;
+      if (!streak) return base3;
       const step = 10 * Math.min(30, 1 + Math.floor(streak / 2));
-      return Math.max(Math.abs(base2), step) * (base2 < 0 ? -1 : 1);
+      return Math.max(Math.abs(base3), step) * (base3 < 0 ? -1 : 1);
     }
     function showSeekLabel() {
       const d = video.duration || 0;
@@ -4030,7 +5022,7 @@
         "section",
         { class: "row cast-row" },
         h("h2", null, "Reparto"),
-        h("div", { class: "hscroll row-items" }, people.map((pp) => personCard(pp, () => push(PersonScreen(profile, pp)))))
+        h("div", { class: "hscroll row-items" }, people.map((pp) => personCard(pp, () => push2(PersonScreen(profile, pp)))))
       ));
     }
     function drawSimilar() {
@@ -4056,7 +5048,7 @@
           "section",
           { class: "row" },
           h("h2", null, item.kind === "movie" ? "Pel\xEDculas similares" : "Series similares"),
-          h("div", { class: "hscroll row-items" }, list.slice(0, 30).map((i) => card(i, (x) => push(DetailScreen(profile, x)), { fid: "sim:" + i.key })))
+          h("div", { class: "hscroll row-items" }, list.slice(0, 30).map((i) => card(i, (x) => push2(DetailScreen(profile, x)), { fid: "sim:" + i.key })))
         ));
       });
     }
@@ -4081,17 +5073,17 @@
       if (item.kind === "movie") {
         actions.appendChild(h(
           "button",
-          { class: "btn primary big", f: "play", onclick: () => push(PlayerScreen(profile, item, null, prog ? prog.t : 0)) },
+          { class: "btn primary big", f: "play", onclick: () => push2(PlayerScreen(profile, item, null, prog ? prog.t : 0)) },
           icon("play"),
           prog ? "Continuar (" + fmtTime(prog.t) + ")" : "Ver pel\xEDcula"
         ));
-        if (prog) actions.appendChild(h("button", { class: "btn", f: "restart", onclick: () => push(PlayerScreen(profile, item, null, 0)) }, icon("restart"), "Desde el principio"));
+        if (prog) actions.appendChild(h("button", { class: "btn", f: "restart", onclick: () => push2(PlayerScreen(profile, item, null, 0)) }, icon("restart"), "Desde el principio"));
       } else {
         const ep = prog && prog.ep;
         actions.appendChild(h("button", { class: "btn primary big", f: "play", onclick: () => {
           const target = ep || firstEpisode();
           if (!target) return toast("Cargando episodios\u2026");
-          push(PlayerScreen(profile, item, target, ep ? prog.t : 0));
+          push2(PlayerScreen(profile, item, target, ep ? prog.t : 0));
         } }, icon("play"), ep ? "Continuar T" + ep.season + " E" + ep.num : "Ver desde el episodio 1"));
       }
       if (item.kind === "movie") {
@@ -4216,7 +5208,7 @@
           { class: "ep-row" },
           h(
             "div",
-            { class: "episode" + (isSeenEp && !cur ? " was-seen" : ""), f: "ep" + ep.id, onclick: () => push(PlayerScreen(profile, item, ep, cur ? p.t : 0)) },
+            { class: "episode" + (isSeenEp && !cur ? " was-seen" : ""), f: "ep" + ep.id, onclick: () => push2(PlayerScreen(profile, item, ep, cur ? p.t : 0)) },
             poster(inf.movie_image || item.poster, String(ep.num), "ep-thumb"),
             h(
               "div",
@@ -4280,6 +5272,8 @@
             h("h1", { class: "title" }, "Ajustes"),
             h("h2", null, "Actualizaciones"),
             updateBox(),
+            enabled() ? h("h2", null, "Cuenta de familia") : null,
+            familySection((fid) => replace(SettingsScreen(fid, profile))),
             h("h2", null, "Apariencia"),
             h(
               "div",
@@ -4376,7 +5370,7 @@
             h(
               "div",
               { class: "btns" },
-              h("button", { class: "btn", f: "account", onclick: () => push(LoginScreen(() => restart())) }, "Cambiar datos de acceso")
+              h("button", { class: "btn", f: "account", onclick: () => push2(LoginScreen(() => restart())) }, "Cambiar datos de acceso")
             )
           )
         );
@@ -4394,6 +5388,7 @@
           { class: "form" },
           h("h1", { class: "title" }, "Ajustes de " + me.name),
           h("p", { class: "muted" }, "Los ajustes avanzados (servidor, Trakt, perfiles, filtros) solo los puede cambiar " + ((S.admin() || {}).name || "el superadministrador") + "."),
+          familyStatus(),
           h("h2", null, "Actualizaciones"),
           updateBox(),
           h("h2", null, "Tu PIN"),
@@ -4425,7 +5420,7 @@
             avatar(me),
             h("div", { class: "trakt-name" }, me.name, h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")),
             acc ? h("button", { class: "btn", f: "tr-" + me.id, onclick: () => confirmBox("\xBFDesconectar tu Trakt?", "Desconectar", () => __async(null, null, function* () {
-              yield unlink(me);
+              yield unlink2(me);
               replace(SettingsScreen(curFid(), profile));
             })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + me.id, onclick: () => linkTrakt(me) }, "Conectar mi Trakt")
           ) : null
@@ -4447,20 +5442,20 @@
         status,
         btns
       );
-      const draw = (st) => {
+      const draw = (st2) => {
         const had = btns.contains(document.activeElement) ? document.activeElement.getAttribute("data-fid") : null;
         btns.innerHTML = "";
         status.className = "form-msg";
-        if (st.checking) status.textContent = "Buscando\u2026";
-        else if (st.error) {
-          status.textContent = st.error;
+        if (st2.checking) status.textContent = "Buscando\u2026";
+        else if (st2.error) {
+          status.textContent = st2.error;
           status.className = "form-msg err";
-        } else if (st.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st.ready.v) + ")" + (st.ready.notes ? ": " + st.ready.notes : "");
-        else if (st.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
+        } else if (st2.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st2.ready.v) + ")" + (st2.ready.notes ? ": " + st2.ready.notes : "");
+        else if (st2.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
         else status.textContent = "";
-        if (st.apkMsg) status.textContent += (status.textContent ? "  " : "") + st.apkMsg;
-        if (st.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
-        if (st.apk) btns.appendChild(h("button", { class: "btn" + (st.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
+        if (st2.apkMsg) status.textContent += (status.textContent ? "  " : "") + st2.apkMsg;
+        if (st2.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
+        if (st2.apk) btns.appendChild(h("button", { class: "btn" + (st2.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
           if (!installApk()) toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
         } }, "Actualizar la app de Android"));
         btns.appendChild(h("button", { class: "btn", f: "upd-check", onclick: () => check(true).catch(() => {
@@ -4471,9 +5466,9 @@
         }
       };
       draw(getState());
-      const off = onChange((st) => {
+      const off = onChange((st2) => {
         if (!document.body.contains(box)) return off();
-        draw(st);
+        draw(st2);
       });
       return box;
     }
@@ -4503,7 +5498,7 @@
               h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")
             ),
             acc ? h("button", { class: "btn", f: "tr-shared", onclick: () => confirmBox("\xBFDesconectar la cuenta de Trakt?", "Desconectar", () => __async(null, null, function* () {
-              yield unlink(null);
+              yield unlink2(null);
               replace(SettingsScreen(curFid(), profile));
             })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-shared", onclick: () => linkTrakt(null) }, "Conectar")
           ),
@@ -4543,7 +5538,7 @@
                 h("span", { class: "muted small" }, a ? "  \xB7 su cuenta: " + (a.user || "conectada") : "  \xB7 sin cuenta propia")
               ),
               a ? h("button", { class: "btn", f: "tr-" + p.id, onclick: () => confirmBox("\xBFDesconectar Trakt de " + p.name + "?", "Desconectar", () => __async(null, null, function* () {
-                yield unlink(p);
+                yield unlink2(p);
                 replace(SettingsScreen(curFid(), profile));
               })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + p.id, onclick: () => linkTrakt(p) }, "Conectar su cuenta")
             ),
@@ -4706,8 +5701,8 @@
             ))
           ),
           h("div", { class: "spacer" }),
-          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-layout", title: "Ordenar inicio", onclick: () => push(HomeLayoutScreen(profile)) }, icon("sliders")) : null,
-          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-settings", title: "Ajustes", onclick: () => push(SettingsScreen(null, profile)) }, icon("gear")) : null,
+          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-layout", title: "Ordenar inicio", onclick: () => push2(HomeLayoutScreen(profile)) }, icon("sliders")) : null,
+          !profile.kids ? h("button", { class: "tab icon-only", f: "tab-settings", title: "Ajustes", onclick: () => push2(SettingsScreen(null, profile)) }, icon("gear")) : null,
           h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles() }, avatar(profile), h("span", null, profile.name))
         );
         s.bar = bar;
@@ -4764,7 +5759,7 @@
       else if (tab === "lists") drawLists();
       else drawBrowse(tab);
     }
-    const open = (item) => push(DetailScreen(profile, item));
+    const open = (item) => push2(DetailScreen(profile, item));
     function contRow() {
       const prog = S.progress(profile.id);
       const cont = Object.keys(prog).map((k) => prog[k]).filter((e) => src.allowed(e.item)).sort((a, b) => b.ts - a.ts);
@@ -4775,7 +5770,7 @@
         sortable: false,
         card: (i) => {
           const e = byKey[i.key];
-          return card(i, () => push(PlayerScreen(profile, e.item, e.ep, e.t)), {
+          return card(i, () => push2(PlayerScreen(profile, e.item, e.ep, e.t)), {
             fid: "cont:" + i.key,
             progress: e.d ? e.t / e.d : 0,
             sub: e.ep ? "T" + e.ep.season + " \xB7 E" + e.ep.num : null
@@ -4835,7 +5830,7 @@
     function itemRow(title, id, list, o) {
       o = o || {};
       const box = h("div", { class: "hscroll row-items" });
-      const openAll = () => push(ListScreen(profile, title, list, o.onItem || open, {
+      const openAll = () => push2(ListScreen(profile, title, list, o.onItem || open, {
         sort: o.sortable === false ? null : rowSortGet(id),
         natural: o.natural,
         naturalLabel: o.naturalLabel,
@@ -4903,8 +5898,8 @@
             fillSlot(slots.xmas, itemRow("Pel\xEDculas de Navidad", "xmas", list, { cls: "xmas-row", natural: "rating" }));
           }, (e) => console.warn("Navidad", e && e.message));
         }
-        Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => pullFromTrakt(profile, a.concat(b))).then((changed) => {
-          if (changed) refreshSeenBadges(content);
+        Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => pullFromTrakt(profile, a.concat(b))).then((changed2) => {
+          if (changed2) refreshSeenBadges(content);
         }, () => {
         });
         if (slots.rec) {
@@ -4981,18 +5976,18 @@
         }
         if (!document.body.contains(content)) return;
         const watched = watchedSet(profile);
-        const put2 = (slot, title, id, list, o) => {
+        const put3 = (slot, title, id, list, o) => {
           if (!slot || !list || list.length < 3 || !document.body.contains(slot)) return;
           slot.appendChild(itemRow(title, id, list, o));
         };
         if (slots.nostalgia && !profile.kids) drawNostalgia(slots.nostalgia, all);
-        put2(slots.top, "Las mejor valoradas", "top", topRated(all, watched), { natural: "rating" });
-        put2(slots.classics, "Cl\xE1sicos imprescindibles", "classics", classics(all, watched), { naturalLabel: "Imprescindibles primero" });
-        put2(slots.gems, "Joyas por descubrir", "gems", gems(all, watched), { naturalLabel: "Selecci\xF3n del d\xEDa" });
+        put3(slots.top, "Las mejor valoradas", "top", topRated(all, watched), { natural: "rating" });
+        put3(slots.classics, "Cl\xE1sicos imprescindibles", "classics", classics(all, watched), { naturalLabel: "Imprescindibles primero" });
+        put3(slots.gems, "Joyas por descubrir", "gems", gems(all, watched), { naturalLabel: "Selecci\xF3n del d\xEDa" });
         if (slots.taste) {
           const why = yield becauseYouWatched(profile, all, src.allowed, watched);
-          if (why) put2(slots.taste, "Porque viste \xAB" + why.seed.title + "\xBB", "because", why.list, { naturalLabel: "M\xE1s parecidas primero" });
-          favoriteGenres(profile, all).slice(0, 2).forEach((g, n) => put2(slots.taste, "Lo mejor de " + g.toLowerCase() + " para ti", "genre" + n, bestOfGenre(all, g, watched), { natural: "rating" }));
+          if (why) put3(slots.taste, "Porque viste \xAB" + why.seed.title + "\xBB", "because", why.list, { naturalLabel: "M\xE1s parecidas primero" });
+          favoriteGenres(profile, all).slice(0, 2).forEach((g, n) => put3(slots.taste, "Lo mejor de " + g.toLowerCase() + " para ti", "genre" + n, bestOfGenre(all, g, watched), { natural: "rating" }));
         }
       });
     }
@@ -5029,15 +6024,15 @@
       if (list.length < 3) return;
       slot.appendChild(itemRow("Nostalgia: " + (years.length > 1 ? "vuestra" : "tu") + " infancia (" + windowText(years) + ")", "nostalgia", list, { cls: "nostalgia-row", naturalLabel: "Por \xE9poca" }));
     }
-    const hasRecs = () => traktReady() && linked(profile);
+    const hasRecs = () => traktReady() && linked2(profile);
     let recP = null;
     const getRecs = () => recP || (recP = allRecs());
     function allRecs() {
       return __async(this, null, function* () {
-        let base2 = [];
+        let base3 = [];
         if (hasRecs()) {
           try {
-            base2 = yield recommended();
+            base3 = yield recommended();
           } catch (e) {
             console.warn("Trakt", e && e.message);
           }
@@ -5059,7 +6054,7 @@
           seen[i.key] = 1;
           out.push(i);
         };
-        base2.forEach(add);
+        base3.forEach(add);
         const lists = yield Promise.all(hist.slice(0, 6).map((x) => similar(x).catch(() => [])));
         for (let r = 0; r < 16; r++) lists.forEach((l) => {
           if (l[r]) add(byKey[l[r]]);
@@ -5116,8 +6111,8 @@
             title.textContent = item.title;
             meta2.textContent = [item.year, item.kind === "series" ? "Serie" : "Pel\xEDcula", item.rating ? "\u2605 " + item.rating.toFixed(1) : null].filter(Boolean).join("  \xB7  ");
             const play = () => {
-              if (resume) return push(PlayerScreen(profile, resume.item, resume.ep, resume.t));
-              if (item.kind === "movie") return push(PlayerScreen(profile, item, null, 0));
+              if (resume) return push2(PlayerScreen(profile, resume.item, resume.ep, resume.t));
+              if (item.kind === "movie") return push2(PlayerScreen(profile, item, null, 0));
               return open(item);
             };
             btns.appendChild(h(
@@ -5157,7 +6152,7 @@
     function recommended() {
       return __async(this, null, function* () {
         const recs = yield recommendations(profile);
-        const norm4 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+        const norm5 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
         const found = { movie: [], series: [] };
         for (const kind of ["movie", "series"]) {
           const list = recs[kind];
@@ -5167,14 +6162,14 @@
           const byTitle = {};
           cat.forEach((i) => {
             if (i.tmdb) byTmdb[String(i.tmdb)] = i;
-            const k = norm4(i.title);
+            const k = norm5(i.title);
             (byTitle[k] = byTitle[k] || []).push(i);
           });
           const find = (r) => {
             if (r.tmdb && byTmdb[String(r.tmdb)]) return byTmdb[String(r.tmdb)];
             const names = [r.title].concat(r.titlesEs || []);
             for (const n of names) {
-              const c = byTitle[norm4(n)];
+              const c = byTitle[norm5(n)];
               if (!c) continue;
               const m = c.filter((i) => !i.year || !r.year || Math.abs(i.year - r.year) <= 1)[0];
               if (m) return m;
@@ -5357,10 +6352,10 @@
       })), grid));
       let pool = null;
       const loadPool = () => pool || (pool = Promise.all([src.items("movie", "__all"), src.items("series", "__all")]).then(([a, b]) => a.concat(b)));
-      const norm4 = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const norm5 = (t) => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
       const run = debounce(() => __async(null, null, function* () {
         searchQ = input.value;
-        const q = norm4(input.value.trim());
+        const q = norm5(input.value.trim());
         grid.innerHTML = "";
         if (q.length < 2) {
           grid.appendChild(h("p", { class: "muted" }, "Escribe al menos 2 letras."));
@@ -5370,7 +6365,7 @@
         try {
           const all = yield loadPool();
           if (searchQ !== input.value) return;
-          const res = applyFilter(all.filter((i) => norm4(i.title).indexOf(q) >= 0), filt, profile).slice(0, 150);
+          const res = applyFilter(all.filter((i) => norm5(i.title).indexOf(q) >= 0), filt, profile).slice(0, 150);
           if (!res.length) {
             grid.innerHTML = "";
             grid.appendChild(h("p", { class: "muted" }, "No se encontr\xF3 nada."));
@@ -5465,6 +6460,9 @@
     if (applyIfReady()) return;
     S.ensureAdmin();
     reset(ProfilesScreen());
+    if (linked()) push().catch(() => {
+    }).then(() => pull()).catch(() => {
+    });
   }
   function migrateProfiles() {
     const list = S.profiles();
@@ -5480,28 +6478,42 @@
   }
   function migrateColors() {
     const list = S.profiles();
-    let changed = false;
+    let changed2 = false;
     list.forEach((p) => {
       const i = OLD_COLORS.indexOf(p.color);
       if (i >= 0) {
         p.color = COLORS[i];
-        changed = true;
+        changed2 = true;
       }
     });
-    if (changed) S.setProfiles(list);
+    if (changed2) S.setProfiles(list);
   }
   function restart() {
-    migrateProfiles();
-    migrateColors();
-    let cfg = S.cfg();
-    if (cfg && OLD_SERVERS.test(cfg.server || "")) {
-      S.setCfg(Object.assign({}, cfg, { server: DEFAULT_SERVER, user: "", pass: "", token: null, userId: null, type: null, oldServer: cfg.server }));
-      return reset(LoginScreen(afterLogin));
-    }
-    if (!cfg) return reset(LoginScreen(afterLogin));
-    setConfig(cfg);
-    if (!S.profiles().length) return firstRun();
-    goProfiles();
+    return __async(this, null, function* () {
+      if (linked()) {
+        reset({ theme: "adult", noNav: true, render: () => h("div", { class: "screen center" }, spinner("Cargando\u2026")) });
+        yield pullQuick(5e3);
+      }
+      migrateProfiles();
+      migrateColors();
+      let cfg = S.cfg();
+      if (!cfg && enabled() && !linked()) return reset(LinkScreen(restart, () => reset(LoginScreen(afterLogin))));
+      if (cfg && cfg.user && cfg.pass && !cfg.token && !cfg.oldServer) {
+        try {
+          Object.assign(cfg, yield login(cfg));
+          S.setCfg(cfg);
+        } catch (e) {
+        }
+      }
+      if (cfg && OLD_SERVERS.test(cfg.server || "")) {
+        S.setCfg(Object.assign({}, cfg, { server: DEFAULT_SERVER, user: "", pass: "", token: null, userId: null, type: null, oldServer: cfg.server }));
+        return reset(LoginScreen(afterLogin));
+      }
+      if (!cfg) return reset(LoginScreen(afterLogin));
+      setConfig(cfg);
+      if (!S.profiles().length) return firstRun();
+      goProfiles();
+    });
   }
   function afterLogin() {
     if (!S.profiles().length) firstRun();
@@ -5555,8 +6567,8 @@
     });
   }
   function openProfile(p) {
-    if (!p.kids) return push(HomeScreen(p, null));
-    push(KidsPrepScreen(p));
+    if (!p.kids) return push2(HomeScreen(p, null));
+    push2(KidsPrepScreen(p));
   }
   function KidsPrepScreen(p) {
     let cancelled = false;
@@ -5636,15 +6648,28 @@
     const tv = isTV();
     const touch = !tv && ("ontouchstart" in window || window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
     const portrait = hgt > w;
-    let base2;
-    if (tv || !touch && w >= 1200) base2 = w / 120;
-    else base2 = Math.max(9, Math.min(w / (portrait ? 40 : 80), 15));
-    root2.style.fontSize = base2 + "px";
+    let base3;
+    if (tv || !touch && w >= 1200) base3 = w / 120;
+    else base3 = Math.max(9, Math.min(w / (portrait ? 40 : 80), 15));
+    root2.style.fontSize = base3 + "px";
     root2.classList.toggle("tv", tv);
     root2.classList.toggle("touch", !tv && (touch || w < 1200));
     root2.classList.toggle("portrait", portrait);
   }
+  function initCloud() {
+    setSaveHook(changed);
+    onRemoteChange((keys) => {
+      if (keys.indexOf("mc.cfg") >= 0 && S.cfg()) setConfig(S.cfg());
+      const scr = current();
+      if (scr && scr.isProfiles && keys.some((k) => /^mc\.(profiles|pin|theme)$/.test(k))) goProfiles();
+    });
+    startAuto(() => {
+      const scr = current();
+      return !!(scr && scr.theme === "player");
+    });
+  }
   function boot() {
+    initCloud();
     sizeUI();
     window.addEventListener("resize", sizeUI);
     detectGap();
@@ -5652,11 +6677,11 @@
     if (/[?&]reset\b/.test(location.search)) localStorage.clear();
     restart();
     setTimeout(bootOk, 4e3);
-    startAuto((st) => {
+    startAuto2((st2) => {
       const scr = current();
-      if (st.ready && scr && scr.isProfiles) return applyNow();
-      if (st.ready) toast("Hay una versi\xF3n nueva de Mi Cine. Se pondr\xE1 sola al volver a la pantalla de perfiles.");
-      else if (st.apk && shouldNagApk()) toast("Hay una actualizaci\xF3n para Android: Ajustes \u2192 Actualizaciones");
+      if (st2.ready && scr && scr.isProfiles) return applyNow();
+      if (st2.ready) toast("Hay una versi\xF3n nueva de Mi Cine. Se pondr\xE1 sola al volver a la pantalla de perfiles.");
+      else if (st2.apk && shouldNagApk()) toast("Hay una actualizaci\xF3n para Android: Ajustes \u2192 Actualizaciones");
     });
   }
   window.MiCine = { back, key: pressKey, nativeDone, updateMsg: (m) => window.MiCineUpdate && window.MiCineUpdate(m) };
