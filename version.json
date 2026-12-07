@@ -1,8 +1,8 @@
 {
-  "web": 1796650558,
+  "web": 1796651788,
   "android": 6,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En Ajustes → Casas, cada casa tiene un botón «Perfiles» para elegir de una vez qué perfiles salen en ella",
-  "date": "2026-12-07T13:35:58.000Z"
+  "notes": "El PIN ya no se vuelve a pedir hasta cerrar la app (en el menú: «Volver a pedir el PIN»)",
+  "date": "2026-12-07T13:56:28.000Z"
 }

@@ -2311,14 +2311,27 @@
       }
     });
   }
+  var unlocked = { admin: false, ids: {} };
+  var pinOpen = () => unlocked.admin || Object.keys(unlocked.ids).length > 0;
+  function lockPins() {
+    unlocked.admin = false;
+    unlocked.ids = {};
+  }
   function guard(onOk) {
-    if (!S.pin()) onOk();
-    else askPin("PIN del administrador", onOk);
+    if (!S.pin() || unlocked.admin) return onOk();
+    askPin("PIN del administrador", (v) => {
+      unlocked.admin = true;
+      onOk(v);
+    });
   }
   function guardProfile(p, onOk) {
     const own = S.profilePin(p);
-    if (!own) return onOk();
-    askPin("PIN de " + p.name, onOk, { check: (v) => v === own || !!S.pin() && v === S.pin() });
+    if (!own || unlocked.admin || unlocked.ids[p.id]) return onOk();
+    askPin("PIN de " + p.name, (v) => {
+      if (S.pin() && v === S.pin()) unlocked.admin = true;
+      else unlocked.ids[p.id] = true;
+      onOk(v);
+    }, { check: (v) => v === own || !!S.pin() && v === S.pin() });
   }
   function spinner(text) {
     return h("div", { class: "loading" }, h("div", { class: "spin" }), text ? h("div", null, text) : null);
@@ -2801,7 +2814,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796649e3 : 0;
+  var built = true ? 1796650558 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -7672,7 +7685,12 @@
         item("profiles", "person", "Cambiar de perfil", () => {
           closeModal();
           goProfiles(true);
-        })
+        }),
+        pinOpen() ? item("lock", "lock", "Volver a pedir el PIN", () => {
+          lockPins();
+          closeModal();
+          toast("Listo: se volver\xE1 a pedir el PIN");
+        }) : null
       );
       openModal(body, { cls: "drawer-bg", focus: '[data-fid="dr-' + (["home", "search", "movie", "series", "lists"].indexOf(tab) >= 0 ? tab : "home") + '"]', onClose: () => {
         if (changed2 && tab === "home") drawTab();
