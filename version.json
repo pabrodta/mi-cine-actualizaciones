@@ -1,8 +1,8 @@
 {
-  "web": 1796680145,
-  "android": 18,
+  "web": 1796680279,
+  "android": 19,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Isotipo de MiCine en la barra de arriba, el menú lateral y los iconos de Android (adaptable a la forma de cada móvil), Google TV y la tele LG (app de Android 18)",
-  "date": "2026-12-07T21:49:05.000Z"
+  "notes": "Logo horizontal en las pantallas de entrada y de perfiles y en el banner de Google TV y Fire TV (app de Android 19)",
+  "date": "2026-12-07T21:51:19.000Z"
 }
