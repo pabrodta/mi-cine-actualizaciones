@@ -845,15 +845,24 @@ html.touch .ep-row { flex-wrap: wrap; }
 html.touch .ep-row .episode { flex-basis: 100%; }
 
 /* Elegir varias en el catálogo */
-.sel-bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: 0 0 .8rem; }
 body.picking .card[data-key] { position: relative; }
 body.picking .card[data-key]::after { content: ''; position: absolute; top: .6rem; right: .6rem; width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid #fff; background: rgba(0,0,0,.35); box-shadow: 0 .2rem .6rem rgba(0,0,0,.4); z-index: 3; }
 body.picking .card.picked::after { content: '✓'; background: var(--accent); border-color: var(--accent); color: #1b1b1f; font-weight: 800; font-size: 1.3rem; line-height: 2rem; text-align: center; }
 body.picking .card.picked .poster { outline: 4px solid var(--accent); outline-offset: -4px; }
-body.picking #app { padding-bottom: 5.5rem; }
-.pick-bar { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 2rem); padding: .7rem 1rem; border-radius: 1.4rem; background: rgba(20,20,24,.94); box-shadow: 0 .6rem 2rem rgba(0,0,0,.55); color: #fff; }
-.pick-count { font-weight: 700; margin-right: .3rem; }
+.pick-bar { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 900; display: flex; flex-direction: column; align-items: center; gap: .5rem; width: max-content; max-width: calc(100vw - 2rem); padding: .9rem 1.2rem .7rem; border-radius: 1.4rem; background: rgba(20,20,24,.96); box-shadow: 0 .6rem 2rem rgba(0,0,0,.6); color: #fff; }
+.pick-count { font-weight: 700; font-size: 1.15rem; }
+.pick-btns { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .6rem; }
+html.nogap .pick-btns > * { margin: .3rem; }
+.pick-bar .chip { font-size: 1.15rem; padding: .7rem 1.3rem; }
+.pick-bar .pick-exit { background: #fff; color: #1b1b1f; font-weight: 700; }
 .pick-bar .pick-act { display: none; }
 .pick-bar.has .pick-act { display: inline-flex; }
+html.touch .pick-bar { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-width: none; border-radius: 1.4rem 1.4rem 0 0; padding: 1rem .8rem calc(1rem + env(safe-area-inset-bottom)); }
+html.touch .pick-bar .chip { font-size: 1.1rem; padding: .85rem 1.2rem; min-height: 3rem; }
+html.touch .pick-help { display: none; }
+body.picking .vscroll, body.picking .content { padding-bottom: 10rem; }
+.pick-toggle .pt-on, body.picking .pick-toggle .pt-off { display: none; }
+body.picking .pick-toggle .pt-on { display: inline; }
+body.picking .pick-toggle { background: var(--accent); color: var(--accent-ink); }
 .row-title:focus { outline: none; color: var(--accent); }
 .row-title:focus .row-chev { opacity: 1; transform: translateX(.3rem); color: var(--accent); }

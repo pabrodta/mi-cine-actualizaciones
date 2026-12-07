@@ -3059,11 +3059,15 @@
         "div",
         { id: "pick-bar", class: "pick-bar" },
         countEl,
-        h("button", { class: "chip small", f: "pick-all", onclick: pickAll }, "Elegir todas las de aqu\xED"),
-        h("button", { class: "chip small on pick-act", f: "pick-seen", onclick: () => mark(true) }, icon("seen"), "Marcar vistas"),
-        h("button", { class: "chip small pick-act", f: "pick-unseen", onclick: () => mark(false) }, "Marcar no vistas"),
-        h("button", { class: "chip small", f: "pick-cancel", onclick: () => stop(true) }, "Cancelar"),
-        h("span", { class: "pick-help muted small" }, "Atr\xE1s: ir a estos botones")
+        h(
+          "div",
+          { class: "pick-btns" },
+          h("button", { class: "chip", f: "pick-all", onclick: pickAll }, "Elegir todas"),
+          h("button", { class: "chip on pick-act", f: "pick-seen", onclick: () => mark(true) }, icon("seen"), "Marcar vistas"),
+          h("button", { class: "chip pick-act", f: "pick-unseen", onclick: () => mark(false) }, "Marcar no vistas"),
+          h("button", { class: "chip pick-exit", f: "pick-cancel", onclick: () => stop(true) }, icon("close"), "Salir")
+        ),
+        h("span", { class: "pick-help muted small" }, "Con el mando: Atr\xE1s va a estos botones; otra vez Atr\xE1s, sale")
       );
     }
     document.body.appendChild(bar);
@@ -3769,7 +3773,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796667250 : 0;
+  var built = true ? 1796667558 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -5140,6 +5144,7 @@
     };
     const draw = (focusFid) => {
       bar2.innerHTML = "";
+      if (opts.pick) bar2.appendChild(pickToggle(opts.pick, "flt-pick"));
       if (opts.sort) {
         const so = opts.sort;
         bar2.appendChild(h(
@@ -5183,6 +5188,15 @@
     };
     draw();
     return bar2;
+  }
+  function pickToggle(profile, fid) {
+    return h(
+      "button",
+      { class: "chip small pick-toggle", f: fid, title: "Elegir varias para marcarlas como vistas", onclick: () => active() ? stop() : start(profile) },
+      icon("check"),
+      h("span", { class: "pt-off" }, "Elegir varias"),
+      h("span", { class: "pt-on" }, "Terminar de elegir")
+    );
   }
   function sortModal(current2, natural, naturalLabel, onPick) {
     const box = h(
@@ -8310,7 +8324,7 @@
           h("div", { class: "spacer" }),
           h("button", { class: "tab search-btn" + (tab === "search" ? " on" : ""), f: "tab-search", title: "Buscar", onclick: () => setTab("search") }, icon("search"), h("span", null, "Buscar")),
           updBtn(),
-          h("button", { class: "tab icon-only", f: "tab-pick", title: "Elegir varias y marcarlas como vistas", "aria-label": "Elegir varias", onclick: () => active() ? stop() : start(profile) }, icon("check")),
+          h("button", { class: "tab icon-only pick-toggle", f: "tab-pick", title: "Elegir varias y marcarlas como vistas", "aria-label": "Elegir varias", onclick: () => active() ? stop() : start(profile) }, icon("check")),
           h("button", { class: "tab icon-only hide-touch", f: "tab-layout", title: "Ordenar inicio", onclick: openLayout }, icon("sliders")),
           !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-settings", title: "Ajustes", onclick: () => openSettings(profile) }, icon("gear")) : null,
           h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles(true) }, avatar(profile), h("span", null, profile.name))
@@ -8853,16 +8867,12 @@
               save(bsortKey, all);
             },
             natural: "added"
-          }
+          },
+          pick: profile
         });
         let shown = [];
         s.pickAll = () => shown;
-        const selBar = h(
-          "div",
-          { class: "sel-bar" },
-          h("button", { class: "chip small", f: "sel-start", title: "Elegir varias para marcarlas como vistas", onclick: () => start(profile) }, icon("check"), "Seleccionar varias")
-        );
-        content.appendChild(h("div", { class: "browse" }, catList, h("div", { class: "browse-main" }, bar2, selBar, grid)));
+        content.appendChild(h("div", { class: "browse" }, catList, h("div", { class: "browse-main" }, bar2, grid)));
         let cats;
         try {
           cats = yield src.categories(kind);
@@ -9103,7 +9113,7 @@
           filterBar(profile, filt, () => {
             save("mc.filt." + profile.id, filt);
             run();
-          })
+          }, { pick: profile })
         ),
         sugg,
         out
@@ -9324,11 +9334,12 @@
       render() {
         grid = h("div", { class: "grid vscroll" });
         count = h("span", { class: "muted small" });
-        const bar2 = filterBar(profile, state2, refresh, o.sort === null ? {} : {
+        const bar2 = filterBar(profile, state2, refresh, o.sort === null ? { pick: profile } : {
           sort: { get: () => mode2, set: (m) => {
             mode2 = m;
             if (o.onSort) o.onSort(m);
-          }, natural: o.natural, naturalLabel: o.naturalLabel }
+          }, natural: o.natural, naturalLabel: o.naturalLabel },
+          pick: profile
         });
         refresh();
         return h(
@@ -9339,8 +9350,7 @@
             { class: "topbar" },
             h("button", { class: "tab icon-only", f: "list-back", title: "Volver", onclick: () => back() }, icon("back")),
             h("h1", { class: "list-title" }, title),
-            count,
-            h("button", { class: "chip small list-pick", f: "list-pick", onclick: () => active() ? stop() : start(profile) }, icon("check"), "Elegir varias")
+            count
           ),
           h("div", { class: "content" }, h("div", { class: "search" }, bar2, grid))
         );

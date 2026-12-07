@@ -1,8 +1,8 @@
 {
-  "web": 1796667558,
+  "web": 1796668199,
   "android": 10,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Elegir varias en cualquier pantalla y el título de cada fila se puede pulsar con el mando",
-  "date": "2026-12-07T18:19:18.000Z"
+  "notes": "Elegir varias: botón en la fila de filtros, barra de abajo más grande y botón Salir bien visible",
+  "date": "2026-12-07T18:29:59.000Z"
 }
