@@ -1133,3 +1133,8 @@ html.touch .topbar .brand.logo.small { font-size: 1.9rem; }
 .login-box .brand-hor { width: 28rem; }
 html.touch .brand-hor { width: 28rem; }
 html.touch .profiles-screen .brand-hor { width: 26rem; }
+
+/* Nombre «MiCine» (imagen del logo) junto al isotipo */
+.brand-name { display: block; height: 2.9rem; width: auto; }
+.drawer-brand .brand-name { height: 3.6rem; }
+html.touch .topbar .brand.logo.small .brand-name { height: 2.5rem; }
