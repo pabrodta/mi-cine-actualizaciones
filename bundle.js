@@ -479,17 +479,17 @@
   var cachedWeb;
   function webCaps() {
     if (cachedWeb) return cachedWeb;
-    let info = {};
+    let info2 = {};
     try {
-      info = window.PalmSystem && window.PalmSystem.deviceInfo ? JSON.parse(window.PalmSystem.deviceInfo) : {};
+      info2 = window.PalmSystem && window.PalmSystem.deviceInfo ? JSON.parse(window.PalmSystem.deviceInfo) : {};
     } catch (e) {
-      info = {};
+      info2 = {};
     }
     const tv = isWebOS();
-    const sw = +(info.screenWidth || window.screen && window.screen.width * (window.devicePixelRatio || 1) || 1920);
+    const sw = +(info2.screenWidth || window.screen && window.screen.width * (window.devicePixelRatio || 1) || 1920);
     cachedWeb = {
       tv,
-      model: info.modelName || "",
+      model: info2.modelName || "",
       uhd: sw >= 3800,
       hevc: can('video/mp4; codecs="hvc1.1.6.L93.B0"') || can('video/mp4; codecs="hev1.1.6.L93.B0"') || tv,
       hevc10: can('video/mp4; codecs="hvc1.2.4.L153.B0"') || can('video/mp4; codecs="hev1.2.4.L153.B0"'),
@@ -903,6 +903,135 @@
     });
   }
 
+  // src/log.js
+  var KEY2 = "mc.log";
+  var MAX = 150;
+  var version = true ? 1796675924 : 0;
+  var uploader = null;
+  var upT = null;
+  var where = () => "";
+  function clean(s) {
+    return String(s == null ? "" : s).replace(/((?:api_key|X-Emby-Token|access_token|token|password|pass|pw|key|refresh_token|Authorization)=)[^&\s"']+/gi, "$1***").replace(/(Bearer\s+)[A-Za-z0-9._-]+/g, "$1***").replace(/\/(movie|series|live|timeshift)\/[^/\s]+\/[^/\s]+\//gi, "/$1/***/***/").replace(/("(?:Pw|Password|pass|token|AccessToken|idToken|refreshToken)"\s*:\s*")[^"]*"/gi, '$1***"').slice(0, 600);
+  }
+  function read() {
+    try {
+      return JSON.parse(localStorage.getItem(KEY2) || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+  function write(l) {
+    try {
+      localStorage.setItem(KEY2, JSON.stringify(l.slice(-MAX)));
+    } catch (e) {
+    }
+  }
+  var entries = () => read();
+  function clear() {
+    write([]);
+    schedule();
+  }
+  function add(level, what, detail) {
+    const l = read();
+    const e = { t: Date.now(), l: level || "error", m: clean(what) };
+    const d = detail == null ? "" : typeof detail === "string" ? detail : (() => {
+      try {
+        return JSON.stringify(detail);
+      } catch (x) {
+        return String(detail);
+      }
+    })();
+    if (d) e.d = clean(d);
+    let w = "";
+    try {
+      w = where() || "";
+    } catch (x) {
+      w = "";
+    }
+    if (w) e.s = clean(w).slice(0, 120);
+    const last = l[l.length - 1];
+    if (last && last.m === e.m && last.d === e.d && e.t - last.t < 6e4) {
+      last.n = (last.n || 1) + 1;
+      last.t = e.t;
+    } else l.push(e);
+    write(l);
+    if (level !== "info") schedule();
+  }
+  var error = (m, d) => add("error", m, d);
+  var warn = (m, d) => add("warn", m, d);
+  var info = (m, d) => add("info", m, d);
+  function asText(list, title) {
+    const p22 = (n) => (n < 10 ? "0" : "") + n;
+    const fmt = (t) => {
+      const d = new Date(t);
+      return d.getFullYear() + "-" + p22(d.getMonth() + 1) + "-" + p22(d.getDate()) + " " + p22(d.getHours()) + ":" + p22(d.getMinutes()) + ":" + p22(d.getSeconds());
+    };
+    const out = [];
+    if (title) out.push("== " + title + " ==");
+    (list || []).forEach((e) => {
+      out.push(fmt(e.t) + " [" + (e.l || "error") + "]" + (e.n > 1 ? " (x" + e.n + ")" : "") + (e.s ? " {" + e.s + "}" : "") + " " + e.m + (e.d ? "\n    " + e.d : ""));
+    });
+    return out.join("\n");
+  }
+  function deviceInfo() {
+    const ua = typeof navigator !== "undefined" && navigator.userAgent || "";
+    const A2 = window.AndroidApp;
+    let nv = 0;
+    try {
+      nv = A2 && A2.nativeVersion ? A2.nativeVersion() : 0;
+    } catch (e) {
+      nv = 0;
+    }
+    return "web " + version + (nv ? " \xB7 apk " + nv : "") + " \xB7 " + ua.slice(0, 160);
+  }
+  function setUploader(fn) {
+    uploader = fn;
+  }
+  function setWhere(fn) {
+    where = fn;
+  }
+  function schedule() {
+    if (!uploader) return;
+    clearTimeout(upT);
+    upT = setTimeout(() => {
+      uploader(read().slice(-80)).catch(() => {
+      });
+    }, 8e3);
+  }
+  function uploadNow() {
+    clearTimeout(upT);
+    return uploader ? uploader(read().slice(-80)) : Promise.resolve();
+  }
+  var hooked = false;
+  function hook2() {
+    if (hooked) return;
+    hooked = true;
+    window.addEventListener("error", (ev) => {
+      add("error", "Fallo de la app: " + (ev.message || "desconocido"), (ev.filename ? String(ev.filename).split("/").pop() + ":" + ev.lineno : "") + (ev.error && ev.error.stack ? " " + String(ev.error.stack).split("\n").slice(0, 3).join(" | ") : ""));
+    });
+    window.addEventListener("unhandledrejection", (ev) => {
+      const r = ev.reason;
+      add("warn", "Fallo sin atender: " + (r && r.message ? r.message : String(r)), r && r.stack ? String(r.stack).split("\n").slice(0, 3).join(" | ") : "");
+    });
+    ["warn", "error"].forEach((k) => {
+      const orig = console[k];
+      console[k] = function() {
+        try {
+          const a = Array.prototype.slice.call(arguments);
+          add(k, a.map((x) => x && x.message ? x.message : typeof x === "string" ? x : (() => {
+            try {
+              return JSON.stringify(x);
+            } catch (e) {
+              return String(x);
+            }
+          })()).join(" "));
+        } catch (e) {
+        }
+        return orig && orig.apply(console, arguments);
+      };
+    });
+  }
+
   // src/api.js
   var C = null;
   var mem2 = {};
@@ -917,10 +1046,19 @@
     return s.replace(/\/+$/, "");
   }
   var enc = encodeURIComponent;
+  function note(url, opts, e) {
+    if (/googleapis\.com|theintrodb/i.test(url)) return;
+    const u = String(url).replace(/^https?:\/\/[^/]+/i, "");
+    warn(e && e.message || "Error", (opts && opts.method || "GET") + " " + u.slice(0, 300));
+  }
   function fetchJson(url, opts, ms2) {
     const real = USE_PROXY && !/^\//.test(url) ? "/proxy?u=" + enc(url) : url;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error("El servidor tarda demasiado en responder")), ms2 || 3e4);
+      const t = setTimeout(() => {
+        const e = new Error("El servidor tarda demasiado en responder");
+        note(url, opts, e);
+        reject(e);
+      }, ms2 || 3e4);
       fetch(real, opts).then((r) => {
         if (!r.ok) {
           const err = new Error("Error del servidor (" + r.status + ")");
@@ -937,7 +1075,9 @@
         }
       }).catch((e) => {
         clearTimeout(t);
-        reject(e && e.message === "Failed to fetch" ? new Error("No se pudo conectar con el servidor") : e);
+        const err = e && e.message === "Failed to fetch" ? new Error("No se pudo conectar con el servidor") : e;
+        note(url, opts, err);
+        reject(err);
       });
     });
   }
@@ -1190,7 +1330,7 @@
     return eAll(kind).then((l) => catId == null ? l : l.filter((i) => inCat(i, catId)));
   }
   function eDetails(id) {
-    return cached("ed" + id, () => eGet("/Users/" + C.userId + "/Items/" + id, "Fields=" + enc("Overview,Genres,People,ProviderIds,OfficialRating")));
+    return cached("ed" + id, () => eGet("/Users/" + C.userId + "/Items/" + id, "Fields=" + enc("Overview,Genres,People,ProviderIds,OfficialRating,Studios")));
   }
   function eInfo(d) {
     const bdTag = d.BackdropImageTags && d.BackdropImageTags[0];
@@ -1206,6 +1346,9 @@
         role: p.Type === "Director" ? "Direcci\xF3n" : p.Role || "",
         img: img(p.Id, p.PrimaryImageTag, "Primary", "maxHeight=360")
       })),
+      // Dirección y productoras (se pueden pulsar para ver todo lo suyo)
+      directors: (d.People || []).filter((p) => p.Type === "Director").slice(0, 3).map((p) => ({ id: p.Id, name: p.Name, img: img(p.Id, p.PrimaryImageTag, "Primary", "maxHeight=360") })),
+      studios: (d.Studios || []).filter((x) => x && x.Name).slice(0, 4).map((x) => ({ id: x.Id || null, name: x.Name })),
       tmdb: d.ProviderIds && (d.ProviderIds.Tmdb || d.ProviderIds.tmdb) || null,
       backdrop_path: bdTag ? [img(d.Id, bdTag, "Backdrop/0", "maxWidth=1920")] : []
     };
@@ -1305,6 +1448,11 @@
   function boxSetItems(id) {
     return cached("bsi2" + id, () => eGet("/Users/" + C.userId + "/Items", "ParentId=" + enc(id) + "&IncludeItemTypes=Movie,Series&Recursive=true&EnableImageTypes=None&EnableUserData=false").then((d) => (d && d.Items || []).map((x) => (x.Type === "Series" ? "s" : "m") + x.Id))).catch(() => []);
   }
+  function studioKeys(st3) {
+    if (!isE() || !st3) return Promise.resolve([]);
+    const q = st3.id ? "StudioIds=" + enc(st3.id) : "Studios=" + enc(st3.name);
+    return cached("stu" + (st3.id || st3.name), () => eGet("/Users/" + C.userId + "/Items", q + "&Recursive=true&IncludeItemTypes=Movie,Series&EnableImageTypes=None&EnableUserData=false&SortBy=ProductionYear&SortOrder=Descending").then((d) => (d && d.Items || []).map((x) => (x.Type === "Series" ? "s" : "m") + x.Id)));
+  }
   function searchPeople(q) {
     return __async(this, null, function* () {
       if (!isE() || String(q || "").trim().length < 3) return [];
@@ -1325,7 +1473,7 @@
           eGet("/Users/" + C.userId + "/Items/" + p.id, "Fields=" + enc("Overview,ProviderIds,ProductionLocations,PremiereDate,EndDate")).catch(() => null),
           eGet("/Users/" + C.userId + "/Items", "PersonIds=" + enc(p.id) + "&Recursive=true&IncludeItemTypes=Movie,Series&EnableImageTypes=None&EnableUserData=false&SortBy=ProductionYear&SortOrder=Descending")
         ]);
-        const info = {
+        const info2 = {
           name: d && d.Name || p.name,
           bio: d && d.Overview || "",
           born: d && d.PremiereDate ? d.PremiereDate.slice(0, 10) : "",
@@ -1335,7 +1483,7 @@
           tmdb: d && d.ProviderIds && (d.ProviderIds.Tmdb || d.ProviderIds.tmdb) || null
         };
         const keys = (items2 && items2.Items || []).map((x) => (x.Type === "Movie" ? "m" : "s") + x.Id);
-        return { info, keys };
+        return { info: info2, keys };
       }));
     });
   }
@@ -1382,7 +1530,7 @@
     return __async(this, null, function* () {
       opt = opt || {};
       const mb = opt.maxBitrate || 0;
-      const info = (extra) => ePost(
+      const info2 = (extra) => ePost(
         "/Items/" + id + "/PlaybackInfo",
         "UserId=" + enc(C.userId) + "&StartTimeTicks=" + (native && !extra ? Math.floor((startSec || 0) * TICKS) : 0) + "&IsPlayback=true&AutoOpenLiveStream=true&MaxStreamingBitrate=" + (mb || 12e7) + (extra || ""),
         JSON.stringify({ DeviceProfile: profileFor(native, mb) }),
@@ -1391,7 +1539,7 @@
       let src = null;
       let session = null;
       try {
-        const d = yield info();
+        const d = yield info2();
         src = d && d.MediaSources && d.MediaSources[0];
         session = d && d.PlaySessionId;
       } catch (e) {
@@ -1408,7 +1556,7 @@
       const force = !!opt.forceTranscode;
       if (src && (otherAudio || burn || tooBig || force || exoTx)) {
         try {
-          const d2 = yield info("&MediaSourceId=" + enc(src.Id) + (ch && ch.audio ? "&AudioStreamIndex=" + ch.audio.Index : "") + (burn ? "&SubtitleStreamIndex=" + ch.sub.Index : "") + "&EnableDirectPlay=false&EnableDirectStream=false");
+          const d2 = yield info2("&MediaSourceId=" + enc(src.Id) + (ch && ch.audio ? "&AudioStreamIndex=" + ch.audio.Index : "") + (burn ? "&SubtitleStreamIndex=" + ch.sub.Index : "") + "&EnableDirectPlay=false&EnableDirectStream=false");
           const s2 = d2 && d2.MediaSources && d2.MediaSources[0];
           if (s2 && s2.TranscodingUrl) {
             url = serverBase() + "/emby" + (s2.TranscodingUrl.charAt(0) === "/" ? "" : "/") + s2.TranscodingUrl.replace(/^\/emby/i, "");
@@ -2289,11 +2437,48 @@
     });
     return Promise.race([pull().catch(() => []), new Promise((r) => setTimeout(() => r([]), ms2 || 4e3))]);
   }
+  var logPath = (uid2) => "families/" + familyId() + "/kv/mc__log__" + uid2;
+  function putLog(list, info2) {
+    return __async(this, null, function* () {
+      if (!linked()) return;
+      const me = myUid();
+      if (!me) return;
+      yield setDoc(logPath(me), { k: "mc.log." + me, v: JSON.stringify(list || []), name: deviceName(), info: info2 || "", ts: Date.now() });
+    });
+  }
+  function readLogs() {
+    return __async(this, null, function* () {
+      if (!linked()) return [];
+      const devs = yield devices();
+      const r = yield fs("POST", ":batchGet", { documents: devs.map((d) => docName(logPath(d.uid))) });
+      const by = {};
+      (r || []).forEach((x) => {
+        if (!x.found) return;
+        const o = fromFields(x.found);
+        let list = [];
+        try {
+          list = JSON.parse(o.v || "[]");
+        } catch (e) {
+          list = [];
+        }
+        by[x.found.name.split("__").pop()] = { info: o.info || "", ts: o.ts || 0, list };
+      });
+      return devs.map((d) => Object.assign({ uid: d.uid, name: d.name, me: d.me, info: "", ts: 0, list: [] }, by[d.uid] || {}));
+    });
+  }
+  function clearLogs() {
+    return __async(this, null, function* () {
+      if (!linked()) return;
+      const devs = yield devices();
+      yield Promise.all(devs.map((d) => delDoc(logPath(d.uid)).catch(() => {
+      })));
+    });
+  }
 
   // src/nav.js
   var root = () => document.getElementById("app");
   var stack = [];
-  var KEY2 = {
+  var KEY3 = {
     LEFT: 37,
     UP: 38,
     RIGHT: 39,
@@ -2551,7 +2736,7 @@
       const s = current();
       const a = document.activeElement;
       const inInput = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
-      if (!modalEl && backHook && (k === KEY2.BACK || k === KEY2.ESC || k === KEY2.BACKSPACE && !inInput) && backHook() === true) {
+      if (!modalEl && backHook && (k === KEY3.BACK || k === KEY3.ESC || k === KEY3.BACKSPACE && !inInput) && backHook() === true) {
         e.preventDefault();
         return;
       }
@@ -2563,19 +2748,19 @@
         e.preventDefault();
         return;
       }
-      if (k === KEY2.BACK || k === KEY2.ESC || k === KEY2.BACKSPACE && !inInput) {
+      if (k === KEY3.BACK || k === KEY3.ESC || k === KEY3.BACKSPACE && !inInput) {
         e.preventDefault();
         back();
         return;
       }
-      if (inInput && (k === KEY2.LEFT || k === KEY2.RIGHT)) return;
+      if (inInput && (k === KEY3.LEFT || k === KEY3.RIGHT)) return;
       const dir = { 37: "left", 38: "up", 39: "right", 40: "down" }[k];
       if (dir) {
         e.preventDefault();
         move(dir);
         return;
       }
-      if (k === KEY2.ENTER && a && a.hasAttribute && a.hasAttribute("data-f") && !inInput) {
+      if (k === KEY3.ENTER && a && a.hasAttribute && a.hasAttribute("data-f") && !inInput) {
         e.preventDefault();
         a.click();
       }
@@ -2704,17 +2889,17 @@
     const fresh = S.profile(p.id) || p;
     const out = [];
     const got = {};
-    const add = (o) => {
+    const add2 = (o) => {
       if (!o || !o.trakt || !o.trakt.access_token) return;
       const k = o.trakt.user || o.trakt.access_token;
       if (got[k]) return;
       got[k] = 1;
       out.push(acct(o));
     };
-    add(fresh);
-    S.members(fresh).forEach(add);
+    add2(fresh);
+    S.members(fresh).forEach(add2);
     (fresh.traktUse || []).forEach((id) => {
-      if (id !== fresh.id) add(S.profile(id));
+      if (id !== fresh.id) add2(S.profile(id));
     });
     return out;
   }
@@ -3340,7 +3525,7 @@
     const sv = !opts.noSeen && seenFn ? seenFn(item) : false;
     const seen = sv === true;
     const part = typeof sv === "string" ? sv : "";
-    const when = releaseLabel(item, true);
+    const when2 = releaseLabel(item, true);
     const el = h(
       "div",
       {
@@ -3348,7 +3533,7 @@
         f: opts.fid || item.key,
         "data-key": item.key,
         role: "button",
-        "aria-label": item.title + (when ? ", " + when : "") + (seen ? ", visto" : ""),
+        "aria-label": item.title + (when2 ? ", " + when2 : "") + (seen ? ", visto" : ""),
         // Eligiendo varias: pulsar la marca en vez de abrirla
         onclick: () => active() ? toggle(item) : onClick(item)
       },
@@ -3408,7 +3593,7 @@
           press(String(e.keyCode - 96));
           return true;
         }
-        if (e.keyCode === KEY2.BACKSPACE) {
+        if (e.keyCode === KEY3.BACKSPACE) {
           press("del");
           return true;
         }
@@ -3918,10 +4103,10 @@
   // src/update.js
   var UPDATE_BASE = "https://raw.githubusercontent.com/pabrodta/mi-cine-actualizaciones/main/";
   var base2 = () => window.MICINE_UPDATE_BASE || UPDATE_BASE;
-  var KEY3 = "mc.upd";
+  var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796674820 : 0;
+  var built = true ? 1796675924 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -3959,20 +4144,20 @@
   }
   function stored() {
     try {
-      const u = JSON.parse(localStorage.getItem(KEY3) || "null");
+      const u = JSON.parse(localStorage.getItem(KEY4) || "null");
       return u && u.v > webVersion() ? u : null;
     } catch (e) {
       return null;
     }
   }
-  function get2(url, asText) {
+  function get2(url, asText2) {
     return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
       x.open("GET", url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now());
       x.timeout = 6e4;
       x.onload = () => {
         if (x.status >= 200 && x.status < 300) {
-          if (asText) return resolve(x.responseText);
+          if (asText2) return resolve(x.responseText);
           try {
             resolve(JSON.parse(x.responseText));
           } catch (e) {
@@ -4005,7 +4190,7 @@
           const [js, css] = yield Promise.all([get2(base2() + "bundle.js", true), get2(base2() + "style.css", true)]);
           if (js.length < 2e4 || js.indexOf("MiCine") < 0 || css.length < 2e3) throw new Error("La descarga lleg\xF3 incompleta");
           try {
-            localStorage.setItem(KEY3, JSON.stringify({ v: v.web, js, css, notes: v.notes || "" }));
+            localStorage.setItem(KEY4, JSON.stringify({ v: v.web, js, css, notes: v.notes || "" }));
           } catch (e) {
             throw new Error("No hay espacio para guardar la actualizaci\xF3n");
           }
@@ -4585,7 +4770,112 @@
     return box;
   }
 
+  // src/screens/logScreen.js
+  var p2 = (n) => (n < 10 ? "0" : "") + n;
+  function when(t) {
+    const d = new Date(t);
+    const today = /* @__PURE__ */ new Date();
+    const same = d.toDateString() === today.toDateString();
+    return (same ? "hoy" : p2(d.getDate()) + "/" + p2(d.getMonth() + 1)) + " " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+  }
+  function LogScreen() {
+    let devs = null;
+    let onlyErr = true;
+    let box;
+    const s = {
+      theme: "adult",
+      focusFirst: '[data-fid="log-copy"]',
+      render() {
+        box = h("div", { class: "log-list" }, spinner("Cargando\u2026"));
+        const el = h(
+          "div",
+          { class: "screen vscroll" },
+          h(
+            "div",
+            { class: "form" },
+            h("h1", { class: "title" }, "Registro de fallos"),
+            h("p", { class: "muted" }, "Lo que ha salido mal en cada aparato: v\xEDdeos que no se abren, errores del servidor\u2026 Pulsa \xABCopiar todo\xBB y p\xE9galo en el chat para que se pueda ver qu\xE9 pas\xF3. No incluye contrase\xF1as ni claves."),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "log-copy", onclick: copyAll }, "Copiar todo"),
+              h("button", { class: "btn", f: "log-only", onclick: () => {
+                onlyErr = !onlyErr;
+                draw();
+              } }, h("span", { class: "log-only-t" }, "")),
+              h("button", { class: "btn", f: "log-reload", onclick: () => replace(LogScreen()) }, "Actualizar"),
+              h("button", { class: "btn", f: "log-clear", onclick: clearAll }, "Borrar registro")
+            ),
+            box
+          )
+        );
+        setTimeout(load2, 0);
+        return el;
+      }
+    };
+    function load2() {
+      return __async(this, null, function* () {
+        if (linked()) {
+          try {
+            yield uploadNow();
+          } catch (e) {
+          }
+          try {
+            devs = yield readLogs();
+          } catch (e) {
+            devs = null;
+            toast("No se pudieron traer los registros de los otros aparatos");
+          }
+        }
+        draw();
+      });
+    }
+    function all() {
+      const mine = { name: "Este aparato", me: true, info: deviceInfo(), list: entries() };
+      const others = (devs || []).filter((d) => !d.me);
+      const meCloud = (devs || []).filter((d) => d.me)[0];
+      if (meCloud) mine.name = meCloud.name + " (este aparato)";
+      return [mine].concat(others);
+    }
+    function draw() {
+      if (!document.body.contains(box)) return;
+      const t = document.querySelector(".log-only-t");
+      if (t) t.textContent = onlyErr ? "Ver tambi\xE9n lo normal" : "Ver solo fallos";
+      box.innerHTML = "";
+      all().forEach((d, di) => {
+        const list = d.list.filter((e) => !onlyErr || e.l !== "info").slice().reverse();
+        box.appendChild(h("h2", { class: "log-dev" }, icon("tv"), d.name));
+        if (d.info) box.appendChild(h("p", { class: "muted small log-dinfo" }, d.info));
+        if (!list.length) {
+          box.appendChild(h("p", { class: "muted" }, d.list.length ? "Sin fallos." : "Nada apuntado."));
+          return;
+        }
+        list.slice(0, 60).forEach((e, i) => box.appendChild(h(
+          "div",
+          { class: "log-row log-" + (e.l || "error"), f: "log-" + di + "-" + i, tabindex: "0" },
+          h("span", { class: "log-t" }, when(e.t) + (e.n > 1 ? " \xD7" + e.n : "")),
+          h("span", { class: "log-m" }, e.m, e.s ? h("em", null, " \xB7 " + e.s) : null, e.d ? h("small", null, e.d) : null)
+        )));
+      });
+    }
+    function copyAll() {
+      const txt2 = all().map((d) => asText(d.list, d.name + (d.info ? " \xB7 " + d.info : ""))).join("\n\n");
+      copyText(txt2).then((ok) => toast(ok ? "Copiado: p\xE9galo en el chat" : "No se pudo copiar"));
+    }
+    function clearAll() {
+      confirmBox("\xBFBorrar el registro de fallos de todos los aparatos?", "Borrar", () => __async(null, null, function* () {
+        clear();
+        if (linked()) yield clearLogs().catch(() => {
+        });
+        toast("Registro borrado");
+        replace(LogScreen());
+      }));
+    }
+    return s;
+  }
+
   // src/screens/settings.js
+  var errCount = () => entries().filter((e) => e.l === "error" && Date.now() - e.t < 7 * 864e5).length;
   function SettingsScreen(focusFid, profile, opts) {
     opts = opts || {};
     const limited = !!profile && !S.isAdmin(profile) && !opts.admin;
@@ -4702,6 +4992,13 @@
               } }, "Guardar datos de Trakt")
             ),
             traktReady() ? traktBox() : null,
+            h("h2", null, "Registro de fallos"),
+            h("p", { class: "muted" }, "Qu\xE9 ha fallado en cada aparato (tambi\xE9n en las teles), para poder solucionarlo."),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn", f: "log", onclick: () => push2(LogScreen()) }, "Ver registro de fallos" + (errCount() ? " (" + errCount() + ")" : ""))
+            ),
             h("h2", null, "Cuenta del servicio"),
             h("p", { class: "muted" }, "Servidor: " + (cfg.server || "") + " \xB7 Usuario: " + (cfg.user || "")),
             h(
@@ -5210,20 +5507,20 @@
       list.innerHTML = "";
       layout.forEach((sec, i) => {
         if (skip(sec.id)) return;
-        let note = null;
-        if (sec.id === "rec") note = traktReady() && linked2(profile) ? "Trakt y lo que se ha visto en este perfil" : "Seg\xFAn lo que se ha visto en este perfil (mejor con Trakt)";
-        if (sec.id === "xmas") note = "Solo aparece del 15 de noviembre al 7 de enero";
-        if (sec.id === "mine") note = "Una fila por cada lista que tenga t\xEDtulos";
-        if (sec.id === "taste") note = "\xABPorque viste\u2026\xBB y lo mejor de tus g\xE9neros favoritos";
-        if (sec.id === "nostalgia") note = "Lo que ve\xEDais de peque\xF1os, seg\xFAn el a\xF1o de nacimiento del perfil";
-        if (sec.id === "classics") note = "De hace 25 a\xF1os o m\xE1s, con buena nota";
-        if (sec.id === "gems") note = "Muy bien valoradas que llevan tiempo en el servidor y no hab\xE9is visto";
-        if (sec.id === "cats") note = "Una fila por cada categor\xEDa. Elige cu\xE1les m\xE1s abajo";
+        let note2 = null;
+        if (sec.id === "rec") note2 = traktReady() && linked2(profile) ? "Trakt y lo que se ha visto en este perfil" : "Seg\xFAn lo que se ha visto en este perfil (mejor con Trakt)";
+        if (sec.id === "xmas") note2 = "Solo aparece del 15 de noviembre al 7 de enero";
+        if (sec.id === "mine") note2 = "Una fila por cada lista que tenga t\xEDtulos";
+        if (sec.id === "taste") note2 = "\xABPorque viste\u2026\xBB y lo mejor de tus g\xE9neros favoritos";
+        if (sec.id === "nostalgia") note2 = "Lo que ve\xEDais de peque\xF1os, seg\xFAn el a\xF1o de nacimiento del perfil";
+        if (sec.id === "classics") note2 = "De hace 25 a\xF1os o m\xE1s, con buena nota";
+        if (sec.id === "gems") note2 = "Muy bien valoradas que llevan tiempo en el servidor y no hab\xE9is visto";
+        if (sec.id === "cats") note2 = "Una fila por cada categor\xEDa. Elige cu\xE1les m\xE1s abajo";
         list.appendChild(h(
           "div",
           { class: "layout-row" + (sec.on ? "" : " off") },
           h("div", { class: "layout-pos" }, String(layout.slice(0, i + 1).filter((x) => !skip(x.id)).length)),
-          h("div", { class: "layout-name" }, SECTIONS[sec.id], note ? h("div", { class: "muted small" }, note) : null),
+          h("div", { class: "layout-name" }, SECTIONS[sec.id], note2 ? h("div", { class: "muted small" }, note2) : null),
           h("button", { class: "chip icon-btn", f: "lay-up-" + i, disabled: !layout.slice(0, i).some((x) => !skip(x.id)), onclick: () => move2(i, -1) }, "\u25B2"),
           h("button", { class: "chip icon-btn", f: "lay-down-" + i, disabled: !layout.slice(i + 1).some((x) => !skip(x.id)), onclick: () => move2(i, 1) }, "\u25BC"),
           h(
@@ -6369,27 +6666,27 @@
     };
     const out = [];
     const seen = {};
-    const add = (i) => {
+    const add2 = (i) => {
       if (i && !seen[i.key]) {
         seen[i.key] = 1;
         out.push(i);
       }
     };
-    LIST.filter((e) => PRESCHOOL.test(norm4(e[2])) ? years.some((b) => e[0] + 4 >= b + 1 && e[0] <= b + 7) : inWin(e[0], e[1] === "s" ? 6 : 0)).sort((a, b) => a[0] - b[0]).forEach((e) => add(find(e[1] === "s" ? "series" : "movie", e.slice(2))));
+    LIST.filter((e) => PRESCHOOL.test(norm4(e[2])) ? years.some((b) => e[0] + 4 >= b + 1 && e[0] <= b + 7) : inWin(e[0], e[1] === "s" ? 6 : 0)).sort((a, b) => a[0] - b[0]).forEach((e) => add2(find(e[1] === "s" ? "series" : "movie", e.slice(2))));
     const curated = out.length;
     const extra = all.filter((i) => !seen[i.key] && i.year && (i.rating || 0) >= 6.5 && (i.kind === "movie" ? inWin(i.year) : inWin(i.year, 4)) && (i.genres || []).some((g) => KIDISH.test(g))).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, Math.max(20, 60 - curated));
-    extra.forEach(add);
+    extra.forEach(add2);
     return out;
   }
 
   // src/es.js
-  var KEY4 = "mc.es";
-  var cache = load(KEY4, {});
+  var KEY5 = "mc.es";
+  var cache = load(KEY5, {});
   function put2(k, v) {
     cache[k] = v;
     const keys = Object.keys(cache);
     if (keys.length > 400) keys.slice(0, keys.length - 400).forEach((x) => delete cache[x]);
-    save(KEY4, cache);
+    save(KEY5, cache);
   }
   var EN = /\b(the|and|with|his|her|their|when|who|after|from|into|must)\b/gi;
   var looksEnglish = (t) => (String(t || "").match(EN) || []).length >= 3;
@@ -6720,8 +7017,8 @@
       keys[item.key] = 1;
       const list = Object.keys(keys).map((k) => byKey[k]).filter(Boolean);
       if (list.length < 2) return [];
-      const when = (i) => i.premiere || (i.year ? Date.UTC(i.year, 6, 1) : 0);
-      return list.sort((x, y) => when(x) - when(y) || fold(x.title).localeCompare(fold(y.title)));
+      const when2 = (i) => i.premiere || (i.year ? Date.UTC(i.year, 6, 1) : 0);
+      return list.sort((x, y) => when2(x) - when2(y) || fold(x.title).localeCompare(fold(y.title)));
     }))().catch(() => []);
     return mem3[item.key];
   }
@@ -6757,9 +7054,9 @@
         if (sameRoot(r, i.title)) keys[i.key] = 1;
       });
       delete keys[item.key];
-      const when = (i) => i.premiere || (i.year ? Date.UTC(i.year, 6, 1) : 0);
+      const when2 = (i) => i.premiere || (i.year ? Date.UTC(i.year, 6, 1) : 0);
       const list = Object.keys(keys).map((k) => byKey[k]).filter(Boolean);
-      return list.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === "series" ? -1 : 1) || when(x) - when(y) || fold(x.title).localeCompare(fold(y.title)));
+      return list.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === "series" ? -1 : 1) || when2(x) - when2(y) || fold(x.title).localeCompare(fold(y.title)));
     }))().catch(() => []);
     return fmem[item.key];
   }
@@ -6946,11 +7243,27 @@
   }
 
   // src/screens/player.js
+  function describe2(item, ep, info2) {
+    const o = { titulo: item.title + (ep ? " T" + ep.season + "E" + ep.num : ""), id: ep && ep.id || item.id };
+    if (info2) {
+      o.convertido = !!info2.transcoding;
+      if (info2.audio) o.audio = [info2.audio.Codec, info2.audio.Language, info2.audio.Title || info2.audio.DisplayTitle, info2.audio.Channels ? info2.audio.Channels + "ch" : ""].filter(Boolean).join(" ");
+      if (info2.video) o.video = [info2.video.Codec, info2.video.Width ? info2.video.Width + "x" + info2.video.Height : "", info2.video.BitDepth ? info2.video.BitDepth + "bit" : "", info2.video.VideoRange || ""].filter(Boolean).join(" ");
+      if (info2.choice && info2.choice.audios) o.pistas = info2.choice.audios.map((a) => a.Index + ":" + [a.Codec, a.Language, a.Title || a.DisplayTitle].filter(Boolean).join(" ")).join(" | ");
+      if (info2.bitrate) o.mbps = Math.round(info2.bitrate / 1e5) / 10;
+      if (info2.url) o.url = String(info2.url).replace(/^https?:\/\/[^/]+/i, "").slice(0, 200);
+    }
+    return o;
+  }
   function PlayerScreen(profile, item, ep, startAt, pick, more) {
     if (window.AndroidApp && window.AndroidApp.nativePlayer && window.AndroidApp.nativePlayer()) {
-      return NativePlayer(profile, item, ep, startAt, pick, more);
+      return named(NativePlayer(profile, item, ep, startAt, pick, more));
     }
-    return HtmlPlayer(profile, item, ep, startAt, pick);
+    return named(HtmlPlayer(profile, item, ep, startAt, pick));
+    function named(s) {
+      if (s) s.logName = "Viendo " + item.title + " \xB7 perfil " + profile.name;
+      return s;
+    }
   }
   function playOpts(profile, item, pick) {
     return { pref: Object.assign(prefs(profile), titlePick(profile, item) || {}), pick: pick || null, maxBitrate: maxBitrate() };
@@ -6988,12 +7301,13 @@
     setTitlePick(profile, item, { audio: aS ? langOf(aS) : void 0, subs: subsPref });
   }
   function NativePlayer(profile, item, ep, startAt, pick, more) {
+    const what = (i) => describe2(item, ep, i);
     const playNext = (nx, say) => {
       if (!gone) playNextFor(profile, item)(nx, say);
     };
     const forceTx = !!(more && more.forceTranscode);
     let ch = null;
-    let info = null;
+    let info2 = null;
     let opts = [];
     const trakt = scrobbler(profile, item, ep);
     let nextEp = null;
@@ -7035,8 +7349,9 @@
             ch = r.choice;
             opts = langOptions(ch);
             const A2 = window.AndroidApp;
-            info = r;
-            info.cap = maxBitrate();
+            info2 = r;
+            info2.cap = maxBitrate();
+            info("Abriendo en Android: " + item.title, what(r));
             const canQ = "video" in r;
             const qi = QUALITY.map((q) => q[0]).indexOf(quality());
             if (A2.playEx) A2.playEx(JSON.stringify({
@@ -7059,7 +7374,7 @@
               subtitles: r.tracks ? r.tracks.subtitles : null,
               aPos: r.tracks ? r.tracks.aPos : -1,
               sPos: r.tracks ? r.tracks.sPos : -2,
-              qopts: canQ ? QUALITY.map((q) => q[1] + (q[0] === "auto" && info.cap ? " (ahora " + qualityLabel(info.cap) + ")" : "")) : null,
+              qopts: canQ ? QUALITY.map((q) => q[1] + (q[0] === "auto" && info2.cap ? " (ahora " + qualityLabel(info2.cap) + ")" : "")) : null,
               qcur: qi,
               intro: mk && mk.intro ? mk.intro : null,
               credits: mk && mk.credits ? mk.credits : -1,
@@ -7078,6 +7393,7 @@
             });
           },
           (e) => {
+            error("No se pudo abrir el v\xEDdeo (Android): " + e.message, what());
             msg.textContent = "No se pudo abrir el v\xEDdeo: " + e.message;
             setTimeout(() => {
               if (!gone) back();
@@ -7090,6 +7406,7 @@
         if (gone) return;
         stopped(pos);
         x = x || {};
+        if (x.error) error("El reproductor de Android fall\xF3: " + x.error + (x.fallback && !forceTx ? " (se pide adaptado)" : ""), what(info2));
         if (x.voice != null) setVoice(+x.voice || 0);
         if (x.boost != null) setBoost(x.boost);
         const again = (m) => {
@@ -7103,7 +7420,7 @@
           setQuality(QUALITY[x.quality][0]);
           return again("Cambiando la calidad\u2026");
         }
-        if (x.lower && info && stepDown(info.bitrate)) return again("Bajando la calidad a " + qualityLabel(maxBitrate()) + "\u2026");
+        if (x.lower && info2 && stepDown(info2.bitrate)) return again("Bajando la calidad a " + qualityLabel(maxBitrate()) + "\u2026");
         if (x.fallback && !forceTx) {
           save2(pos, dur, false);
           msg.textContent = "Pidiendo una versi\xF3n adaptada a este aparato\u2026";
@@ -7112,7 +7429,7 @@
           }, 300);
           return;
         }
-        if (x.pick && info && info.tracks) rememberTracks(profile, item, info, x.pick);
+        if (x.pick && info2 && info2.tracks) rememberTracks(profile, item, info2, x.pick);
         if (choice != null && choice >= 0 && opts[choice] && ch) {
           save2(pos, dur, false);
           const np = rememberPick(profile, item, ch, opts[choice]);
@@ -7133,7 +7450,7 @@
         else back();
       },
       onKey(e) {
-        if (e.keyCode === KEY2.BACK || e.keyCode === KEY2.ESC) back();
+        if (e.keyCode === KEY3.BACK || e.keyCode === KEY3.ESC) back();
         return true;
       },
       destroy() {
@@ -7154,10 +7471,11 @@
     };
   }
   function HtmlPlayer(profile, item, ep, startAt, pick) {
+    const what = (i) => describe2(item, ep, i);
     let ch = null;
     let cues = null;
     let subEl, langBtn, voiceBtn, qualBtn, playBtn;
-    let info = null;
+    let info2 = null;
     let audio = null;
     let voiceOff = false;
     let played = false;
@@ -7205,8 +7523,9 @@
         playUrl(item, ep, startAt || 0, false, playOpts(profile, item, pick)).then(
           (r) => {
             if (gone) return;
-            info = r;
-            info.cap = maxBitrate();
+            info2 = r;
+            info2.cap = maxBitrate();
+            info("Abriendo: " + item.title, what(r));
             if (wantVoice) video.crossOrigin = "anonymous";
             video.src = r.url;
             ch = r.choice;
@@ -7219,6 +7538,7 @@
             paintButtons();
           },
           (e) => {
+            error("No se pudo abrir el v\xEDdeo: " + e.message, what());
             msgEl.textContent = "No se pudo abrir el v\xEDdeo: " + e.message;
             msgEl.classList.add("show");
           }
@@ -7334,13 +7654,15 @@
         video.addEventListener("ended", onEnded);
         video.addEventListener("error", () => {
           spin.classList.remove("show");
-          if (video.crossOrigin && !played && info) {
+          if (video.crossOrigin && !played && info2) {
             video.removeAttribute("crossorigin");
-            video.src = info.url;
+            video.src = info2.url;
             voiceOff = true;
             toast("\xABVoz clara\xBB no funciona con este servidor en esta tele: se oye normal");
             return;
           }
+          const me = video.error;
+          error("La tele no pudo reproducir el v\xEDdeo" + (me ? " (c\xF3digo " + me.code + (me.message ? ": " + me.message : "") + ")" : ""), what(info2));
           msgEl.textContent = "No se pudo reproducir este t\xEDtulo. Puede que el servidor no responda o que el formato no sea compatible con esta tele.";
           msgEl.classList.add("show");
         });
@@ -7377,15 +7699,15 @@
       },
       onKey(e) {
         const k = e.keyCode;
-        const isBack = k === KEY2.BACK || k === KEY2.ESC || k === KEY2.BACKSPACE;
+        const isBack = k === KEY3.BACK || k === KEY3.ESC || k === KEY3.BACKSPACE;
         if (cardShown) {
-          if (k === KEY2.ENTER) {
+          if (k === KEY3.ENTER) {
             if (sel === 0) goNext();
             else closeCard();
             return true;
           }
-          if (k === KEY2.LEFT || k === KEY2.RIGHT) {
-            sel = k === KEY2.LEFT ? 0 : 1;
+          if (k === KEY3.LEFT || k === KEY3.RIGHT) {
+            sel = k === KEY3.LEFT ? 0 : 1;
             countdownEnd = 0;
             paintNext();
             return true;
@@ -7396,7 +7718,7 @@
             return true;
           }
         } else if (skipShown) {
-          if (k === KEY2.ENTER) {
+          if (k === KEY3.ENTER) {
             skipIntro();
             return true;
           }
@@ -7406,35 +7728,35 @@
             return true;
           }
         }
-        if (isBack || k === KEY2.STOP) {
+        if (isBack || k === KEY3.STOP) {
           exit();
           return true;
         }
-        if (k === KEY2.ENTER || k === KEY2.PLAYPAUSE) {
+        if (k === KEY3.ENTER || k === KEY3.PLAYPAUSE) {
           togglePlay();
           return true;
         }
-        if (k === KEY2.PLAY) {
+        if (k === KEY3.PLAY) {
           video.play();
           return true;
         }
-        if (k === KEY2.PAUSE) {
+        if (k === KEY3.PAUSE) {
           video.pause();
           return true;
         }
-        if (k === KEY2.LEFT || k === KEY2.RW) {
+        if (k === KEY3.LEFT || k === KEY3.RW) {
           seekBy(accel(k, -10));
           return true;
         }
-        if (k === KEY2.RIGHT || k === KEY2.FF) {
+        if (k === KEY3.RIGHT || k === KEY3.FF) {
           seekBy(accel(k, 30));
           return true;
         }
-        if (k === KEY2.DOWN && overlay.classList.contains("show")) {
+        if (k === KEY3.DOWN && overlay.classList.contains("show")) {
           optionsMenu();
           return true;
         }
-        if (k === KEY2.UP || k === KEY2.DOWN) {
+        if (k === KEY3.UP || k === KEY3.DOWN) {
           flash();
           return true;
         }
@@ -7484,8 +7806,8 @@
       langBtn.style.display = langOptions(ch).length ? "" : "none";
       voiceBtn.classList.toggle("on", voice() > 0 && !voiceOff);
       voiceBtn.style.display = supported() ? "" : "none";
-      qualBtn.style.display = info && "video" in info ? "" : "none";
-      qualBtn.classList.toggle("on", !!(info && info.cap));
+      qualBtn.style.display = info2 && "video" in info2 ? "" : "none";
+      qualBtn.classList.toggle("on", !!(info2 && info2.cap));
     }
     function reopen(np) {
       saveProgress();
@@ -7500,8 +7822,8 @@
       stallT = setTimeout(lower, 8e3);
     }
     function lower() {
-      if (lowering || gone || !isAuto() || !info || !("video" in info)) return;
-      if (!stepDown(info.bitrate)) return;
+      if (lowering || gone || !isAuto() || !info2 || !("video" in info2)) return;
+      if (!stepDown(info2.bitrate)) return;
       lowering = true;
       msgEl.textContent = "La conexi\xF3n va lenta: bajo la calidad a " + qualityLabel(maxBitrate()) + " para que no se pare\u2026";
       msgEl.classList.add("show");
@@ -7535,14 +7857,14 @@
         if (vNow === 2) out.push(boostRow());
         out.push(h("p", { class: "muted small" }, (VOICE.filter((x) => x[0] === (vNow || 1))[0] || [])[2] + ". Se guarda en este aparato."));
       }
-      if (info && "video" in info) {
+      if (info2 && "video" in info2) {
         out.push(h("label", null, "Calidad"), h("div", { class: "chips wrap" }, QUALITY.map(([q, l]) => h("button", { class: "chip" + (qNow === q ? " on" : ""), f: "q-" + q, onclick: () => {
           closeModal();
           if (qNow === q && q !== "auto") return flash();
           setQuality(q);
           reopen();
         } }, (qNow === q ? "\u2713 " : "") + l))));
-        out.push(h("p", { class: "muted small" }, (qNow === "auto" ? "Autom\xE1tica: empieza con la mejor y, si se para por la conexi\xF3n, baja sola. " : "") + "Ahora: " + streamInfo(info) + ". Esta tele admite: " + capsText() + "."));
+        out.push(h("p", { class: "muted small" }, (qNow === "auto" ? "Autom\xE1tica: empieza con la mejor y, si se para por la conexi\xF3n, baja sola. " : "") + "Ahora: " + streamInfo(info2) + ". Esta tele admite: " + capsText() + "."));
       }
       out.push(h("div", { class: "btns" }, h("button", { class: "btn", f: "op-close", onclick: () => {
         closeModal();
@@ -7966,10 +8288,10 @@
 
   // src/screens/detail.js
   function DetailScreen(profile, item) {
-    let info = null;
+    let info2 = null;
     let seasons = null;
     let season = null;
-    let epBox, seasonBox, actions, plotEl, metaEl, bg, castBox, simBox, sagaBox;
+    let epBox, seasonBox, actions, plotEl, metaEl, bg, castBox, simBox, sagaBox, moreBox, credEl;
     let sagaKeys = {};
     const epEs = {};
     const s = {
@@ -7998,12 +8320,14 @@
               h("h1", null, item.title),
               metaEl,
               plotEl,
+              credEl = h("div", { class: "credits-line" }),
               actions
             )
           ),
           item.kind === "series" ? h("div", { class: "series-box" }, seasonBox, epBox) : null,
           sagaBox = h("div", { class: "detail-rows" }),
           castBox = h("div", { class: "detail-rows" }),
+          moreBox = h("div", { class: "detail-rows" }),
           simBox = h("div", { class: "detail-rows" })
         );
       },
@@ -8026,10 +8350,10 @@
         try {
           if (item.kind === "movie") {
             const d = yield movieInfo(item.id);
-            info = d && d.info || {};
+            info2 = d && d.info || {};
           } else {
             const d = yield seriesInfo(item.id);
-            info = d.info;
+            info2 = d.info;
             seasons = d.seasons;
             const keys = Object.keys(seasons).sort((a, b) => +a - +b);
             const prog = S.progress(profile.id)[item.key];
@@ -8038,30 +8362,31 @@
             drawEpisodes();
           }
         } catch (e) {
-          info = {};
+          info2 = {};
           plotEl.textContent = "No se pudo cargar la informaci\xF3n (" + e.message + ").";
           return;
         }
-        plotEl.textContent = info.plot || info.description || "";
+        plotEl.textContent = info2.plot || info2.description || "";
         const extra = [];
-        if (info.genre) extra.push(info.genre);
-        if (info.duration_secs) extra.push(fmtMin(+info.duration_secs));
-        else if (info.duration) extra.push(info.duration);
+        if (info2.genre) extra.push(info2.genre);
+        if (info2.duration_secs) extra.push(fmtMin(+info2.duration_secs));
+        else if (info2.duration) extra.push(info2.duration);
         extra.forEach((t) => metaEl.appendChild(h("span", null, t)));
-        if (info.cast && !profile.kids && !(info.people && info.people.length)) plotEl.parentNode.insertBefore(h("p", { class: "cast" }, "Reparto: " + info.cast), plotEl.nextSibling);
+        if (info2.cast && !profile.kids && !(info2.people && info2.people.length)) plotEl.parentNode.insertBefore(h("p", { class: "cast" }, "Reparto: " + info2.cast), plotEl.nextSibling);
         drawCast();
-        drawSaga().then(drawSimilar, drawSimilar);
-        overview(item, info.plot || info.description || "", info.tmdb).then((t) => {
+        drawCredits();
+        drawSaga().then(drawMore, drawMore).then(drawSimilar, drawSimilar);
+        overview(item, info2.plot || info2.description || "", info2.tmdb).then((t) => {
           if (t && document.body.contains(plotEl)) plotEl.textContent = t;
         });
         if (seasons && !profile.kids) loadEpEs();
-        const bd = Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path;
+        const bd = Array.isArray(info2.backdrop_path) ? info2.backdrop_path[0] : info2.backdrop_path;
         if (bd) bg.style.backgroundImage = 'url("' + bd + '")';
         drawActions();
       });
     }
     function drawCast() {
-      const people = info && info.people || [];
+      const people = info2 && info2.people || [];
       castBox.innerHTML = "";
       if (!people.length) return;
       castBox.appendChild(h(
@@ -8070,6 +8395,76 @@
         h("h2", null, "Reparto"),
         h("div", { class: "hscroll row-items" }, people.map((pp) => personCard(pp, () => push2(PersonScreen(profile, pp)))))
       ));
+    }
+    function byKeyAll() {
+      return __async(this, null, function* () {
+        const [movies, series] = yield Promise.all([items("movie", null), items("series", null)]);
+        const m = {};
+        movies.concat(series).forEach((i) => m[i.key] = i);
+        return m;
+      });
+    }
+    const openDetail = (x) => push2(DetailScreen(profile, x));
+    function titlesOf(kind, who) {
+      return __async(this, null, function* () {
+        const keys = kind === "dir" ? (yield person(who)).keys : yield studioKeys(who);
+        const by = yield byKeyAll();
+        return keys.map((k) => by[k]).filter((i) => i && isAllowed(profile, i));
+      });
+    }
+    function openAll(kind, who) {
+      return __async(this, null, function* () {
+        let list;
+        try {
+          list = yield titlesOf(kind, who);
+        } catch (e) {
+          return toast("No se pudo cargar: " + e.message);
+        }
+        if (!list.length) return toast("No hay m\xE1s t\xEDtulos de " + who.name);
+        push2(ListScreen(profile, (kind === "dir" ? "Dirigido por " : "De ") + who.name, list, openDetail, { natural: true, naturalLabel: "M\xE1s recientes" }));
+      });
+    }
+    function drawCredits() {
+      credEl.innerHTML = "";
+      if (profile.kids) return;
+      const dirs = info2 && info2.directors || [];
+      const studs = info2 && info2.studios || [];
+      const chip = (kind, who, i) => h("button", { class: "chip cred-chip", f: "cred-" + kind + i, title: "Ver todo lo de " + who.name, onclick: () => openAll(kind, who) }, who.name);
+      if (dirs.length) credEl.appendChild(h("div", { class: "cred" }, h("span", { class: "muted" }, dirs.length > 1 ? "Direcci\xF3n" : "Director"), dirs.map((d, i) => chip("dir", d, i))));
+      if (studs.length) credEl.appendChild(h("div", { class: "cred" }, h("span", { class: "muted" }, studs.length > 1 ? "Productoras" : "Productora"), studs.slice(0, 3).map((d, i) => chip("stu", d, i))));
+    }
+    function drawMore() {
+      return __async(this, null, function* () {
+        const dirs = info2 && info2.directors || [];
+        const studs = info2 && info2.studios || [];
+        const used = Object.assign({ [item.key]: 1 }, sagaKeys);
+        const rows = [];
+        const row = (kind, who, list) => {
+          const fresh = list.filter((i) => !used[i.key]);
+          if (!fresh.length) return;
+          fresh.forEach((i) => used[i.key] = 1);
+          rows.push(h(
+            "section",
+            { class: "row" },
+            h("h2", { class: "row-title", f: "more-" + kind, tabindex: "0", onclick: () => openAll(kind, who) }, kind === "dir" ? "Dirigido por " + who.name : "M\xE1s de " + who.name, h("span", { class: "muted small" }, "  Ver todo \u203A")),
+            h("div", { class: "hscroll row-items" }, fresh.slice(0, 30).map((i) => card(i, openDetail, { fid: kind + ":" + i.key, sub: (i.kind === "series" ? "Serie" : "Pel\xEDcula") + (i.year ? " \xB7 " + i.year : "") })))
+          ));
+        };
+        try {
+          if (dirs[0]) row("dir", dirs[0], yield titlesOf("dir", dirs[0]));
+          for (let k = 0; k < Math.min(2, studs.length) && rows.length < 2; k++) {
+            const l = yield titlesOf("stu", studs[k]).catch(() => []);
+            const before = rows.length;
+            row("stu", studs[k], l);
+            if (rows.length > before) break;
+          }
+        } catch (e) {
+        }
+        if (!rows.length || !document.body.contains(moreBox)) return;
+        moreBox.innerHTML = "";
+        rows.forEach((r) => moreBox.appendChild(r));
+        Object.assign(sagaKeys, used);
+      });
     }
     function drawSaga() {
       return __async(this, null, function* () {
@@ -8143,7 +8538,7 @@
       const se = season;
       if (epEs[se] !== void 0) return;
       epEs[se] = {};
-      episodes(item, se, info && info.tmdb).then((m) => {
+      episodes(item, se, info2 && info2.tmdb).then((m) => {
         epEs[se] = m || {};
         if (Object.keys(epEs[se]).length && season === se && document.body.contains(epBox)) drawEpisodes();
       });
@@ -8275,7 +8670,7 @@
           season = k;
           drawSeasons();
           drawEpisodes();
-          if (info && !profile.kids) loadEpEs();
+          if (info2 && !profile.kids) loadEpEs();
         } }, +k === 0 ? "Especiales" : "Temporada " + k))));
       }
       const eps = (seasons && seasons[season] || []).map((e) => epData(e, season));
@@ -9122,7 +9517,7 @@
           return;
         }
         const pending = /* @__PURE__ */ new Map();
-        io = "IntersectionObserver" in window ? new IntersectionObserver((entries) => entries.forEach((en) => {
+        io = "IntersectionObserver" in window ? new IntersectionObserver((entries2) => entries2.forEach((en) => {
           if (en.isIntersecting && pending.has(en.target)) {
             const fn = pending.get(en.target);
             pending.delete(en.target);
@@ -9244,15 +9639,15 @@
         hist.sort((a, b) => (b.ts || 0) - (a.ts || 0));
         const out = [];
         const seen = {};
-        const add = (i) => {
+        const add2 = (i) => {
           if (!i || seen[i.key] || watched[i.key] || !src.allowed(i)) return;
           seen[i.key] = 1;
           out.push(i);
         };
-        base3.forEach(add);
+        base3.forEach(add2);
         const lists = yield Promise.all(hist.slice(0, 6).map((x) => similar(x).catch(() => [])));
         for (let r = 0; r < 16; r++) lists.forEach((l) => {
-          if (l[r]) add(byKey[l[r]]);
+          if (l[r]) add2(byKey[l[r]]);
         });
         if (out.length < ROW_MAX) {
           const year = (/* @__PURE__ */ new Date()).getFullYear();
@@ -9260,7 +9655,7 @@
           const pool = movies.concat(series).filter((i) => i.rating >= 6.5 && (!i.year || i.year >= year - 15) && i.poster).sort((a, b) => b.rating - a.rating).slice(0, 150);
           const pick = pool.map((i, n) => ({ i, k: (n * 7919 + day2 * 104729) % 1009 + n * 3 })).sort((a, b) => a.k - b.k);
           pick.forEach((x) => {
-            if (out.length < 60) add(x.i);
+            if (out.length < 60) add2(x.i);
           });
         }
         return out;
@@ -9636,7 +10031,7 @@
     }
     function drawSearch() {
       const input = h("input", { class: "search-input", f: "search-input", type: "search", placeholder: profile.kids ? "\xBFQu\xE9 quieres ver?" : "T\xEDtulo, actor, g\xE9nero o a\xF1o\u2026", value: searchQ, autocomplete: "off" });
-      const clear = h("button", { class: "tab icon-only search-clear", f: "search-clear", title: "Borrar", onclick: () => {
+      const clear2 = h("button", { class: "tab icon-only search-clear", f: "search-clear", title: "Borrar", onclick: () => {
         input.value = "";
         run();
         focusEl(input);
@@ -9650,7 +10045,7 @@
         h(
           "div",
           { class: "search-top" },
-          h("div", { class: "search-line" + (mic ? " with-mic" : "") }, icon("search", "search-ico"), input, clear, mic),
+          h("div", { class: "search-line" + (mic ? " with-mic" : "") }, icon("search", "search-ico"), input, clear2, mic),
           filterBar(profile, filt, () => {
             save("mc.filt." + profile.id, filt);
             run();
@@ -9706,7 +10101,7 @@
       }
       const run = debounce(() => __async(null, null, function* () {
         searchQ = input.value;
-        clear.style.visibility = input.value ? "visible" : "hidden";
+        clear2.style.visibility = input.value ? "visible" : "hidden";
         const q = input.value.trim();
         if (q.length < 2) return drawEmpty();
         let all;
@@ -9923,6 +10318,12 @@
   }
 
   // src/main.js
+  hook2();
+  setUploader((list) => linked() ? putLog(list, deviceInfo()) : Promise.resolve());
+  setWhere(() => {
+    const c = current();
+    return c && c.logName ? c.logName : "";
+  });
   function goProfiles(fromHome) {
     if (applyIfReady()) return;
     S.ensureAdmin();

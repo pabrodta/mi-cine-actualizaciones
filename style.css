@@ -162,7 +162,7 @@ body.kids .grid .card { width: 14rem; }
 
 /* ---------- Ficha ---------- */
 .detail { padding-bottom: 6rem; }
-.detail-bg { position: absolute; top: 0; left: 0; right: 0; height: 60rem; background-size: cover; background-position: center top; opacity: .28; }
+.detail-bg { position: absolute; top: 0; left: 0; right: 0; height: 60rem; background-size: cover; background-position: center top; opacity: .28; pointer-events: none; }
 .detail-bg::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(to bottom, transparent 30%, var(--bg)); }
 
 .detail-main { position: relative; display: flex; gap: 3.5rem; padding: 5rem 6rem 2rem; }
@@ -897,3 +897,25 @@ html.nogap .rc-row > * + * { margin-left: 1.6rem; }
 .rc-btn.big { width: 6.2rem; height: 6.2rem; background: var(--accent); color: var(--accent-ink); }
 .rc-btn.big .ico { width: 2.6rem; height: 2.6rem; }
 .rc-btn:focus { background: var(--focus-bg); color: var(--focus-ink); border-color: var(--focus-ring); transform: scale(1.08); }
+
+/* Registro de fallos */
+.log-list { margin-top: 1em; }
+.log-dev { display: flex; align-items: center; gap: .4em; margin-top: 1.2em; }
+.log-dev .ico { width: 1.1em; height: 1.1em; }
+.log-dinfo { margin: 0 0 .5em; word-break: break-all; }
+.log-row { display: flex; gap: .8em; padding: .45em .7em; border-radius: 10px; margin: 2px 0; background: rgba(127,127,127,.08); outline: none; }
+.log-row:focus { background: rgba(127,127,127,.25); box-shadow: 0 0 0 2px var(--accent, #7aa2ff); }
+.log-t { flex: 0 0 auto; opacity: .7; font-variant-numeric: tabular-nums; min-width: 7.5em; }
+.log-m { flex: 1 1 auto; min-width: 0; word-break: break-word; }
+.log-m small { display: block; opacity: .65; font-size: .8em; margin-top: .2em; word-break: break-all; }
+.log-m em { opacity: .7; font-style: normal; }
+.log-error .log-m { color: #e5534b; }
+.log-warn .log-m { color: #d9922b; }
+.log-info .log-m { opacity: .85; }
+
+/* Ficha: dirección y productora */
+.credits-line { display: flex; flex-wrap: wrap; gap: .4em 1.4em; margin: .2em 0 .8em; }
+.credits-line:empty { display: none; }
+.cred { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; }
+.cred > .muted { margin-right: .2em; }
+.cred-chip { font-size: .9em; padding: .3em .8em; }

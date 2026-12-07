@@ -1,8 +1,8 @@
 {
-  "web": 1796675924,
-  "android": 14,
+  "web": 1796677121,
+  "android": 15,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El audio en español de España se elige mejor y, si el aparato no puede reproducirlo, el servidor lo convierte",
-  "date": "2026-12-07T20:38:44.000Z"
+  "notes": "Registro de fallos de todos los aparatos (Ajustes → Registro de fallos), director y productoras que se pueden pulsar y filas «Dirigido por» y «Más de» la productora (app de Android 15)",
+  "date": "2026-12-07T20:58:41.000Z"
 }
