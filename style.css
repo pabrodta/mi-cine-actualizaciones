@@ -846,8 +846,14 @@ html.touch .ep-row .episode { flex-basis: 100%; }
 
 /* Elegir varias en el catálogo */
 .sel-bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: 0 0 .8rem; }
-.sel-count { font-weight: 600; margin-right: .4rem; }
-.grid.picking .card { position: relative; }
-.grid.picking .card::after { content: ''; position: absolute; top: .6rem; right: .6rem; width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid #fff; background: rgba(0,0,0,.35); box-shadow: 0 .2rem .6rem rgba(0,0,0,.4); }
-.grid.picking .card.picked::after { content: '✓'; background: var(--accent); border-color: var(--accent); color: #1b1b1f; font-weight: 800; font-size: 1.3rem; line-height: 2rem; text-align: center; }
-.grid.picking .card.picked .poster, .grid.picking .card.picked img { outline: 4px solid var(--accent); outline-offset: -4px; }
+body.picking .card[data-key] { position: relative; }
+body.picking .card[data-key]::after { content: ''; position: absolute; top: .6rem; right: .6rem; width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid #fff; background: rgba(0,0,0,.35); box-shadow: 0 .2rem .6rem rgba(0,0,0,.4); z-index: 3; }
+body.picking .card.picked::after { content: '✓'; background: var(--accent); border-color: var(--accent); color: #1b1b1f; font-weight: 800; font-size: 1.3rem; line-height: 2rem; text-align: center; }
+body.picking .card.picked .poster { outline: 4px solid var(--accent); outline-offset: -4px; }
+body.picking #app { padding-bottom: 5.5rem; }
+.pick-bar { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 2rem); padding: .7rem 1rem; border-radius: 1.4rem; background: rgba(20,20,24,.94); box-shadow: 0 .6rem 2rem rgba(0,0,0,.55); color: #fff; }
+.pick-count { font-weight: 700; margin-right: .3rem; }
+.pick-bar .pick-act { display: none; }
+.pick-bar.has .pick-act { display: inline-flex; }
+.row-title:focus { outline: none; color: var(--accent); }
+.row-title:focus .row-chev { opacity: 1; transform: translateX(.3rem); color: var(--accent); }

@@ -2308,8 +2308,13 @@
     return modalEl || root();
   }
   function focusables() {
-    return Array.prototype.filter.call(scope().querySelectorAll("[data-f]"), (e) => e.offsetParent !== null && !e.disabled);
+    let els = Array.prototype.slice.call(scope().querySelectorAll("[data-f]"));
+    const pb = !modalEl && document.getElementById("pick-bar");
+    if (pb) els = els.concat(Array.prototype.slice.call(pb.querySelectorAll("[data-f]")));
+    return els.filter((e) => e.offsetParent !== null && !e.disabled);
   }
+  var backHook = null;
+  var setBackHook = (fn) => backHook = fn;
   function move(dir) {
     const list = focusables();
     const cur = document.activeElement;
@@ -2323,9 +2328,18 @@
     let best = null;
     let bestScore = Infinity;
     const horiz = dir === "left" || dir === "right";
+    if (cur.classList.contains("row-title") && (dir === "down" || dir === "right")) {
+      const row = cur.closest(".row");
+      const first = row && row.querySelector(".row-items [data-f]");
+      if (first) {
+        focusEl(first);
+        return;
+      }
+    }
     const cands = [];
     for (const e of list) {
       if (e === cur) continue;
+      if (e.classList.contains("row-title")) continue;
       const q = e.getBoundingClientRect();
       let main;
       if (dir === "left") main = r.left - q.right;
@@ -2342,6 +2356,14 @@
       const overlap = horiz ? q.top < r.bottom - 2 && q.bottom > r.top + 2 : q.left < r.right - 2 && q.right > r.left + 2;
       const cross = horiz ? Math.abs(qy - cy) : Math.abs(qx - cx);
       cands.push({ e, main, cross, overlap });
+    }
+    if (dir === "left" && !cands.some((c) => c.overlap)) {
+      const row = cur.closest && cur.closest(".row");
+      const t = row && row.querySelector(".row-title[data-f]");
+      if (t && t !== cur) {
+        focusEl(t);
+        return;
+      }
     }
     if (!cands.length) return;
     if (horiz) {
@@ -2381,6 +2403,10 @@
       const s = current();
       const a = document.activeElement;
       const inInput = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA");
+      if (!modalEl && backHook && (k === KEY.BACK || k === KEY.ESC || k === KEY.BACKSPACE && !inInput) && backHook() === true) {
+        e.preventDefault();
+        return;
+      }
       if (!modalEl && s && s.onKey && s.onKey(e) === true) {
         e.preventDefault();
         return;
@@ -2484,6 +2510,622 @@
     if (s && s.onNativeDone) s.onNativeDone(pos, dur, ended, choice, x);
   }
 
+  // src/trakt.js
+  var BASE = () => window.MICINE_TRAKT_BASE || "https://api.trakt.tv";
+  var OOB = "urn:ietf:wg:oauth:2.0:oob";
+  var enc3 = encodeURIComponent;
+  function creds() {
+    const c = S.cfg() || {};
+    return { id: (c.traktId || "").trim(), secret: (c.traktSecret || "").trim() };
+  }
+  var traktReady = () => !!creds().id;
+  function withSecret(o) {
+    if (creds().secret) o.client_secret = creds().secret;
+    return o;
+  }
+  var mode = () => (S.cfg() || {}).traktMode === "shared" ? "shared" : "each";
+  function setMode(m) {
+    const c = S.cfg();
+    c.traktMode = m;
+    S.setCfg(c);
+  }
+  var sharedAccount = () => load("mc.trakt.shared", null);
+  function acct(p) {
+    if (!p || mode() === "shared") {
+      return { get: sharedAccount, set: (t) => save("mc.trakt.shared", t) };
+    }
+    return {
+      get: () => (S.profile(p.id) || p).trakt || null,
+      set: (t) => {
+        const fresh = S.profile(p.id) || p;
+        if (t) fresh.trakt = t;
+        else delete fresh.trakt;
+        p.trakt = fresh.trakt;
+        S.saveProfile(fresh);
+      }
+    };
+  }
+  function account(p) {
+    const t = acct(p).get();
+    return t && t.access_token ? t : null;
+  }
+  function targets(p) {
+    if (mode() === "shared") {
+      return account(null) && !(S.profile(p.id) || p).traktOff ? [acct(null)] : [];
+    }
+    const fresh = S.profile(p.id) || p;
+    const out = [];
+    const got = {};
+    const add = (o) => {
+      if (!o || !o.trakt || !o.trakt.access_token) return;
+      const k = o.trakt.user || o.trakt.access_token;
+      if (got[k]) return;
+      got[k] = 1;
+      out.push(acct(o));
+    };
+    add(fresh);
+    S.members(fresh).forEach(add);
+    (fresh.traktUse || []).forEach((id) => {
+      if (id !== fresh.id) add(S.profile(id));
+    });
+    return out;
+  }
+  function kidsInAdult(p) {
+    const fresh = S.profile(p.id) || p;
+    if (!fresh.kids || mode() === "shared") return [];
+    return (fresh.traktUse || []).map((id) => S.profile(id)).filter((o) => o && !o.kids && o.trakt && o.trakt.access_token);
+  }
+  function linked2(p) {
+    if (!p) return !!account(null);
+    return targets(p).length > 0;
+  }
+  var targetCount = (p) => p ? targets(p).length : 0;
+  function toggleUse(p, otherId) {
+    const fresh = S.profile(p.id) || p;
+    const l = (fresh.traktUse || []).slice();
+    const i = l.indexOf(otherId);
+    if (i >= 0) l.splice(i, 1);
+    else l.push(otherId);
+    fresh.traktUse = l;
+    S.saveProfile(fresh);
+  }
+  function setProfileOff(p, off) {
+    const fresh = S.profile(p.id) || p;
+    fresh.traktOff = !!off;
+    S.saveProfile(fresh);
+  }
+  function req(method, path, body, token2, base3) {
+    const headers = { "Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": creds().id };
+    if (token2) headers.Authorization = "Bearer " + token2;
+    return fetchJson((base3 || BASE()) + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
+  }
+  var AUTH_ALT = "https://auth.trakt.tv";
+  var authBase = null;
+  function authReq(path, body) {
+    return __async(this, null, function* () {
+      if (authBase) return req("POST", path, body, null, authBase);
+      try {
+        return yield req("POST", path, body);
+      } catch (e) {
+        const moved = !window.MICINE_TRAKT_BASE && (e.status === 404 || e.status === 405 || e.status === 301 || !e.status);
+        if (!moved) throw e;
+        const r = yield req("POST", path, body, null, AUTH_ALT);
+        authBase = AUTH_ALT;
+        return r;
+      }
+    });
+  }
+  function deviceCode() {
+    return authReq("/oauth/device/code", { client_id: creds().id });
+  }
+  function pollToken(code) {
+    return __async(this, null, function* () {
+      try {
+        return yield authReq("/oauth/device/token", withSecret({ code, client_id: creds().id }));
+      } catch (e) {
+        if (e.status === 400 || e.status === 429) return null;
+        if (e.status === 410) throw new Error("El c\xF3digo caduc\xF3. Int\xE9ntalo de nuevo.");
+        if (e.status === 418) throw new Error("Se rechaz\xF3 la conexi\xF3n en Trakt.");
+        if (e.status === 404) throw new Error("C\xF3digo no v\xE1lido. Revisa el Client ID.");
+        if (e.status === 401) throw new Error("Trakt no acept\xF3 la app. Revisa el Client ID (y el Client Secret, si tu app tiene).");
+        throw e;
+      }
+    });
+  }
+  function tokenData(t) {
+    return {
+      access_token: t.access_token,
+      refresh_token: t.refresh_token,
+      expires_at: ((t.created_at || Date.now() / 1e3) + (t.expires_in || 7776e3)) * 1e3
+    };
+  }
+  function finishLink(p, tok) {
+    return __async(this, null, function* () {
+      const t = tokenData(tok);
+      try {
+        const me = yield req("GET", "/users/settings", null, tok.access_token);
+        t.user = me && me.user && (me.user.username || me.user.name) || "";
+      } catch (e) {
+      }
+      acct(p).set(t);
+    });
+  }
+  function unlink2(p) {
+    return __async(this, null, function* () {
+      const a = acct(p);
+      const t = a.get();
+      a.set(null);
+      if (t && t.access_token) {
+        try {
+          yield authReq("/oauth/revoke", withSecret({ token: t.access_token, client_id: creds().id }));
+        } catch (e) {
+        }
+      }
+    });
+  }
+  function token(a) {
+    return __async(this, null, function* () {
+      const t = a.get();
+      if (!t || !t.access_token) return null;
+      if (t.expires_at - Date.now() < 24 * 3600 * 1e3 && t.refresh_token) {
+        try {
+          const r = yield authReq("/oauth/token", withSecret({
+            refresh_token: t.refresh_token,
+            client_id: creds().id,
+            redirect_uri: OOB,
+            grant_type: "refresh_token"
+          }));
+          const nt = Object.assign(tokenData(r), { user: t.user });
+          a.set(nt);
+          return nt.access_token;
+        } catch (e) {
+          console.warn("Trakt: no se pudo renovar la sesi\xF3n", e.message);
+        }
+      }
+      return t.access_token;
+    });
+  }
+  function lookup(item) {
+    return __async(this, null, function* () {
+      const cache2 = load("mc.traktids", {});
+      if (cache2[item.key] !== void 0) return cache2[item.key];
+      const type = item.kind === "movie" ? "movie" : "show";
+      const q = "/search/" + type + "?query=" + enc3(item.title) + "&fields=title";
+      let r = item.year ? yield req("GET", q + "&years=" + item.year) : null;
+      if (!r || !r.length) r = yield req("GET", q);
+      const ids = r && r[0] && r[0][type] && r[0][type].ids ? { trakt: r[0][type].ids.trakt } : null;
+      cache2[item.key] = ids;
+      save("mc.traktids", cache2);
+      return ids;
+    });
+  }
+  function mediaBody(item, ep) {
+    return __async(this, null, function* () {
+      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
+      if (!ids) return null;
+      const base3 = { title: item.title, ids };
+      if (item.year) base3.year = item.year;
+      if (item.kind === "movie") return { movie: base3 };
+      return { show: base3, episode: { season: ep.season, number: ep.num } };
+    });
+  }
+  function scrobbler(profile, item, ep) {
+    if (!traktReady() || !linked2(profile)) return null;
+    let bodyP = null;
+    let last = null;
+    let stopped2 = false;
+    let queue = Promise.resolve();
+    const send = (action, pct) => {
+      last = action;
+      queue = queue.then(() => __async(null, null, function* () {
+        try {
+          if (!bodyP) bodyP = mediaBody(item, ep).catch(() => null);
+          const b = yield bodyP;
+          if (!b) return;
+          const payload = Object.assign({ progress: Math.max(0, Math.min(100, +pct.toFixed(2))) }, b);
+          yield Promise.all(targets(profile).map((a) => __async(null, null, function* () {
+            try {
+              const tok = yield token(a);
+              if (tok) yield req("POST", "/scrobble/" + action, payload, tok);
+            } catch (e) {
+              if (e.status !== 409) console.warn("Trakt", action, e.message);
+            }
+          })));
+        } catch (e) {
+          console.warn("Trakt", action, e.message);
+        }
+      }));
+      return queue;
+    };
+    return {
+      start(pct) {
+        if (!stopped2 && last !== "start") send("start", pct);
+      },
+      pause(pct) {
+        if (!stopped2 && last === "start") send("pause", pct);
+      },
+      stop(pct) {
+        if (stopped2) return queue;
+        stopped2 = true;
+        return send("stop", pct);
+      }
+    };
+  }
+  var recMem = {};
+  function recommendations(p) {
+    const key = (S.profile(p.id) || p).id + ":" + mode();
+    if (!recMem[key]) {
+      recMem[key] = loadRecs(p).catch((e) => {
+        delete recMem[key];
+        throw e;
+      });
+    }
+    return recMem[key];
+  }
+  function loadRecs(p) {
+    return __async(this, null, function* () {
+      const out = { movie: [], series: [] };
+      const lists = yield Promise.all(targets(p).map((a) => __async(null, null, function* () {
+        const tok = yield token(a);
+        if (!tok) return { m: [], s: [] };
+        const [m, s] = yield Promise.all([
+          req("GET", "/recommendations/movies?limit=60&ignore_collected=true", null, tok).catch(() => []),
+          req("GET", "/recommendations/shows?limit=60&ignore_collected=true", null, tok).catch(() => [])
+        ]);
+        return { m: m || [], s: s || [] };
+      })));
+      const mix = (arrs, kind) => {
+        const seen = {};
+        const max = Math.max.apply(null, [0].concat(arrs.map((a) => a.length)));
+        for (let i = 0; i < max; i++) {
+          arrs.forEach((a) => {
+            const r = a[i];
+            if (!r || !r.ids || seen[r.ids.trakt]) return;
+            seen[r.ids.trakt] = 1;
+            out[kind].push({ title: r.title, year: r.year, tmdb: r.ids.tmdb, trakt: r.ids.trakt });
+          });
+        }
+      };
+      mix(lists.map((l) => l.m), "movie");
+      mix(lists.map((l) => l.s), "series");
+      return out;
+    });
+  }
+  function spanishTitles(recs, kind) {
+    return __async(this, null, function* () {
+      const cache2 = load("mc.trakt.es", {});
+      const type = kind === "movie" ? "movies" : "shows";
+      const todo = recs.filter((r) => cache2[kind + r.trakt] === void 0);
+      let i = 0;
+      const worker = () => __async(null, null, function* () {
+        while (i < todo.length) {
+          const r = todo[i++];
+          try {
+            const t = yield req("GET", "/" + type + "/" + r.trakt + "/translations/es");
+            cache2[kind + r.trakt] = (t || []).filter((x) => x.title).map((x) => x.title);
+          } catch (e) {
+            cache2[kind + r.trakt] = [];
+          }
+        }
+      });
+      yield Promise.all([worker(), worker(), worker(), worker()]);
+      save("mc.trakt.es", cache2);
+      recs.forEach((r) => r.titlesEs = cache2[kind + r.trakt] || []);
+      return recs;
+    });
+  }
+  function historyBody(item, eps) {
+    return __async(this, null, function* () {
+      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
+      if (!ids) return null;
+      const base3 = { title: item.title, ids };
+      if (item.year) base3.year = item.year;
+      if (item.kind === "movie") return { movies: [base3] };
+      const bySeason = {};
+      (eps || []).forEach((e) => (bySeason[e.season] = bySeason[e.season] || []).push({ number: e.num }));
+      base3.seasons = Object.keys(bySeason).map((n) => ({ number: +n, episodes: bySeason[n] }));
+      return { shows: [base3] };
+    });
+  }
+  function setWatched(profile, item, eps, on) {
+    return __async(this, null, function* () {
+      if (!traktReady() || !linked2(profile)) return 0;
+      const body = yield historyBody(item, eps);
+      if (!body) throw new Error("No se encontr\xF3 en Trakt");
+      if (on) {
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        (body.movies || []).forEach((m) => m.watched_at = now);
+        (body.shows || []).forEach((s) => s.seasons.forEach((se) => se.episodes.forEach((e) => e.watched_at = now)));
+      }
+      let ok = 0;
+      let err = null;
+      yield Promise.all(targets(profile).map((a) => __async(null, null, function* () {
+        try {
+          const tok = yield token(a);
+          if (!tok) return;
+          yield req("POST", on ? "/sync/history" : "/sync/history/remove", body, tok);
+          ok++;
+        } catch (e) {
+          err = e;
+        }
+      })));
+      if (!ok && err) throw err;
+      return ok;
+    });
+  }
+  function watchedFromTrakt(profile, force) {
+    return __async(this, null, function* () {
+      if (!traktReady() || !linked2(profile)) return null;
+      const k = "mc.trakt.w." + profile.id;
+      const prev = load(k, null);
+      if (!force && prev && Date.now() - prev.ts < 6 * 3600 * 1e3) return null;
+      const a = targets(profile)[0];
+      const tok = a && (yield token(a));
+      if (!tok) return null;
+      const [m, s] = yield Promise.all([
+        req("GET", "/sync/watched/movies", null, tok).catch(() => []),
+        req("GET", "/sync/watched/shows", null, tok).catch(() => [])
+      ]);
+      const out = { movies: {}, shows: {} };
+      (m || []).forEach((x) => {
+        if (x.movie && x.movie.ids && x.movie.ids.tmdb) out.movies[x.movie.ids.tmdb] = 1;
+      });
+      (s || []).forEach((x) => {
+        if (!x.show || !x.show.ids || !x.show.ids.tmdb) return;
+        const eps = {};
+        (x.seasons || []).forEach((se) => (se.episodes || []).forEach((e) => eps[se.number + "x" + e.number] = 1));
+        out.shows[x.show.ids.tmdb] = eps;
+      });
+      save(k, { ts: Date.now() });
+      return out;
+    });
+  }
+  function traktIdFor(item) {
+    return __async(this, null, function* () {
+      const cache2 = load("mc.traktids", {});
+      const ck = "t" + item.key;
+      if (cache2[ck] !== void 0) return cache2[ck];
+      const type = item.kind === "movie" ? "movie" : "show";
+      let id = null;
+      if (item.tmdb) {
+        const r = yield req("GET", "/search/tmdb/" + item.tmdb + "?type=" + type).catch(() => null);
+        id = r && r[0] && r[0][type] && r[0][type].ids ? r[0][type].ids.trakt : null;
+      }
+      if (!id) {
+        const l = yield lookup(item).catch(() => null);
+        id = l && l.trakt;
+      }
+      cache2[ck] = id || null;
+      save("mc.traktids", cache2);
+      return cache2[ck];
+    });
+  }
+  function pickEs(list) {
+    list = (list || []).filter((t) => t && (t.overview || t.title));
+    return list.filter((t) => t.country === "es")[0] || list[0] || null;
+  }
+  function translation(item) {
+    return __async(this, null, function* () {
+      if (!traktReady()) return null;
+      const id = yield traktIdFor(item);
+      if (!id) return null;
+      const t = pickEs(yield req("GET", "/" + (item.kind === "movie" ? "movies" : "shows") + "/" + id + "/translations/es"));
+      return t ? { title: t.title, overview: t.overview, spain: t.country === "es" } : null;
+    });
+  }
+  function seasonTranslations(item, season) {
+    return __async(this, null, function* () {
+      if (!traktReady() || item.kind === "movie") return {};
+      const id = yield traktIdFor(item);
+      if (!id) return {};
+      const eps = yield req("GET", "/shows/" + id + "/seasons/" + season + "?extended=full&translations=es");
+      const out = {};
+      (eps || []).forEach((e) => {
+        const t = pickEs(e.translations);
+        if (t) out[e.number] = { title: t.title, overview: t.overview, spain: t.country === "es" };
+      });
+      return out;
+    });
+  }
+
+  // src/watched.js
+  var epKey = (item, ep) => item.key + ":" + ep.season + "x" + ep.num;
+  function seenIn(profile, key) {
+    if (S.isSeen(profile.id, key)) return true;
+    const m = S.members(profile);
+    return m.length > 0 && m.every((x) => S.isSeen(x.id, key));
+  }
+  var isSeen = (profile, item) => seenIn(profile, item.key);
+  var isEpSeen = (profile, item, ep) => seenIn(profile, epKey(item, ep));
+  function seenBySome(profile, key) {
+    const m = S.members(profile);
+    if (!m.length || S.isSeen(profile.id, key)) return [];
+    const who = m.filter((x) => S.isSeen(x.id, key));
+    return who.length === m.length ? [] : who;
+  }
+  var pids = (profile) => [profile.id].concat(S.members(profile).map((x) => x.id));
+  function setSeenAll(profile, keys, on) {
+    pids(profile).forEach((id) => S.setSeen(id, keys, on));
+  }
+  function dropProgress(profile, key) {
+    pids(profile).forEach((id) => {
+      if (S.progress(id)[key]) S.setProgress(id, key, null);
+    });
+  }
+  function report(on, p, what) {
+    const base3 = (on ? "Marcado como visto" : "Marcado como no visto") + (what ? " (" + what + ")" : "");
+    return p.then(
+      (n) => toast(n ? base3 + " \xB7 guardado en Trakt" : base3),
+      (e) => toast(base3 + " \xB7 Trakt no respondi\xF3 (" + (e && e.message) + ")")
+    );
+  }
+  function markMovie(profile, item, on) {
+    setSeenAll(profile, [item.key], on);
+    if (on) dropProgress(profile, item.key);
+    return report(on, setWatched(profile, item, null, on));
+  }
+  function markEpisodes(profile, item, eps, allEps, on, what) {
+    if (!eps.length) return Promise.resolve();
+    setSeenAll(profile, eps.map((e) => epKey(item, e)), on);
+    pids(profile).forEach((id) => {
+      const all2 = allEps && allEps.length && allEps.every((e) => S.isSeen(id, epKey(item, e)));
+      S.setSeen(id, [item.key], !!all2);
+    });
+    const all = allEps && allEps.length && allEps.every((e) => S.isSeen(profile.id, epKey(item, e)));
+    if (all && on) dropProgress(profile, item.key);
+    return report(on, setWatched(profile, item, eps, on), what);
+  }
+  function finished(profile, item, ep) {
+    setSeenAll(profile, [ep ? epKey(item, ep) : item.key], true);
+  }
+  function pullFromTrakt(profile, catalog, force) {
+    return __async(this, null, function* () {
+      let w;
+      try {
+        w = yield watchedFromTrakt(profile, force);
+      } catch (e) {
+        return false;
+      }
+      if (!w) return false;
+      const keys = [];
+      catalog.forEach((i) => {
+        if (!i.tmdb) return;
+        if (i.kind === "movie") {
+          if (w.movies[i.tmdb]) keys.push(i.key);
+        } else if (w.shows[i.tmdb]) {
+          Object.keys(w.shows[i.tmdb]).forEach((se) => keys.push(i.key + ":" + se));
+        }
+      });
+      const before = S.seen(profile.id);
+      const fresh = keys.filter((k) => !before[k]);
+      if (fresh.length) S.setSeen(profile.id, fresh, true);
+      return fresh.length > 0;
+    });
+  }
+  function markMany(profile, items2, on, epsOf) {
+    return __async(this, null, function* () {
+      const jobs = [];
+      for (const it of items2) {
+        let eps = null;
+        if (it.kind === "series" && epsOf) {
+          try {
+            eps = yield epsOf(it);
+          } catch (e) {
+            eps = null;
+          }
+          if (eps && eps.length) setSeenAll(profile, eps.map((e) => epKey(it, e)), on);
+        }
+        setSeenAll(profile, [it.key], on);
+        if (on) dropProgress(profile, it.key);
+        jobs.push(() => setWatched(profile, it, it.kind === "series" && eps && eps.length ? eps : null, on));
+      }
+      let sent = 0;
+      let failed = 0;
+      for (let i = 0; i < jobs.length; i += 4) {
+        const r = yield Promise.all(jobs.slice(i, i + 4).map((j) => j().then((n2) => n2, () => -1)));
+        r.forEach((n2) => {
+          if (n2 > 0) sent++;
+          else if (n2 < 0) failed++;
+        });
+      }
+      const n = items2.length;
+      toast((n === 1 ? "1 t\xEDtulo marcado" : n + " t\xEDtulos marcados") + (on ? " como vistos" : " como no vistos") + (sent ? " \xB7 guardado en Trakt" : "") + (failed ? " \xB7 Trakt no respondi\xF3 en " + failed : ""));
+    });
+  }
+
+  // src/pick.js
+  var st2 = { on: false, sel: {}, profile: null };
+  var bar = null;
+  var countEl = null;
+  var active = () => st2.on;
+  var isPicked = (key) => !!st2.sel[key];
+  function paintCards() {
+    Array.prototype.forEach.call(document.querySelectorAll(".card[data-key]"), (c) => c.classList.toggle("picked", !!st2.sel[c.getAttribute("data-key")]));
+  }
+  function paintCount() {
+    if (!countEl) return;
+    const n = Object.keys(st2.sel).length;
+    countEl.textContent = n ? n === 1 ? "1 elegida" : n + " elegidas" : "Pulsa en las car\xE1tulas para elegirlas";
+    bar.classList.toggle("has", n > 0);
+  }
+  function start(profile) {
+    st2.on = true;
+    st2.sel = {};
+    st2.profile = profile;
+    document.body.classList.add("picking");
+    if (!bar) {
+      countEl = h("span", { class: "pick-count" });
+      bar = h(
+        "div",
+        { id: "pick-bar", class: "pick-bar" },
+        countEl,
+        h("button", { class: "chip small", f: "pick-all", onclick: pickAll }, "Elegir todas las de aqu\xED"),
+        h("button", { class: "chip small on pick-act", f: "pick-seen", onclick: () => mark(true) }, icon("seen"), "Marcar vistas"),
+        h("button", { class: "chip small pick-act", f: "pick-unseen", onclick: () => mark(false) }, "Marcar no vistas"),
+        h("button", { class: "chip small", f: "pick-cancel", onclick: () => stop(true) }, "Cancelar"),
+        h("span", { class: "pick-help muted small" }, "Atr\xE1s: ir a estos botones")
+      );
+    }
+    document.body.appendChild(bar);
+    paintCount();
+    paintCards();
+    toast("Elige las pel\xEDculas o series pulsando en ellas");
+  }
+  function stop(silent) {
+    st2.on = false;
+    st2.sel = {};
+    document.body.classList.remove("picking");
+    if (bar && bar.parentNode) bar.remove();
+    paintCards();
+    if (!silent) toast("Selecci\xF3n terminada");
+    const scr = current();
+    const f = scr && scr.el && scr.el.querySelector("[data-f]");
+    if (f && !scr.el.contains(document.activeElement)) focusEl(f);
+  }
+  function toggle(item) {
+    if (st2.sel[item.key]) delete st2.sel[item.key];
+    else st2.sel[item.key] = item;
+    paintCards();
+    paintCount();
+  }
+  function pickAll() {
+    const scr = current();
+    const list = scr && typeof scr.pickAll === "function" ? scr.pickAll() : null;
+    if (list && list.length) list.forEach((i) => st2.sel[i.key] = i);
+    else return toast("Aqu\xED elige las que quieras una a una");
+    paintCards();
+    paintCount();
+  }
+  function mark(on) {
+    const list = Object.keys(st2.sel).map((k) => st2.sel[k]);
+    if (!list.length) return toast("Primero elige alguna pel\xEDcula o serie");
+    const profile = st2.profile;
+    const go = () => {
+      stop(true);
+      markMany(profile, list, on, (it) => seriesInfo(it.id).then((d) => {
+        const eps = [];
+        Object.keys(d.seasons).forEach((k) => d.seasons[k].forEach((e) => eps.push({ id: e.id, season: +(e.season || k), num: +e.episode_num || 0 })));
+        return eps;
+      })).then(() => refreshSeenBadges(document));
+      refreshSeenBadges(document);
+    };
+    if (list.length > 1) confirmBox("\xBFMarcar " + list.length + " t\xEDtulos como " + (on ? "vistos" : "no vistos") + "?", "Marcar", go);
+    else go();
+  }
+  setBackHook(() => {
+    if (!st2.on) return false;
+    if (bar && bar.contains(document.activeElement)) {
+      stop();
+      return true;
+    }
+    const f = bar && bar.querySelector(Object.keys(st2.sel).length ? '[data-fid="pick-seen"]' : '[data-fid="pick-cancel"]');
+    if (f) focusEl(f);
+    return true;
+  });
+  function reset2() {
+    if (st2.on) stop(true);
+  }
+
   // src/components.js
   var COLORS = ["#a8e6cf", "#a0c4ff", "#ffc6d9", "#ffe8a3", "#9fe3e6", "#c9e4a6", "#b8d4f0", "#ffb5b0"];
   var OLD_COLORS = ["#ff7a45", "#36cfc9", "#9254de", "#f759ab", "#ffc53d", "#73d13d", "#40a9ff", "#ff4d4f"];
@@ -2549,7 +3191,15 @@
     const when = releaseLabel(item, true);
     const el = h(
       "div",
-      { class: "card" + (opts.wide ? " wide" : "") + (seen ? " is-seen" : ""), f: opts.fid || item.key, role: "button", "aria-label": item.title + (when ? ", " + when : "") + (seen ? ", visto" : ""), onclick: () => onClick(item) },
+      {
+        class: "card" + (opts.wide ? " wide" : "") + (seen ? " is-seen" : "") + (isPicked(item.key) ? " picked" : ""),
+        f: opts.fid || item.key,
+        "data-key": item.key,
+        role: "button",
+        "aria-label": item.title + (when ? ", " + when : "") + (seen ? ", visto" : ""),
+        // Eligiendo varias: pulsar la marca en vez de abrirla
+        onclick: () => active() ? toggle(item) : onClick(item)
+      },
       poster(item.poster, item.title),
       seen ? h("div", { class: "seen-badge", title: "Visto" }, icon("seen")) : part ? partBadge(part) : null,
       opts.progress != null ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(opts.progress * 100) + "%" } })) : null,
@@ -2783,7 +3433,7 @@
       render() {
         const code = h("div", { class: "link-code" }, spinner());
         const status = h("p", { class: "muted small" }, "");
-        const start = () => {
+        const start2 = () => {
           if (ctl) ctl.stop();
           code.innerHTML = "";
           code.appendChild(spinner());
@@ -2795,7 +3445,7 @@
           }, (e) => {
             status.textContent = e.message + ". ";
             status.className = "err";
-            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start }, "Pedir otro c\xF3digo"));
+            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start2 }, "Pedir otro c\xF3digo"));
           });
           ctl.ready.then((c) => {
             code.innerHTML = "";
@@ -2806,10 +3456,10 @@
             code.innerHTML = "";
             status.textContent = "No se pudo conectar con la cuenta de familia (" + e.message + "). ";
             status.className = "err";
-            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start }, "Reintentar"));
+            status.appendChild(h("button", { class: "btn small", f: "link-again", onclick: start2 }, "Reintentar"));
           });
         };
-        start();
+        start2();
         return h(
           "div",
           { class: "screen center vscroll" },
@@ -3119,7 +3769,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796665378 : 0;
+  var built = true ? 1796667250 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -3638,424 +4288,6 @@
   }
   var layoutStamp = (p) => (S.profile(p.id) || p).homeTs || 0;
 
-  // src/trakt.js
-  var BASE = () => window.MICINE_TRAKT_BASE || "https://api.trakt.tv";
-  var OOB = "urn:ietf:wg:oauth:2.0:oob";
-  var enc3 = encodeURIComponent;
-  function creds() {
-    const c = S.cfg() || {};
-    return { id: (c.traktId || "").trim(), secret: (c.traktSecret || "").trim() };
-  }
-  var traktReady = () => !!creds().id;
-  function withSecret(o) {
-    if (creds().secret) o.client_secret = creds().secret;
-    return o;
-  }
-  var mode = () => (S.cfg() || {}).traktMode === "shared" ? "shared" : "each";
-  function setMode(m) {
-    const c = S.cfg();
-    c.traktMode = m;
-    S.setCfg(c);
-  }
-  var sharedAccount = () => load("mc.trakt.shared", null);
-  function acct(p) {
-    if (!p || mode() === "shared") {
-      return { get: sharedAccount, set: (t) => save("mc.trakt.shared", t) };
-    }
-    return {
-      get: () => (S.profile(p.id) || p).trakt || null,
-      set: (t) => {
-        const fresh = S.profile(p.id) || p;
-        if (t) fresh.trakt = t;
-        else delete fresh.trakt;
-        p.trakt = fresh.trakt;
-        S.saveProfile(fresh);
-      }
-    };
-  }
-  function account(p) {
-    const t = acct(p).get();
-    return t && t.access_token ? t : null;
-  }
-  function targets(p) {
-    if (mode() === "shared") {
-      return account(null) && !(S.profile(p.id) || p).traktOff ? [acct(null)] : [];
-    }
-    const fresh = S.profile(p.id) || p;
-    const out = [];
-    const got = {};
-    const add = (o) => {
-      if (!o || !o.trakt || !o.trakt.access_token) return;
-      const k = o.trakt.user || o.trakt.access_token;
-      if (got[k]) return;
-      got[k] = 1;
-      out.push(acct(o));
-    };
-    add(fresh);
-    S.members(fresh).forEach(add);
-    (fresh.traktUse || []).forEach((id) => {
-      if (id !== fresh.id) add(S.profile(id));
-    });
-    return out;
-  }
-  function kidsInAdult(p) {
-    const fresh = S.profile(p.id) || p;
-    if (!fresh.kids || mode() === "shared") return [];
-    return (fresh.traktUse || []).map((id) => S.profile(id)).filter((o) => o && !o.kids && o.trakt && o.trakt.access_token);
-  }
-  function linked2(p) {
-    if (!p) return !!account(null);
-    return targets(p).length > 0;
-  }
-  var targetCount = (p) => p ? targets(p).length : 0;
-  function toggleUse(p, otherId) {
-    const fresh = S.profile(p.id) || p;
-    const l = (fresh.traktUse || []).slice();
-    const i = l.indexOf(otherId);
-    if (i >= 0) l.splice(i, 1);
-    else l.push(otherId);
-    fresh.traktUse = l;
-    S.saveProfile(fresh);
-  }
-  function setProfileOff(p, off) {
-    const fresh = S.profile(p.id) || p;
-    fresh.traktOff = !!off;
-    S.saveProfile(fresh);
-  }
-  function req(method, path, body, token2, base3) {
-    const headers = { "Content-Type": "application/json", "trakt-api-version": "2", "trakt-api-key": creds().id };
-    if (token2) headers.Authorization = "Bearer " + token2;
-    return fetchJson((base3 || BASE()) + path, { method, headers, body: body ? JSON.stringify(body) : void 0 }, 2e4);
-  }
-  var AUTH_ALT = "https://auth.trakt.tv";
-  var authBase = null;
-  function authReq(path, body) {
-    return __async(this, null, function* () {
-      if (authBase) return req("POST", path, body, null, authBase);
-      try {
-        return yield req("POST", path, body);
-      } catch (e) {
-        const moved = !window.MICINE_TRAKT_BASE && (e.status === 404 || e.status === 405 || e.status === 301 || !e.status);
-        if (!moved) throw e;
-        const r = yield req("POST", path, body, null, AUTH_ALT);
-        authBase = AUTH_ALT;
-        return r;
-      }
-    });
-  }
-  function deviceCode() {
-    return authReq("/oauth/device/code", { client_id: creds().id });
-  }
-  function pollToken(code) {
-    return __async(this, null, function* () {
-      try {
-        return yield authReq("/oauth/device/token", withSecret({ code, client_id: creds().id }));
-      } catch (e) {
-        if (e.status === 400 || e.status === 429) return null;
-        if (e.status === 410) throw new Error("El c\xF3digo caduc\xF3. Int\xE9ntalo de nuevo.");
-        if (e.status === 418) throw new Error("Se rechaz\xF3 la conexi\xF3n en Trakt.");
-        if (e.status === 404) throw new Error("C\xF3digo no v\xE1lido. Revisa el Client ID.");
-        if (e.status === 401) throw new Error("Trakt no acept\xF3 la app. Revisa el Client ID (y el Client Secret, si tu app tiene).");
-        throw e;
-      }
-    });
-  }
-  function tokenData(t) {
-    return {
-      access_token: t.access_token,
-      refresh_token: t.refresh_token,
-      expires_at: ((t.created_at || Date.now() / 1e3) + (t.expires_in || 7776e3)) * 1e3
-    };
-  }
-  function finishLink(p, tok) {
-    return __async(this, null, function* () {
-      const t = tokenData(tok);
-      try {
-        const me = yield req("GET", "/users/settings", null, tok.access_token);
-        t.user = me && me.user && (me.user.username || me.user.name) || "";
-      } catch (e) {
-      }
-      acct(p).set(t);
-    });
-  }
-  function unlink2(p) {
-    return __async(this, null, function* () {
-      const a = acct(p);
-      const t = a.get();
-      a.set(null);
-      if (t && t.access_token) {
-        try {
-          yield authReq("/oauth/revoke", withSecret({ token: t.access_token, client_id: creds().id }));
-        } catch (e) {
-        }
-      }
-    });
-  }
-  function token(a) {
-    return __async(this, null, function* () {
-      const t = a.get();
-      if (!t || !t.access_token) return null;
-      if (t.expires_at - Date.now() < 24 * 3600 * 1e3 && t.refresh_token) {
-        try {
-          const r = yield authReq("/oauth/token", withSecret({
-            refresh_token: t.refresh_token,
-            client_id: creds().id,
-            redirect_uri: OOB,
-            grant_type: "refresh_token"
-          }));
-          const nt = Object.assign(tokenData(r), { user: t.user });
-          a.set(nt);
-          return nt.access_token;
-        } catch (e) {
-          console.warn("Trakt: no se pudo renovar la sesi\xF3n", e.message);
-        }
-      }
-      return t.access_token;
-    });
-  }
-  function lookup(item) {
-    return __async(this, null, function* () {
-      const cache2 = load("mc.traktids", {});
-      if (cache2[item.key] !== void 0) return cache2[item.key];
-      const type = item.kind === "movie" ? "movie" : "show";
-      const q = "/search/" + type + "?query=" + enc3(item.title) + "&fields=title";
-      let r = item.year ? yield req("GET", q + "&years=" + item.year) : null;
-      if (!r || !r.length) r = yield req("GET", q);
-      const ids = r && r[0] && r[0][type] && r[0][type].ids ? { trakt: r[0][type].ids.trakt } : null;
-      cache2[item.key] = ids;
-      save("mc.traktids", cache2);
-      return ids;
-    });
-  }
-  function mediaBody(item, ep) {
-    return __async(this, null, function* () {
-      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
-      if (!ids) return null;
-      const base3 = { title: item.title, ids };
-      if (item.year) base3.year = item.year;
-      if (item.kind === "movie") return { movie: base3 };
-      return { show: base3, episode: { season: ep.season, number: ep.num } };
-    });
-  }
-  function scrobbler(profile, item, ep) {
-    if (!traktReady() || !linked2(profile)) return null;
-    let bodyP = null;
-    let last = null;
-    let stopped2 = false;
-    let queue = Promise.resolve();
-    const send = (action, pct) => {
-      last = action;
-      queue = queue.then(() => __async(null, null, function* () {
-        try {
-          if (!bodyP) bodyP = mediaBody(item, ep).catch(() => null);
-          const b = yield bodyP;
-          if (!b) return;
-          const payload = Object.assign({ progress: Math.max(0, Math.min(100, +pct.toFixed(2))) }, b);
-          yield Promise.all(targets(profile).map((a) => __async(null, null, function* () {
-            try {
-              const tok = yield token(a);
-              if (tok) yield req("POST", "/scrobble/" + action, payload, tok);
-            } catch (e) {
-              if (e.status !== 409) console.warn("Trakt", action, e.message);
-            }
-          })));
-        } catch (e) {
-          console.warn("Trakt", action, e.message);
-        }
-      }));
-      return queue;
-    };
-    return {
-      start(pct) {
-        if (!stopped2 && last !== "start") send("start", pct);
-      },
-      pause(pct) {
-        if (!stopped2 && last === "start") send("pause", pct);
-      },
-      stop(pct) {
-        if (stopped2) return queue;
-        stopped2 = true;
-        return send("stop", pct);
-      }
-    };
-  }
-  var recMem = {};
-  function recommendations(p) {
-    const key = (S.profile(p.id) || p).id + ":" + mode();
-    if (!recMem[key]) {
-      recMem[key] = loadRecs(p).catch((e) => {
-        delete recMem[key];
-        throw e;
-      });
-    }
-    return recMem[key];
-  }
-  function loadRecs(p) {
-    return __async(this, null, function* () {
-      const out = { movie: [], series: [] };
-      const lists = yield Promise.all(targets(p).map((a) => __async(null, null, function* () {
-        const tok = yield token(a);
-        if (!tok) return { m: [], s: [] };
-        const [m, s] = yield Promise.all([
-          req("GET", "/recommendations/movies?limit=60&ignore_collected=true", null, tok).catch(() => []),
-          req("GET", "/recommendations/shows?limit=60&ignore_collected=true", null, tok).catch(() => [])
-        ]);
-        return { m: m || [], s: s || [] };
-      })));
-      const mix = (arrs, kind) => {
-        const seen = {};
-        const max = Math.max.apply(null, [0].concat(arrs.map((a) => a.length)));
-        for (let i = 0; i < max; i++) {
-          arrs.forEach((a) => {
-            const r = a[i];
-            if (!r || !r.ids || seen[r.ids.trakt]) return;
-            seen[r.ids.trakt] = 1;
-            out[kind].push({ title: r.title, year: r.year, tmdb: r.ids.tmdb, trakt: r.ids.trakt });
-          });
-        }
-      };
-      mix(lists.map((l) => l.m), "movie");
-      mix(lists.map((l) => l.s), "series");
-      return out;
-    });
-  }
-  function spanishTitles(recs, kind) {
-    return __async(this, null, function* () {
-      const cache2 = load("mc.trakt.es", {});
-      const type = kind === "movie" ? "movies" : "shows";
-      const todo = recs.filter((r) => cache2[kind + r.trakt] === void 0);
-      let i = 0;
-      const worker = () => __async(null, null, function* () {
-        while (i < todo.length) {
-          const r = todo[i++];
-          try {
-            const t = yield req("GET", "/" + type + "/" + r.trakt + "/translations/es");
-            cache2[kind + r.trakt] = (t || []).filter((x) => x.title).map((x) => x.title);
-          } catch (e) {
-            cache2[kind + r.trakt] = [];
-          }
-        }
-      });
-      yield Promise.all([worker(), worker(), worker(), worker()]);
-      save("mc.trakt.es", cache2);
-      recs.forEach((r) => r.titlesEs = cache2[kind + r.trakt] || []);
-      return recs;
-    });
-  }
-  function historyBody(item, eps) {
-    return __async(this, null, function* () {
-      const ids = item.tmdb ? { tmdb: +item.tmdb } : yield lookup(item);
-      if (!ids) return null;
-      const base3 = { title: item.title, ids };
-      if (item.year) base3.year = item.year;
-      if (item.kind === "movie") return { movies: [base3] };
-      const bySeason = {};
-      (eps || []).forEach((e) => (bySeason[e.season] = bySeason[e.season] || []).push({ number: e.num }));
-      base3.seasons = Object.keys(bySeason).map((n) => ({ number: +n, episodes: bySeason[n] }));
-      return { shows: [base3] };
-    });
-  }
-  function setWatched(profile, item, eps, on) {
-    return __async(this, null, function* () {
-      if (!traktReady() || !linked2(profile)) return 0;
-      const body = yield historyBody(item, eps);
-      if (!body) throw new Error("No se encontr\xF3 en Trakt");
-      if (on) {
-        const now = (/* @__PURE__ */ new Date()).toISOString();
-        (body.movies || []).forEach((m) => m.watched_at = now);
-        (body.shows || []).forEach((s) => s.seasons.forEach((se) => se.episodes.forEach((e) => e.watched_at = now)));
-      }
-      let ok = 0;
-      let err = null;
-      yield Promise.all(targets(profile).map((a) => __async(null, null, function* () {
-        try {
-          const tok = yield token(a);
-          if (!tok) return;
-          yield req("POST", on ? "/sync/history" : "/sync/history/remove", body, tok);
-          ok++;
-        } catch (e) {
-          err = e;
-        }
-      })));
-      if (!ok && err) throw err;
-      return ok;
-    });
-  }
-  function watchedFromTrakt(profile, force) {
-    return __async(this, null, function* () {
-      if (!traktReady() || !linked2(profile)) return null;
-      const k = "mc.trakt.w." + profile.id;
-      const prev = load(k, null);
-      if (!force && prev && Date.now() - prev.ts < 6 * 3600 * 1e3) return null;
-      const a = targets(profile)[0];
-      const tok = a && (yield token(a));
-      if (!tok) return null;
-      const [m, s] = yield Promise.all([
-        req("GET", "/sync/watched/movies", null, tok).catch(() => []),
-        req("GET", "/sync/watched/shows", null, tok).catch(() => [])
-      ]);
-      const out = { movies: {}, shows: {} };
-      (m || []).forEach((x) => {
-        if (x.movie && x.movie.ids && x.movie.ids.tmdb) out.movies[x.movie.ids.tmdb] = 1;
-      });
-      (s || []).forEach((x) => {
-        if (!x.show || !x.show.ids || !x.show.ids.tmdb) return;
-        const eps = {};
-        (x.seasons || []).forEach((se) => (se.episodes || []).forEach((e) => eps[se.number + "x" + e.number] = 1));
-        out.shows[x.show.ids.tmdb] = eps;
-      });
-      save(k, { ts: Date.now() });
-      return out;
-    });
-  }
-  function traktIdFor(item) {
-    return __async(this, null, function* () {
-      const cache2 = load("mc.traktids", {});
-      const ck = "t" + item.key;
-      if (cache2[ck] !== void 0) return cache2[ck];
-      const type = item.kind === "movie" ? "movie" : "show";
-      let id = null;
-      if (item.tmdb) {
-        const r = yield req("GET", "/search/tmdb/" + item.tmdb + "?type=" + type).catch(() => null);
-        id = r && r[0] && r[0][type] && r[0][type].ids ? r[0][type].ids.trakt : null;
-      }
-      if (!id) {
-        const l = yield lookup(item).catch(() => null);
-        id = l && l.trakt;
-      }
-      cache2[ck] = id || null;
-      save("mc.traktids", cache2);
-      return cache2[ck];
-    });
-  }
-  function pickEs(list) {
-    list = (list || []).filter((t) => t && (t.overview || t.title));
-    return list.filter((t) => t.country === "es")[0] || list[0] || null;
-  }
-  function translation(item) {
-    return __async(this, null, function* () {
-      if (!traktReady()) return null;
-      const id = yield traktIdFor(item);
-      if (!id) return null;
-      const t = pickEs(yield req("GET", "/" + (item.kind === "movie" ? "movies" : "shows") + "/" + id + "/translations/es"));
-      return t ? { title: t.title, overview: t.overview, spain: t.country === "es" } : null;
-    });
-  }
-  function seasonTranslations(item, season) {
-    return __async(this, null, function* () {
-      if (!traktReady() || item.kind === "movie") return {};
-      const id = yield traktIdFor(item);
-      if (!id) return {};
-      const eps = yield req("GET", "/shows/" + id + "/seasons/" + season + "?extended=full&translations=es");
-      const out = {};
-      (eps || []).forEach((e) => {
-        const t = pickEs(e.translations);
-        if (t) out[e.number] = { title: t.title, overview: t.overview, spain: t.country === "es" };
-      });
-      return out;
-    });
-  }
-
   // src/screens/homeLayout.js
   function HomeLayoutScreen(profile, src) {
     let layout = getLayout(profile);
@@ -4108,7 +4340,7 @@
           h("button", { class: "chip icon-btn", f: "lay-down-" + i, disabled: !layout.slice(i + 1).some((x) => !skip(x.id)), onclick: () => move2(i, 1) }, "\u25BC"),
           h(
             "button",
-            { class: "chip" + (sec.on ? " on" : ""), f: "lay-on-" + i, onclick: () => toggle(i) },
+            { class: "chip" + (sec.on ? " on" : ""), f: "lay-on-" + i, onclick: () => toggle2(i) },
             icon(sec.on ? "eye" : "eyeOff"),
             sec.on ? "Visible" : "Oculta"
           )
@@ -4179,7 +4411,7 @@
         if (!vc.length && !sc.length) catsBox.appendChild(h("p", { class: "muted" }, "No hay categor\xEDas."));
       });
     }
-    function toggle(i) {
+    function toggle2(i) {
       layout[i].on = !layout[i].on;
       saveLayout(profile, layout);
       draw("lay-on-" + i);
@@ -4477,20 +4709,20 @@
       status,
       btns
     );
-    const draw = (st2) => {
+    const draw = (st3) => {
       const had = btns.contains(document.activeElement) ? document.activeElement.getAttribute("data-fid") : null;
       btns.innerHTML = "";
       status.className = "form-msg";
-      if (st2.checking) status.textContent = "Buscando\u2026";
-      else if (st2.error) {
-        status.textContent = st2.error;
+      if (st3.checking) status.textContent = "Buscando\u2026";
+      else if (st3.error) {
+        status.textContent = st3.error;
         status.className = "form-msg err";
-      } else if (st2.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st2.ready.v) + ")" + (st2.ready.notes ? ": " + st2.ready.notes : "");
-      else if (st2.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
+      } else if (st3.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st3.ready.v) + ")" + (st3.ready.notes ? ": " + st3.ready.notes : "");
+      else if (st3.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
       else status.textContent = "";
-      if (st2.apkMsg) status.textContent += (status.textContent ? "  " : "") + st2.apkMsg;
-      if (st2.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
-      if (st2.apk) btns.appendChild(h("button", { class: "btn" + (st2.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
+      if (st3.apkMsg) status.textContent += (status.textContent ? "  " : "") + st3.apkMsg;
+      if (st3.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
+      if (st3.apk) btns.appendChild(h("button", { class: "btn" + (st3.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
         if (!installApk()) toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
       } }, "Actualizar la app de Android"));
       btns.appendChild(h("button", { class: "btn", f: "upd-check", onclick: () => check(true).catch(() => {
@@ -4501,9 +4733,9 @@
       }
     };
     draw(getState());
-    const off = onChange((st2) => {
+    const off = onChange((st3) => {
       if (!document.body.contains(box)) return off();
-      draw(st2);
+      draw(st3);
     });
     return box;
   }
@@ -4562,7 +4794,7 @@
           h(
             "div",
             { class: "btns center" },
-            h("button", { class: "btn ghost", f: "manage", onclick: toggle }, editing ? "Listo" : "Administrar perfiles"),
+            h("button", { class: "btn ghost", f: "manage", onclick: toggle2 }, editing ? "Listo" : "Administrar perfiles"),
             !editing && linked() ? h("button", { class: "btn ghost", f: "p-link", onclick: linkNew }, icon("link"), "Vincular aparato") : null,
             !editing && hasUpdate() ? h("button", { class: "btn primary", f: "p-upd", onclick: updatesModal }, "\u2728 Actualizar Mi Cine") : null
           )
@@ -4577,7 +4809,7 @@
       const t = r.querySelector('[data-fid="' + fid + '"]') || r.querySelector("[data-f]");
       if (t) t.focus();
     }
-    function toggle() {
+    function toggle2() {
       if (editing) {
         editing = false;
         rerender("manage");
@@ -4700,111 +4932,6 @@
         (i) => byServer[i.key] || i.tmdb && tm[i.tmdb] || TITLE.test(norm2(i.title)) || (i.genres || []).some((g) => GENRE.test(g))
       );
       return out.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.year || 0) - (a.year || 0));
-    });
-  }
-
-  // src/watched.js
-  var epKey = (item, ep) => item.key + ":" + ep.season + "x" + ep.num;
-  function seenIn(profile, key) {
-    if (S.isSeen(profile.id, key)) return true;
-    const m = S.members(profile);
-    return m.length > 0 && m.every((x) => S.isSeen(x.id, key));
-  }
-  var isSeen = (profile, item) => seenIn(profile, item.key);
-  var isEpSeen = (profile, item, ep) => seenIn(profile, epKey(item, ep));
-  function seenBySome(profile, key) {
-    const m = S.members(profile);
-    if (!m.length || S.isSeen(profile.id, key)) return [];
-    const who = m.filter((x) => S.isSeen(x.id, key));
-    return who.length === m.length ? [] : who;
-  }
-  var pids = (profile) => [profile.id].concat(S.members(profile).map((x) => x.id));
-  function setSeenAll(profile, keys, on) {
-    pids(profile).forEach((id) => S.setSeen(id, keys, on));
-  }
-  function dropProgress(profile, key) {
-    pids(profile).forEach((id) => {
-      if (S.progress(id)[key]) S.setProgress(id, key, null);
-    });
-  }
-  function report(on, p, what) {
-    const base3 = (on ? "Marcado como visto" : "Marcado como no visto") + (what ? " (" + what + ")" : "");
-    return p.then(
-      (n) => toast(n ? base3 + " \xB7 guardado en Trakt" : base3),
-      (e) => toast(base3 + " \xB7 Trakt no respondi\xF3 (" + (e && e.message) + ")")
-    );
-  }
-  function markMovie(profile, item, on) {
-    setSeenAll(profile, [item.key], on);
-    if (on) dropProgress(profile, item.key);
-    return report(on, setWatched(profile, item, null, on));
-  }
-  function markEpisodes(profile, item, eps, allEps, on, what) {
-    if (!eps.length) return Promise.resolve();
-    setSeenAll(profile, eps.map((e) => epKey(item, e)), on);
-    pids(profile).forEach((id) => {
-      const all2 = allEps && allEps.length && allEps.every((e) => S.isSeen(id, epKey(item, e)));
-      S.setSeen(id, [item.key], !!all2);
-    });
-    const all = allEps && allEps.length && allEps.every((e) => S.isSeen(profile.id, epKey(item, e)));
-    if (all && on) dropProgress(profile, item.key);
-    return report(on, setWatched(profile, item, eps, on), what);
-  }
-  function finished(profile, item, ep) {
-    setSeenAll(profile, [ep ? epKey(item, ep) : item.key], true);
-  }
-  function pullFromTrakt(profile, catalog, force) {
-    return __async(this, null, function* () {
-      let w;
-      try {
-        w = yield watchedFromTrakt(profile, force);
-      } catch (e) {
-        return false;
-      }
-      if (!w) return false;
-      const keys = [];
-      catalog.forEach((i) => {
-        if (!i.tmdb) return;
-        if (i.kind === "movie") {
-          if (w.movies[i.tmdb]) keys.push(i.key);
-        } else if (w.shows[i.tmdb]) {
-          Object.keys(w.shows[i.tmdb]).forEach((se) => keys.push(i.key + ":" + se));
-        }
-      });
-      const before = S.seen(profile.id);
-      const fresh = keys.filter((k) => !before[k]);
-      if (fresh.length) S.setSeen(profile.id, fresh, true);
-      return fresh.length > 0;
-    });
-  }
-  function markMany(profile, items2, on, epsOf) {
-    return __async(this, null, function* () {
-      const jobs = [];
-      for (const it of items2) {
-        let eps = null;
-        if (it.kind === "series" && epsOf) {
-          try {
-            eps = yield epsOf(it);
-          } catch (e) {
-            eps = null;
-          }
-          if (eps && eps.length) setSeenAll(profile, eps.map((e) => epKey(it, e)), on);
-        }
-        setSeenAll(profile, [it.key], on);
-        if (on) dropProgress(profile, it.key);
-        jobs.push(() => setWatched(profile, it, it.kind === "series" && eps && eps.length ? eps : null, on));
-      }
-      let sent = 0;
-      let failed = 0;
-      for (let i = 0; i < jobs.length; i += 4) {
-        const r = yield Promise.all(jobs.slice(i, i + 4).map((j) => j().then((n2) => n2, () => -1)));
-        r.forEach((n2) => {
-          if (n2 > 0) sent++;
-          else if (n2 < 0) failed++;
-        });
-      }
-      const n = items2.length;
-      toast((n === 1 ? "1 t\xEDtulo marcado" : n + " t\xEDtulos marcados") + (on ? " como vistos" : " como no vistos") + (sent ? " \xB7 guardado en Trakt" : "") + (failed ? " \xB7 Trakt no respondi\xF3 en " + failed : ""));
     });
   }
 
@@ -5005,17 +5132,17 @@
   // src/filterBar.js
   function filterBar(profile, state2, onChange2, opts) {
     opts = opts || {};
-    const bar = h("div", { class: "filter-bar" });
+    const bar2 = h("div", { class: "filter-bar" });
     const chip = (fid, on, label2, fn, title) => h("button", { class: "chip small" + (on ? " on" : ""), f: fid, title: title || "", onclick: fn }, on && fid !== "flt-sort" && fid !== "flt-age" ? icon("check") : null, label2);
-    const toggle = (k, fid) => () => {
+    const toggle2 = (k, fid) => () => {
       state2[k] = !state2[k];
       changed2(fid);
     };
     const draw = (focusFid) => {
-      bar.innerHTML = "";
+      bar2.innerHTML = "";
       if (opts.sort) {
         const so = opts.sort;
-        bar.appendChild(h(
+        bar2.appendChild(h(
           "button",
           { class: "chip small sort-chip", f: "flt-sort", onclick: () => sortModal(so.get(), so.natural, so.naturalLabel, (m) => {
             so.set(m);
@@ -5027,17 +5154,17 @@
         ));
       }
       const ageOn = state2.op && state2.op !== "any";
-      bar.appendChild(h(
+      bar2.appendChild(h(
         "button",
         { class: "chip small" + (ageOn ? " on" : ""), f: "flt-age", onclick: () => ageModal(profile, state2, () => changed2("flt-age")) },
         icon("filter"),
         ageOn ? describe(state2) : "Edad"
       ));
-      bar.appendChild(chip("flt-top", state2.top, "Muy valoradas", toggle("top", "flt-top"), "Nota de 7,5 o m\xE1s"));
-      bar.appendChild(chip("flt-classic", state2.classic, "Cl\xE1sicos", toggle("classic", "flt-classic"), "De hace 25 a\xF1os o m\xE1s y bien valorados"));
-      bar.appendChild(chip("flt-edu", state2.edu, "Educativo", toggle("edu", "flt-edu")));
-      bar.appendChild(chip("flt-calm", state2.calm, "Ritmo tranquilo", toggle("calm", "flt-calm"), "Dibujos con ritmo pausado y pocos est\xEDmulos"));
-      if (isActive(state2)) bar.appendChild(h("button", { class: "chip small", f: "flt-clear", onclick: () => {
+      bar2.appendChild(chip("flt-top", state2.top, "Muy valoradas", toggle2("top", "flt-top"), "Nota de 7,5 o m\xE1s"));
+      bar2.appendChild(chip("flt-classic", state2.classic, "Cl\xE1sicos", toggle2("classic", "flt-classic"), "De hace 25 a\xF1os o m\xE1s y bien valorados"));
+      bar2.appendChild(chip("flt-edu", state2.edu, "Educativo", toggle2("edu", "flt-edu")));
+      bar2.appendChild(chip("flt-calm", state2.calm, "Ritmo tranquilo", toggle2("calm", "flt-calm"), "Dibujos con ritmo pausado y pocos est\xEDmulos"));
+      if (isActive(state2)) bar2.appendChild(h("button", { class: "chip small", f: "flt-clear", onclick: () => {
         state2.op = "any";
         state2.edu = false;
         state2.calm = false;
@@ -5046,7 +5173,7 @@
         changed2("flt-age");
       } }, "Quitar filtros"));
       if (focusFid) {
-        const t = bar.querySelector('[data-fid="' + focusFid + '"]');
+        const t = bar2.querySelector('[data-fid="' + focusFid + '"]');
         if (t) focusEl(t);
       }
     };
@@ -5055,7 +5182,7 @@
       onChange2();
     };
     draw();
-    return bar;
+    return bar2;
   }
   function sortModal(current2, natural, naturalLabel, onPick) {
     const box = h(
@@ -6118,7 +6245,7 @@
     let stallT = null;
     let lowering = false;
     let endEl;
-    let video, overlay, bar, track, thumb, seekLbl, timeEl, durEl, stateEl, msgEl, hideT, saveT, seekT;
+    let video, overlay, bar2, track, thumb, seekLbl, timeEl, durEl, stateEl, msgEl, hideT, saveT, seekT;
     let dragging = false;
     let onWinMove = null;
     let onWinUp = null;
@@ -6162,10 +6289,10 @@
             msgEl.classList.add("show");
           }
         );
-        bar = h("i");
+        bar2 = h("i");
         thumb = h("b", { class: "p-thumb" });
         seekLbl = h("div", { class: "p-seek" });
-        track = h("div", { class: "p-bar" }, h("div", { class: "p-bar-in" }, bar), thumb);
+        track = h("div", { class: "p-bar" }, h("div", { class: "p-bar-in" }, bar2), thumb);
         bindScrub(track);
         timeEl = h("span", { class: "p-now" }, "0:00");
         durEl = h("span", { class: "p-dur" }, "");
@@ -6519,7 +6646,7 @@
       const t = pendingSeek != null ? pendingSeek : video.currentTime;
       if (d && isFinite(d)) {
         const w = Math.min(100, t / d * 100) + "%";
-        bar.style.width = w;
+        bar2.style.width = w;
         thumb.style.left = w;
         const left = Math.max(0, d - t);
         durEl.textContent = "\u2212" + fmtTime(left);
@@ -6595,7 +6722,7 @@
         seekLbl.classList.remove("show");
         flash();
       };
-      const start = (x) => {
+      const start2 = (x) => {
         dragging = true;
         el.classList.add("drag");
         clearTimeout(seekT);
@@ -6605,7 +6732,7 @@
       el.addEventListener("mousedown", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        start(e.clientX);
+        start2(e.clientX);
       });
       onWinMove = (e) => {
         if (dragging) move2(e.clientX);
@@ -6615,7 +6742,7 @@
       window.addEventListener("mouseup", onWinUp);
       el.addEventListener("touchstart", (e) => {
         e.stopPropagation();
-        start(e.touches[0].clientX);
+        start2(e.touches[0].clientX);
       }, { passive: true });
       el.addEventListener("touchmove", (e) => {
         if (dragging) {
@@ -8165,7 +8292,7 @@
           ["series", "Series"],
           ["lists", "Mis listas"]
         ];
-        const bar = h(
+        const bar2 = h(
           "div",
           { class: "topbar" },
           h("button", { class: "tab icon-only menu-btn", f: "tab-menu", title: "Men\xFA", onclick: openDrawer }, icon("menu")),
@@ -8183,18 +8310,19 @@
           h("div", { class: "spacer" }),
           h("button", { class: "tab search-btn" + (tab === "search" ? " on" : ""), f: "tab-search", title: "Buscar", onclick: () => setTab("search") }, icon("search"), h("span", null, "Buscar")),
           updBtn(),
+          h("button", { class: "tab icon-only", f: "tab-pick", title: "Elegir varias y marcarlas como vistas", "aria-label": "Elegir varias", onclick: () => active() ? stop() : start(profile) }, icon("check")),
           h("button", { class: "tab icon-only hide-touch", f: "tab-layout", title: "Ordenar inicio", onclick: openLayout }, icon("sliders")),
           !profile.kids ? h("button", { class: "tab icon-only hide-touch", f: "tab-settings", title: "Ajustes", onclick: () => openSettings(profile) }, icon("gear")) : null,
           h("button", { class: "tab me", f: "tab-profile", onclick: () => goProfiles(true) }, avatar(profile), h("span", null, profile.name))
         );
-        s.bar = bar;
+        s.bar = bar2;
         setSeenCheck(seenCheck);
         setTimeout(() => drawTab(), 0);
         if (S.isAdmin(profile)) {
           const rq = load("mc.devreq", []);
           if (rq.length) setTimeout(() => toast(rq.length === 1 ? rq[0].by + " pide quitar \xAB" + rq[0].name + "\xBB (Ajustes \u2192 Cuenta de familia)" : rq.length + " solicitudes para quitar aparatos (Ajustes \u2192 Cuenta de familia)"), 1500);
         }
-        return h("div", { class: "screen home" }, bar, content);
+        return h("div", { class: "screen home" }, bar2, content);
       },
       onShow(restoring) {
         setSeenCheck(seenCheck);
@@ -8244,6 +8372,7 @@
     }
     function drawTab() {
       if (io) io.disconnect();
+      s.pickAll = null;
       content.innerHTML = "";
       content.scrollTop = 0;
       if (tab === "home") drawHome();
@@ -8370,7 +8499,7 @@
       return h(
         "section",
         { class: "row " + (o.cls || ""), "data-row": id },
-        h("h2", { class: "row-title", title: "Ver todo", onclick: openAll }, title, h("span", { class: "row-chev" }, "\u203A")),
+        h("h2", { class: "row-title", f: "rt:" + id, title: "Ver todo", onclick: openAll }, title, h("span", { class: "row-chev" }, "\u203A")),
         box
       );
     }
@@ -8710,7 +8839,7 @@
         const catList = h("div", { class: "cat-list vscroll" }, spinner());
         const grid = h("div", { class: "grid vscroll" });
         const bsortKey = "mc.bsort." + profile.id;
-        const bar = filterBar(profile, filt, () => {
+        const bar2 = filterBar(profile, filt, () => {
           save("mc.filt." + profile.id, filt);
           const id = sel;
           sel = null;
@@ -8726,84 +8855,14 @@
             natural: "added"
           }
         });
-        const pick = { on: false, sel: {} };
         let shown = [];
-        const selBar = h("div", { class: "sel-bar" });
-        const picked = () => Object.keys(pick.sel).map((k) => pick.sel[k]);
-        const paintCard = (c) => c.classList.toggle("picked", !!pick.sel[c.getAttribute("data-fid").slice(2)]);
-        const paintCards = () => Array.prototype.forEach.call(grid.querySelectorAll('.card[data-fid^="g:"]'), paintCard);
-        function drawSel(focusFid) {
-          selBar.innerHTML = "";
-          grid.classList.toggle("picking", pick.on);
-          if (!pick.on) {
-            selBar.appendChild(h("button", { class: "chip small", f: "sel-start", title: "Elegir varias para marcarlas como vistas", onclick: () => {
-              pick.on = true;
-              pick.sel = {};
-              drawSel();
-              const f = grid.querySelector("[data-f]");
-              if (f) focusEl(f);
-            } }, icon("check"), "Seleccionar varias"));
-          } else {
-            const n = picked().length;
-            const all = shown.length > 0 && shown.every((i) => pick.sel[i.key]);
-            selBar.appendChild(h("span", { class: "sel-count" }, n ? n === 1 ? "1 elegida" : n + " elegidas" : "Pulsa en las " + (kind === "movie" ? "pel\xEDculas" : "series") + " para elegirlas"));
-            selBar.appendChild(h("button", { class: "chip small", f: "sel-all", onclick: () => {
-              shown.forEach((i) => {
-                if (all) delete pick.sel[i.key];
-                else pick.sel[i.key] = i;
-              });
-              paintCards();
-              drawSel("sel-all");
-            } }, all ? "Ninguna" : "Elegir todas"));
-            if (n) {
-              selBar.appendChild(h("button", { class: "chip small on", f: "sel-seen", onclick: () => markPicked(true) }, icon("seen"), "Marcar vistas"));
-              selBar.appendChild(h("button", { class: "chip small", f: "sel-unseen", onclick: () => markPicked(false) }, "Marcar no vistas"));
-            }
-            selBar.appendChild(h("button", { class: "chip small", f: "sel-cancel", onclick: () => {
-              pick.on = false;
-              pick.sel = {};
-              paintCards();
-              drawSel("sel-start");
-            } }, "Cancelar"));
-          }
-          if (focusFid) {
-            const t = selBar.querySelector('[data-fid="' + focusFid + '"]');
-            if (t) focusEl(t);
-          }
-        }
-        function markPicked(on) {
-          const list = picked();
-          const n = list.length;
-          const go = () => {
-            pick.on = false;
-            pick.sel = {};
-            paintCards();
-            drawSel("sel-start");
-            markMany(profile, list, on, (it) => seriesInfo(it.id).then((d) => {
-              const eps = [];
-              Object.keys(d.seasons).forEach((k) => d.seasons[k].forEach((e) => eps.push({ id: e.id, season: +(e.season || k), num: +e.episode_num || 0 })));
-              return eps;
-            })).then(() => refreshSeenBadges(content));
-            refreshSeenBadges(content);
-          };
-          if (n > 1) confirmBox("\xBFMarcar " + n + " " + (kind === "movie" ? "pel\xEDculas" : "series") + " como " + (on ? "vistas" : "no vistas") + "?", "Marcar", go);
-          else go();
-        }
-        const openOrPick = (i) => {
-          if (!pick.on) return open(i);
-          if (pick.sel[i.key]) delete pick.sel[i.key];
-          else pick.sel[i.key] = i;
-          const c = grid.querySelector('[data-fid="g:' + i.key + '"]');
-          if (c) paintCard(c);
-          const f = document.activeElement && document.activeElement.getAttribute("data-fid");
-          drawSel();
-          if (f) {
-            const t = grid.querySelector('[data-fid="' + f + '"]');
-            if (t) focusEl(t);
-          }
-        };
-        drawSel();
-        content.appendChild(h("div", { class: "browse" }, catList, h("div", { class: "browse-main" }, bar, selBar, grid)));
+        s.pickAll = () => shown;
+        const selBar = h(
+          "div",
+          { class: "sel-bar" },
+          h("button", { class: "chip small", f: "sel-start", title: "Elegir varias para marcarlas como vistas", onclick: () => start(profile) }, icon("check"), "Seleccionar varias")
+        );
+        content.appendChild(h("div", { class: "browse" }, catList, h("div", { class: "browse-main" }, bar2, selBar, grid)));
         let cats;
         try {
           cats = yield src.categories(kind);
@@ -8851,9 +8910,8 @@
             if (!list.length) {
               grid.innerHTML = "";
               grid.appendChild(h("p", { class: "muted filter-empty" }, isActive(filt) ? "No hay nada con estos filtros." : "No hay nada aqu\xED todav\xEDa."));
-            } else fillGrid(grid, list, openOrPick, null, paintCard);
+            } else fillGrid(grid, list, open);
             shown = list;
-            if (pick.on) drawSel();
             if (moveFocus) {
               const f = grid.querySelector("[data-f]");
               if (f) focusEl(f);
@@ -8886,6 +8944,7 @@
             h("p", null, "Abre una pel\xEDcula o serie y pulsa \xABFavoritos\xBB o \xABListas\xBB para guardarla aqu\xED.")
           ));
         } else fillGrid(grid, items2, open);
+        s.pickAll = () => items2;
       };
       lists.forEach((l) => {
         const n = S.listItems(profile.id, l.id).filter(src.allowed).length;
@@ -8956,6 +9015,10 @@
         !profile.kids ? h("p", { class: "muted small drawer-hint" }, "Pulsa el ojo para mostrar u ocultar una categor\xEDa en el inicio (o en \xABOrdenar el inicio\xBB).") : null,
         catsBox,
         h("div", { class: "drawer-sec" }, "M\xE1s"),
+        item("pick", "check", "Elegir varias (marcar vistas)", () => {
+          closeModal();
+          start(profile);
+        }),
         item("layout", "sliders", "Ordenar el inicio", () => {
           closeModal();
           openLayout();
@@ -9159,12 +9222,13 @@
         const title = (r.structured && !r.f.text.length ? r.f.labels.join(" \xB7 ") : "Resultados") + " (" + res.length + ")";
         const grid = h("div", { class: "grid search-grid" });
         out.appendChild(section(title, grid));
+        s.pickAll = () => res.slice(0, 300);
         fillGrid(grid, res.slice(0, 300), openFromSearch, out);
         if (r.dropped && r.dropped.length) out.insertBefore(h("p", { class: "muted small" }, "No se encontr\xF3 \xAB" + r.dropped.join(" ") + "\xBB; se muestran resultados parecidos."), out.firstChild);
       }), 250);
       function listen2() {
         const said = h("div", { class: "voice-text" }, "");
-        const st2 = h("div", { class: "muted voice-st" }, "Te escucho\u2026 di por ejemplo \xABcomedias de los 90\xBB o \xABPok\xE9mon\xBB");
+        const st3 = h("div", { class: "muted voice-st" }, "Te escucho\u2026 di por ejemplo \xABcomedias de los 90\xBB o \xABPok\xE9mon\xBB");
         let ctl = null;
         openModal(
           h(
@@ -9172,7 +9236,7 @@
             { class: "voice-box" },
             h("div", { class: "voice-mic" }, icon("mic")),
             said,
-            st2,
+            st3,
             h("div", { class: "btns center" }, h("button", { class: "btn", f: "voice-cancel", onclick: () => {
               if (ctl) ctl.stop();
               closeModal();
@@ -9199,8 +9263,8 @@
           },
           onError(m) {
             if (!box || !document.body.contains(box)) return toast(m);
-            st2.textContent = m;
-            st2.className = "err voice-st";
+            st3.textContent = m;
+            st3.className = "err voice-st";
             box.querySelector(".voice-mic").classList.add("off");
           },
           onEnd() {
@@ -9241,9 +9305,11 @@
     let mode2 = o.sort || "natural";
     const state2 = { op: "any", age: 7 };
     let grid, count;
+    let shown = list;
     const refresh = () => {
       const sorted = mode2 === "natural" ? list : sortList(list, mode2);
       const l = applyFilter(sorted, state2, profile);
+      shown = l;
       count.textContent = l.length === list.length ? list.length + (list.length === 1 ? " t\xEDtulo" : " t\xEDtulos") : l.length + " de " + list.length + " t\xEDtulos";
       if (!l.length) {
         grid.innerHTML = "";
@@ -9254,10 +9320,11 @@
       theme: profile.kids ? "kids" : "adult",
       noNav: true,
       focusFirst: ".grid [data-f]",
+      pickAll: () => shown,
       render() {
         grid = h("div", { class: "grid vscroll" });
         count = h("span", { class: "muted small" });
-        const bar = filterBar(profile, state2, refresh, o.sort === null ? {} : {
+        const bar2 = filterBar(profile, state2, refresh, o.sort === null ? {} : {
           sort: { get: () => mode2, set: (m) => {
             mode2 = m;
             if (o.onSort) o.onSort(m);
@@ -9272,14 +9339,15 @@
             { class: "topbar" },
             h("button", { class: "tab icon-only", f: "list-back", title: "Volver", onclick: () => back() }, icon("back")),
             h("h1", { class: "list-title" }, title),
-            count
+            count,
+            h("button", { class: "chip small list-pick", f: "list-pick", onclick: () => active() ? stop() : start(profile) }, icon("check"), "Elegir varias")
           ),
-          h("div", { class: "content" }, h("div", { class: "search" }, bar, grid))
+          h("div", { class: "content" }, h("div", { class: "search" }, bar2, grid))
         );
       }
     };
   }
-  function fillGrid(grid, list, onClick, scroller, decorate) {
+  function fillGrid(grid, list, onClick, scroller) {
     grid.innerHTML = "";
     const inner = h("div", { class: "grid-inner" });
     grid.appendChild(inner);
@@ -9288,7 +9356,6 @@
       list.slice(n, n + CHUNK).forEach((i, k) => {
         const c = card(i, onClick, { fid: "g:" + i.key });
         c.setAttribute("data-i", n + k);
-        if (decorate) decorate(c, i);
         inner.appendChild(c);
       });
       n = Math.min(list.length, n + CHUNK);
@@ -9308,6 +9375,7 @@
   function goProfiles(fromHome) {
     if (applyIfReady()) return;
     S.ensureAdmin();
+    reset2();
     const cur = current();
     if (fromHome && cur && cur.isHome) push2(ProfilesScreen({ canBack: true }));
     else reset(ProfilesScreen());
@@ -9440,7 +9508,7 @@
       pid: p.id,
       render() {
         const msg = h("div", { class: "prep-msg" }, "Buscando pel\xEDculas y series para " + p.name + "\u2026");
-        const bar = h("i", { style: { width: "0%" } });
+        const bar2 = h("i", { style: { width: "0%" } });
         const box = h(
           "div",
           { class: "screen center" },
@@ -9449,20 +9517,20 @@
             { class: "login-box kids-prep" },
             h("h1", { class: "title" }, "\xA1Hola, " + p.name + "!"),
             msg,
-            h("div", { class: "pbar big" }, bar),
+            h("div", { class: "pbar big" }, bar2),
             h("button", { class: "btn", f: "skipprep", onclick: () => {
               skip = true;
             } }, "Entrar ya")
           )
         );
-        run(msg, bar, box);
+        run(msg, bar2, box);
         return box;
       },
       destroy() {
         cancelled = true;
       }
     };
-    function run(msg, bar, box) {
+    function run(msg, bar2, box) {
       return __async(this, null, function* () {
         let data;
         try {
@@ -9477,7 +9545,7 @@
           const all = data.movie.concat(data.series);
           msg.textContent = "Comprobando qu\xE9 t\xEDtulos son para la edad de " + p.name + "\u2026 (solo tarda la primera vez)";
           yield checkAll(all, (d, t) => {
-            bar.style.width = Math.round(d / t * 100) + "%";
+            bar2.style.width = Math.round(d / t * 100) + "%";
             msg.textContent = "Revisando t\xEDtulos: " + d + " de " + t;
           }, () => cancelled || skip);
           if (skip && !cancelled) checkAll(all);
@@ -9488,8 +9556,8 @@
     return s;
   }
   var pendingUpd = false;
-  function updatePopup(st2) {
-    if (!st2 || !st2.ready && !st2.apk) {
+  function updatePopup(st3) {
+    if (!st3 || !st3.ready && !st3.apk) {
       pendingUpd = false;
       return;
     }
@@ -9499,27 +9567,27 @@
       return;
     }
     pendingUpd = false;
-    const v = st2.ready ? "w" + st2.ready.v : "a" + st2.apk.android;
+    const v = st3.ready ? "w" + st3.ready.v : "a" + st3.apk.android;
     const later = laterInfo();
     if (later.v === v && Date.now() - later.ts < 12 * 3600 * 1e3) return;
-    if (st2.ready && scr && scr.isProfiles) return applyNow();
-    const notes = st2.ready ? st2.ready.notes : st2.apk.notes;
+    if (st3.ready && scr && scr.isProfiles) return applyNow();
+    const notes = st3.ready ? st3.ready.notes : st3.apk.notes;
     openModal([
       h(
         "div",
         { class: "upd-pop" },
         h("div", { class: "upd-badge" }, "\u2728"),
-        h("h2", { class: "modal-title" }, st2.ready ? "\xA1Hay una versi\xF3n nueva de Mi Cine!" : "Hay una versi\xF3n nueva de la app de Android"),
+        h("h2", { class: "modal-title" }, st3.ready ? "\xA1Hay una versi\xF3n nueva de Mi Cine!" : "Hay una versi\xF3n nueva de la app de Android"),
         notes ? h("p", { class: "upd-notes" }, notes) : null,
-        h("p", { class: "muted small" }, st2.ready ? "Se pone en un segundo y no se pierde nada: perfiles, listas y lo visto siguen igual." : "Hay que instalarla una vez (Android te pedir\xE1 confirmaci\xF3n). No se pierde nada."),
+        h("p", { class: "muted small" }, st3.ready ? "Se pone en un segundo y no se pierde nada: perfiles, listas y lo visto siguen igual." : "Hay que instalarla una vez (Android te pedir\xE1 confirmaci\xF3n). No se pierde nada."),
         h(
           "div",
           { class: "btns center" },
           h("button", { class: "btn primary", f: "upd-now", onclick: () => {
             closeModal();
-            if (st2.ready) applyNow();
+            if (st3.ready) applyNow();
             else if (!installApk()) toast("Descarga el APK nuevo desde la p\xE1gina de Mi Cine");
-          } }, st2.ready ? "Actualizar ahora" : "Instalar"),
+          } }, st3.ready ? "Actualizar ahora" : "Instalar"),
           h("button", { class: "btn", f: "upd-later", onclick: () => {
             setLater(v);
             closeModal();
@@ -9585,7 +9653,7 @@
     if (/[?&]reset\b/.test(location.search)) localStorage.clear();
     restart();
     setTimeout(bootOk, 4e3);
-    startAuto2((st2) => updatePopup(st2));
+    startAuto2((st3) => updatePopup(st3));
     setInterval(() => {
       if (pendingUpd) updatePopup(getState());
     }, 15e3);
