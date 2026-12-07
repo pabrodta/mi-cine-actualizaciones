@@ -1,8 +1,8 @@
 {
-  "web": 1796671112,
-  "android": 11,
+  "web": 1796671826,
+  "android": 12,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Actualizaciones: un solo botón «Actualizar» en vez de dos",
-  "date": "2026-12-07T19:18:32.000Z"
+  "notes": "Los auriculares que pausan al quitarte uno ya paran la película, y el menú dice si el vídeo tiene la intro marcada (app de Android 12)",
+  "date": "2026-12-07T19:30:26.000Z"
 }

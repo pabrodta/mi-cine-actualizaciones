@@ -3779,7 +3779,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796670888 : 0;
+  var built = true ? 1796671209 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -6711,7 +6711,7 @@
         const prev = S.progress(profile.id)[item.key];
         if (trakt) trakt.start(prev && prev.d && startAt ? startAt / prev.d * 100 : 0);
         const sub = ep ? "Temporada " + ep.season + " \xB7 Episodio " + ep.num + (ep.title ? " \xB7 " + ep.title : "") : "";
-        const extras = Promise.all([within(markers(item, ep), 2500, {}), within(upNext(profile, item, ep), 2500, null)]);
+        const extras = Promise.all([within(markers(item, ep), 5e3, {}), within(upNext(profile, item, ep), 2500, null)]);
         Promise.all([playUrl(item, ep, startAt || 0, true, Object.assign(playOpts(profile, item, pick), { forceTranscode: forceTx })), extras]).then(
           ([r, [mk, nx]]) => {
             next = nx;
@@ -7670,6 +7670,7 @@
           if (!target) return toast("Cargando episodios\u2026");
           push2(PlayerScreen(profile, item, target, ep ? prog.t : 0));
         } }, icon("play"), ep ? "Continuar T" + ep.season + " E" + ep.num : "Ver desde el episodio 1"));
+        if (ep) markers(item, ep);
       }
       if (item.kind === "movie") {
         const seen = isSeen(profile, item);
