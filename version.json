@@ -1,8 +1,8 @@
 {
-  "web": 1796664291,
-  "android": 9,
+  "web": 1796665242,
+  "android": 10,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El orden del inicio ya se guarda bien (también al editar el perfil y con varios aparatos)",
-  "date": "2026-12-07T17:24:51.000Z"
+  "notes": "Saltar intro, siguiente episodio o película de la saga al empezar los créditos, saga completa en la ficha y cada perfil ordena su inicio",
+  "date": "2026-12-07T17:40:42.000Z"
 }

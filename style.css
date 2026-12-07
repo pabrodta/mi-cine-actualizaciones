@@ -823,3 +823,20 @@ html.touch .p-end { font-size: .8rem; }
 .boost-meter i:nth-child(4) { height: 72%; } .boost-meter i:nth-child(5) { height: 86%; } .boost-meter i:nth-child(6) { height: 100%; }
 .boost-meter i.on { background: var(--accent); }
 .boost-lvl { min-width: 12rem; }
+
+/* Saltar intro y "siguiente" (episodio o película de la saga) */
+.p-skip { position: absolute; right: 2.4rem; bottom: 9.5rem; z-index: 6; display: none; padding: .75rem 1.6rem; border-radius: 2rem; background: rgba(255,255,255,.95); color: #1b1b1f; font-size: 1.15rem; font-weight: 700; box-shadow: 0 .4rem 1.4rem rgba(0,0,0,.45); }
+.p-skip.show { display: block; }
+.p-next { position: absolute; right: 2.4rem; bottom: 9.5rem; z-index: 6; display: none; width: 27rem; max-width: calc(100% - 3rem); padding: 1.2rem 1.4rem; border-radius: 1.1rem; background: rgba(27,27,31,.92); color: #fff; box-shadow: 0 .6rem 2rem rgba(0,0,0,.5); }
+.p-next.show { display: block; }
+.p-next-head { font-size: .9rem; opacity: .7; }
+.p-next-note { display: inline-block; margin-top: .45rem; padding: .2rem .7rem; border-radius: .8rem; background: #a8e6cf; color: #1b1b1f; font-size: .9rem; font-weight: 700; }
+.p-next-title { margin-top: .45rem; font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
+.p-next-sub { font-size: .95rem; opacity: .85; }
+.p-next-btns { display: flex; gap: .7rem; margin-top: 1rem; flex-wrap: wrap; }
+.p-next-btn { padding: .6rem 1.2rem; border-radius: 1.6rem; background: rgba(255,255,255,.2); color: #fff; font-size: 1.05rem; font-weight: 700; }
+.p-next-btn.sel, .p-next-btn:focus { background: #fff; color: #1b1b1f; }
+html.touch .p-skip, html.touch .p-next { right: 1rem; bottom: 7.5rem; }
+.p-skip, .p-next { bottom: 6rem; transition: bottom .2s; }
+.p-overlay.show ~ .p-skip, .p-overlay.show ~ .p-next { bottom: 12.5rem; }
+html.touch .p-overlay.show ~ .p-skip, html.touch .p-overlay.show ~ .p-next { bottom: 10rem; }
