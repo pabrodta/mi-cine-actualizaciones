@@ -321,7 +321,13 @@
     inGroup: (p, g) => !g || !p.groups || !p.groups.length || p.groups.indexOf(g) >= 0,
     visibleProfiles() {
       const o = S.devOwner();
-      if (o) return S.profiles().filter((p) => p.id === o || (p.members || []).indexOf(o) >= 0);
+      if (o) {
+        const me = S.profile(o);
+        const g2 = S.devGroup();
+        const casas = g2 ? [g2] : me.groups || [];
+        const sameCasa = (p) => !casas.length || !p.groups || !p.groups.length || p.groups.some((c) => casas.indexOf(c) >= 0);
+        return S.profiles().filter((p) => p.id === o || (p.members || []).indexOf(o) >= 0 || p.kids && sameCasa(p));
+      }
       const g = S.devGroup();
       return S.profiles().filter((p) => S.inGroup(p, g));
     },
@@ -3773,7 +3779,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796667558 : 0;
+  var built = true ? 1796668199 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
