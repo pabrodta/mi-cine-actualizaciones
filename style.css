@@ -1054,3 +1054,65 @@ body.theme-micine.kids {
 .resume-info { order: -1; flex: 0 0 100%; margin-bottom: .2rem; }
 .resume-info > * { max-width: 44rem; }
 .resume-info .pbar { margin: 0 0 .4rem; height: .45rem; }
+
+/* =====================================================================
+   REPASO DE DISEÑO (tema MiCine y móvil)
+   ===================================================================== */
+/* Avatares: en el tema MiCine los pastel pasan a tonos intensos con degradado, a juego con el azul noche */
+.theme-micine .avatar, .theme-micine .swatch { color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.theme-micine .avatar span:first-child { text-shadow: 0 .15rem .5rem rgba(0, 0, 0, .35); }
+.theme-micine [data-c="0"] { background: linear-gradient(145deg, #2DD4BF 0%, #0F766E 100%) !important; }
+.theme-micine [data-c="1"] { background: linear-gradient(145deg, #60A5FA 0%, #1D4ED8 100%) !important; }
+.theme-micine [data-c="2"] { background: linear-gradient(145deg, #F472B6 0%, #9D174D 100%) !important; }
+.theme-micine [data-c="3"] { background: linear-gradient(145deg, #FBBF24 0%, #B45309 100%) !important; }
+.theme-micine [data-c="4"] { background: linear-gradient(145deg, #67E8F9 0%, #0E7490 100%) !important; }
+.theme-micine [data-c="5"] { background: linear-gradient(145deg, #A3E635 0%, #3F6212 100%) !important; }
+.theme-micine [data-c="6"] { background: linear-gradient(145deg, #A5B4FC 0%, #4338CA 100%) !important; }
+.theme-micine [data-c="7"] { background: linear-gradient(145deg, #FB7185 0%, #9F1239 100%) !important; }
+.theme-micine .avatar-badge { background: var(--highlight); color: #2A1E02; }
+.theme-micine .nostalgia-row h2 { color: var(--highlight-soft); }
+
+/* Barra de filtros: solo «Orden» y «Filtros», con aire */
+.filter-bar { align-items: center; gap: .8rem; }
+.filter-bar .chip.small { padding: .55rem 1.1rem; }
+.filter-bar .fb-k { font-weight: 600; }
+.filter-bar .fb-v { color: var(--muted); max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-bar .fb-k + .fb-v::before { content: '·'; margin: 0 .5rem; opacity: .6; }
+.filter-bar .chip.on .fb-v { color: inherit; opacity: .85; }
+.filter-bar .chip:focus .fb-v { color: inherit; }
+.filter-bar .fb-clear { color: var(--muted); }
+.filters-modal .modal { max-width: 60rem; }
+.fm-sec { font-size: 1rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 1.4rem 0 .6rem; }
+.filters-modal .chips + .chips { margin-top: .7rem; }
+.list-screen .topbar [data-fid="list-pick"] { margin-left: auto; }
+
+/* Categorías arriba (Películas / Series): una fila que se desliza, sin apretar */
+html.touch .cat-list { gap: .6rem; padding-bottom: .4rem; }
+
+/* Menú lateral: el logo arriba, grande */
+.drawer-brand { gap: .9rem; padding: 0 .8rem 1.2rem; margin-bottom: .8rem; border-bottom: 1px solid var(--line); }
+.drawer-brand .brand-ico { width: 4.2rem; height: 4.2rem; border-radius: 24%; box-shadow: 0 0 1.4rem rgba(34, 211, 238, .25); }
+.drawer-brand .brand-txt { font-size: 2.1rem; }
+.drawer-brand .brand-txt b { color: var(--accent); }
+
+/* Móvil: en la barra de arriba solo el nombre (el icono, tan pequeño, no se lee); más grande */
+html.touch .topbar .brand.logo.small .brand-ico { display: none; }
+html.touch .topbar .brand.logo.small { font-size: 2.1rem; }
+
+/* Móvil: lo tocado no se queda «encendido» (el foco solo se ve con mando o teclado) */
+html.touch .theme-micine .tab:focus { background: none; color: var(--text-secondary); box-shadow: none; }
+html.touch .theme-micine .tab.on:focus, html.touch .theme-micine .tab.on { background: rgba(34, 211, 238, .14); color: var(--accent-light); box-shadow: inset 0 0 0 1px rgba(34, 211, 238, .35); }
+html.touch .theme-micine .topbar > .tab.icon-only:focus { background: none; color: var(--text); }
+html.touch body.theme-micine.picking .pick-toggle, html.touch body.picking .pick-toggle:focus { background: var(--accent); color: var(--accent-ink); }
+html.touch .theme-micine .chip:focus:not(.on) { background: var(--surface-raised); color: var(--text); box-shadow: none; border-color: var(--border-hairline); }
+html.touch .theme-micine .chip.on:focus { background: rgba(34, 211, 238, .16); color: var(--accent-light); box-shadow: none; }
+html.touch .theme-micine .btn:focus:not(.primary) { background: var(--surface-raised); color: var(--text); box-shadow: none; border-color: var(--border-hairline); }
+html.touch .theme-micine .btn.primary:focus { background: var(--accent-gradient); color: var(--accent-ink); box-shadow: 0 .6rem 1.6rem rgba(34, 211, 238, .25); }
+/* Las pestañas de arriba no se cortan por los lados al deslizar */
+html.touch .tabs { padding: .3rem .2rem; margin-left: -.2rem; }
+html.touch .theme-micine .tab.on { margin: 0 .1rem; }
+.theme-micine .drawer-item.on { background: rgba(34, 211, 238, .12); color: var(--accent-light); box-shadow: inset .25rem 0 0 var(--accent-primary); }
+.theme-micine .drawer-item:focus { background: var(--accent-primary); color: var(--focus-ink); box-shadow: none; }
+html.touch .theme-micine .drawer-item:focus:not(.on) { background: none; color: var(--text); }
+html.touch .theme-micine .drawer-item.on:focus { background: rgba(34, 211, 238, .12); color: var(--accent-light); box-shadow: inset .25rem 0 0 var(--accent-primary); }
+html.touch .filter-bar .fb-v { max-width: 14rem; }

@@ -926,7 +926,7 @@
   // src/log.js
   var KEY2 = "mc.log";
   var MAX = 150;
-  var version = true ? 1796679289 : 0;
+  var version = true ? 1796679779 : 0;
   var uploader = null;
   var upT = null;
   var where = () => "";
@@ -3490,13 +3490,15 @@
   var COLORS = ["#a8e6cf", "#a0c4ff", "#ffc6d9", "#ffe8a3", "#9fe3e6", "#c9e4a6", "#b8d4f0", "#ffb5b0"];
   var OLD_COLORS = ["#ff7a45", "#36cfc9", "#9254de", "#f759ab", "#ffc53d", "#73d13d", "#40a9ff", "#ff4d4f"];
   function brand(big) {
+    if (big === "drawer") return h("div", { class: "brand drawer-brand" }, h("img", { class: "brand-ico", src: logo_default, alt: "" }), h("span", { class: "brand-txt" }, "Mi", h("b", null, "Cine")));
     if (big) return h("div", { class: "brand big" }, h("img", { class: "brand-ico", src: logo_default, alt: "MiCine" }));
     return h("div", { class: "brand logo small" }, h("img", { class: "brand-ico", src: logo_default, alt: "" }), h("span", { class: "brand-txt" }, "Mi", h("b", null, "Cine")));
   }
   function avatar(p, big) {
+    const ci = COLORS.indexOf(String(p.color || "").toLowerCase());
     return h(
       "div",
-      { class: "avatar" + (big ? " big" : ""), style: { background: p.color } },
+      { class: "avatar" + (big ? " big" : ""), style: { background: p.color }, "data-c": ci >= 0 ? String(ci) : null },
       h("span", null, initials(p.name)),
       p.kids ? h("span", { class: "avatar-badge" }, p.age + " a\xF1os") : null
     );
@@ -4133,7 +4135,7 @@
   var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796679289 : 0;
+  var built = true ? 1796679779 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -4831,7 +4833,7 @@
                 draw();
               } }, h("span", { class: "log-only-t" }, "")),
               h("button", { class: "btn", f: "log-reload", onclick: () => replace(LogScreen()) }, "Actualizar"),
-              h("button", { class: "btn", f: "log-clear", onclick: clearAll }, "Borrar registro")
+              h("button", { class: "btn", f: "log-clear", onclick: clearAll2 }, "Borrar registro")
             ),
             box
           )
@@ -4889,7 +4891,7 @@
       const txt2 = all().map((d) => asText(d.list, d.name + (d.info ? " \xB7 " + d.info : ""))).join("\n\n");
       copyText(txt2).then((ok) => toast(ok ? "Copiado: p\xE9galo en el chat" : "No se pudo copiar"));
     }
-    function clearAll() {
+    function clearAll2() {
       confirmBox("\xBFBorrar el registro de fallos de todos los aparatos?", "Borrar", () => __async(null, null, function* () {
         clear();
         if (linked()) yield clearLogs().catch(() => {
@@ -5658,7 +5660,7 @@
         const colors = h(
           "div",
           { class: "chips" },
-          COLORS.map((c) => h("button", { class: "swatch" + (c === p.color ? " on" : ""), style: { background: c }, f: true, onclick: (e) => {
+          COLORS.map((c, ci) => h("button", { class: "swatch" + (c === p.color ? " on" : ""), style: { background: c }, "data-c": String(ci), f: true, onclick: (e) => {
             p.color = c;
             Array.prototype.forEach.call(colors.children, (b) => b.classList.remove("on"));
             e.currentTarget.classList.add("on");
@@ -6269,14 +6271,26 @@
   }
 
   // src/filterBar.js
+  var QUICK = [
+    ["top", "Muy valoradas", "Nota de 7,5 o m\xE1s"],
+    ["classic", "Cl\xE1sicos", "De hace 25 a\xF1os o m\xE1s y bien valorados"],
+    ["edu", "Educativo", "Para aprender"],
+    ["calm", "Ritmo tranquilo", "Dibujos con ritmo pausado y pocos est\xEDmulos"]
+  ];
+  function activeCount(state2) {
+    return (state2.op && state2.op !== "any" ? 1 : 0) + QUICK.filter((q) => state2[q[0]]).length;
+  }
+  function summary(state2) {
+    const out = [];
+    if (state2.op && state2.op !== "any") out.push(describe(state2));
+    QUICK.forEach((q) => {
+      if (state2[q[0]]) out.push(q[1]);
+    });
+    return out.join(" \xB7 ");
+  }
   function filterBar(profile, state2, onChange2, opts) {
     opts = opts || {};
     const bar2 = h("div", { class: "filter-bar" });
-    const chip = (fid, on, label2, fn, title) => h("button", { class: "chip small" + (on ? " on" : ""), f: fid, title: title || "", onclick: fn }, on && fid !== "flt-sort" && fid !== "flt-age" ? icon("check") : null, label2);
-    const toggle2 = (k, fid) => () => {
-      state2[k] = !state2[k];
-      changed2(fid);
-    };
     const draw = (focusFid) => {
       bar2.innerHTML = "";
       if (opts.pick) bar2.appendChild(pickToggle(opts.pick, "flt-pick"));
@@ -6284,36 +6298,30 @@
         const so = opts.sort;
         bar2.appendChild(h(
           "button",
-          { class: "chip small sort-chip", f: "flt-sort", onclick: () => sortModal(so.get(), so.natural, so.naturalLabel, (m) => {
+          { class: "chip small sort-chip", f: "flt-sort", title: "Cambiar el orden", onclick: () => sortModal(so.get(), so.natural, so.naturalLabel, (m) => {
             so.set(m);
             draw("flt-sort");
             onChange2();
           }) },
           icon("sliders"),
-          "Orden: " + sortLabel(so.get(), so.natural, so.naturalLabel)
+          h("span", { class: "fb-k" }, "Orden"),
+          h("span", { class: "fb-v" }, sortLabel(so.get(), so.natural, so.naturalLabel))
         ));
       }
-      const ageOn = state2.op && state2.op !== "any";
+      const n = activeCount(state2);
       bar2.appendChild(h(
         "button",
-        { class: "chip small" + (ageOn ? " on" : ""), f: "flt-age", onclick: () => ageModal(profile, state2, () => changed2("flt-age")) },
+        { class: "chip small filt-chip" + (n ? " on" : ""), f: "flt-filters", title: "Edad, muy valoradas, cl\xE1sicos\u2026", onclick: () => filtersModal(profile, state2, () => changed2("flt-filters")) },
         icon("filter"),
-        ageOn ? describe(state2) : "Edad"
+        h("span", { class: "fb-k" }, "Filtros"),
+        n ? h("span", { class: "fb-v" }, summary(state2)) : null
       ));
-      bar2.appendChild(chip("flt-top", state2.top, "Muy valoradas", toggle2("top", "flt-top"), "Nota de 7,5 o m\xE1s"));
-      bar2.appendChild(chip("flt-classic", state2.classic, "Cl\xE1sicos", toggle2("classic", "flt-classic"), "De hace 25 a\xF1os o m\xE1s y bien valorados"));
-      bar2.appendChild(chip("flt-edu", state2.edu, "Educativo", toggle2("edu", "flt-edu")));
-      bar2.appendChild(chip("flt-calm", state2.calm, "Ritmo tranquilo", toggle2("calm", "flt-calm"), "Dibujos con ritmo pausado y pocos est\xEDmulos"));
-      if (isActive(state2)) bar2.appendChild(h("button", { class: "chip small", f: "flt-clear", onclick: () => {
-        state2.op = "any";
-        state2.edu = false;
-        state2.calm = false;
-        state2.classic = false;
-        state2.top = false;
-        changed2("flt-age");
-      } }, "Quitar filtros"));
+      if (n) bar2.appendChild(h("button", { class: "chip small fb-clear", f: "flt-clear", title: "Quitar filtros", onclick: () => {
+        clearAll(state2);
+        changed2("flt-filters");
+      } }, icon("close"), "Quitar"));
       if (focusFid) {
-        const t = bar2.querySelector('[data-fid="' + focusFid + '"]');
+        const t = bar2.querySelector('[data-fid="' + focusFid + '"]') || bar2.querySelector("[data-f]");
         if (t) focusEl(t);
       }
     };
@@ -6323,6 +6331,66 @@
     };
     draw();
     return bar2;
+  }
+  function clearAll(state2) {
+    state2.op = "any";
+    QUICK.forEach((q) => state2[q[0]] = false);
+  }
+  function filtersModal(profile, state2, done2) {
+    const cap = profile.kids ? bucket(profile.age) : 18;
+    const ages = AGES.filter((a) => a <= cap);
+    const tmp = { op: state2.op || "any", age: ages.indexOf(state2.age) >= 0 ? state2.age : ages[Math.min(1, ages.length - 1)] };
+    QUICK.forEach((q) => tmp[q[0]] = !!state2[q[0]]);
+    const quickBox = h("div", { class: "chips" });
+    const opBox = h("div", { class: "chips" });
+    const ageBox = h("div", { class: "chips" });
+    const draw = (fid) => {
+      quickBox.innerHTML = "";
+      opBox.innerHTML = "";
+      ageBox.innerHTML = "";
+      QUICK.forEach(([k, label2, tip]) => quickBox.appendChild(h("button", { class: "chip" + (tmp[k] ? " on" : ""), f: "q-" + k, title: tip, onclick: () => {
+        tmp[k] = !tmp[k];
+        draw("q-" + k);
+      } }, tmp[k] ? icon("check") : null, label2)));
+      [["any", "Todas"], ["eq", "Igual a"], ["le", "Hasta"], ["ge", "Desde"]].forEach(([id, label2]) => opBox.appendChild(h("button", { class: "chip" + (tmp.op === id ? " on" : ""), f: "op-" + id, onclick: () => {
+        tmp.op = id;
+        draw("op-" + id);
+      } }, label2)));
+      ages.forEach((a) => ageBox.appendChild(h("button", { class: "chip" + (tmp.age === a && tmp.op !== "any" ? " on" : "") + (tmp.op === "any" ? " off" : ""), f: "age-" + a, onclick: () => {
+        tmp.age = a;
+        if (tmp.op === "any") tmp.op = "le";
+        draw("age-" + a);
+      } }, ageLabel(a))));
+      if (fid) {
+        const t = document.querySelector('.modal [data-fid="' + fid + '"]');
+        if (t) focusEl(t);
+      }
+    };
+    draw();
+    openModal([
+      h("h2", { class: "modal-title" }, "Filtros"),
+      h("div", { class: "fm-sec" }, "Destacar"),
+      quickBox,
+      h("div", { class: "fm-sec" }, "Edad recomendada"),
+      opBox,
+      ageBox,
+      h("p", { class: "muted small" }, profile.kids ? "Nunca salen t\xEDtulos para m\xE1s de " + ageLabel(cap) + "." : "TP = todos los p\xFAblicos. Los t\xEDtulos sin edad conocida no salen al filtrar por edad."),
+      h(
+        "div",
+        { class: "btns" },
+        h("button", { class: "btn primary", f: "flt-ok", onclick: () => {
+          Object.assign(state2, tmp);
+          closeModal();
+          done2();
+        } }, "Aplicar"),
+        h("button", { class: "btn", f: "flt-none", onclick: () => {
+          clearAll(state2);
+          closeModal();
+          done2();
+        } }, "Quitar todos"),
+        h("button", { class: "btn", f: "flt-cancel", onclick: () => closeModal() }, "Cancelar")
+      )
+    ], { cls: "filters-modal", focus: '[data-fid="flt-ok"]' });
   }
   function pickToggle(profile, fid) {
     return h(
@@ -6355,49 +6423,6 @@
       ],
       { focus: ".list-chip.on" }
     );
-  }
-  function ageModal(profile, state2, done2) {
-    const cap = profile.kids ? bucket(profile.age) : 18;
-    const ages = AGES.filter((a) => a <= cap);
-    let op = state2.op || "any";
-    let age2 = ages.indexOf(state2.age) >= 0 ? state2.age : ages[Math.min(1, ages.length - 1)];
-    const opBox = h("div", { class: "chips" });
-    const ageBox = h("div", { class: "chips" });
-    const draw = (fid) => {
-      opBox.innerHTML = "";
-      ageBox.innerHTML = "";
-      [["any", "Todas"], ["eq", "Igual a"], ["le", "Hasta (menor o igual)"], ["ge", "Desde (mayor o igual)"]].forEach(([id, label2]) => opBox.appendChild(h("button", { class: "chip" + (op === id ? " on" : ""), f: "op-" + id, onclick: () => {
-        op = id;
-        draw("op-" + id);
-      } }, label2)));
-      ages.forEach((a) => ageBox.appendChild(h("button", { class: "chip" + (age2 === a && op !== "any" ? " on" : "") + (op === "any" ? " off" : ""), f: "age-" + a, onclick: () => {
-        age2 = a;
-        if (op === "any") op = "le";
-        draw("age-" + a);
-      } }, ageLabel(a))));
-      if (fid) {
-        const t = document.querySelector('.modal [data-fid="' + fid + '"]');
-        if (t) focusEl(t);
-      }
-    };
-    draw();
-    openModal([
-      h("h2", { class: "modal-title" }, "Filtrar por edad recomendada"),
-      opBox,
-      h("p", { class: "muted small" }, profile.kids ? "Nunca salen t\xEDtulos para m\xE1s de " + ageLabel(cap) + "." : "TP = todos los p\xFAblicos. Los t\xEDtulos sin edad conocida no salen al filtrar."),
-      ageBox,
-      h(
-        "div",
-        { class: "btns" },
-        h("button", { class: "btn primary", f: "age-ok", onclick: () => {
-          state2.op = op;
-          state2.age = age2;
-          closeModal();
-          done2();
-        } }, "Aplicar"),
-        h("button", { class: "btn", f: "age-cancel", onclick: () => closeModal() }, "Cancelar")
-      )
-    ], { focus: ".modal .chip.on" });
   }
 
   // src/discover.js
@@ -9927,8 +9952,7 @@
               save(bsortKey, all);
             },
             natural: "added"
-          },
-          pick: profile
+          }
         });
         let shown = [];
         s.pickAll = () => shown;
@@ -10075,7 +10099,8 @@
       const body = h(
         "div",
         { class: "drawer" },
-        h("div", { class: "drawer-head" }, avatar(profile), h("div", null, h("div", { class: "drawer-name" }, profile.name), h("div", { class: "muted small" }, "Mi Cine"))),
+        brand("drawer"),
+        h("div", { class: "drawer-head" }, avatar(profile), h("div", null, h("div", { class: "drawer-name" }, profile.name), h("div", { class: "muted small" }, profile.kids ? "Perfil infantil" : "Perfil"))),
         item("home", "home", "Inicio", () => go("home")),
         item("search", "search", "Buscar", () => go("search")),
         item("movie", "movie", "Pel\xEDculas", () => go("movie", null)),
@@ -10173,7 +10198,7 @@
           filterBar(profile, filt, () => {
             save("mc.filt." + profile.id, filt);
             run();
-          }, { pick: profile })
+          })
         ),
         sugg,
         out
@@ -10395,12 +10420,11 @@
       render() {
         grid = h("div", { class: "grid vscroll" });
         count = h("span", { class: "muted small" });
-        const bar2 = filterBar(profile, state2, refresh, o.sort === null ? { pick: profile } : {
+        const bar2 = filterBar(profile, state2, refresh, o.sort === null ? {} : {
           sort: { get: () => mode2, set: (m) => {
             mode2 = m;
             if (o.onSort) o.onSort(m);
-          }, natural: o.natural, naturalLabel: o.naturalLabel },
-          pick: profile
+          }, natural: o.natural, naturalLabel: o.naturalLabel }
         });
         refresh();
         return h(
@@ -10411,7 +10435,9 @@
             { class: "topbar" },
             h("button", { class: "tab icon-only", f: "list-back", title: "Volver", onclick: () => back() }, icon("back")),
             h("h1", { class: "list-title" }, title),
-            count
+            count,
+            h("span", { class: "spacer" }),
+            h("button", { class: "tab icon-only pick-toggle", f: "list-pick", title: "Elegir varias y marcarlas como vistas", "aria-label": "Elegir varias", onclick: () => active() ? stop() : start(profile) }, icon("check"))
           ),
           h("div", { class: "content" }, h("div", { class: "search" }, bar2, grid))
         );

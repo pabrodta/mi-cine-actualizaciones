@@ -1,8 +1,8 @@
 {
-  "web": 1796679289,
+  "web": 1796679779,
   "android": 17,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Seguir viendo abre la ficha con Continuar y Desde el principio, y nueva fila Vistos recientemente (Para ver otra vez en los niños)",
-  "date": "2026-12-07T21:34:49.000Z"
+  "notes": "Diseño más limpio: Orden y Filtros en vez de muchos botones, colores de perfil a juego con el tema, logo grande en el menú lateral y solo el nombre arriba en el móvil",
+  "date": "2026-12-07T21:42:59.000Z"
 }
