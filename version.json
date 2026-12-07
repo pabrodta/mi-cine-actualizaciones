@@ -1,8 +1,8 @@
 {
-  "web": 1796648490,
-  "android": 5,
+  "web": 1796649000,
+  "android": 6,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Los perfiles de grupo infantiles ven todo lo permitido para el mayor: su edad y las categorías de todos sus miembros",
-  "date": "2026-12-07T13:01:30.000Z"
+  "notes": "La app de Android está al día para Android 14 y 15: menos avisos al instalarla",
+  "date": "2026-12-07T13:10:00.000Z"
 }
