@@ -3779,7 +3779,7 @@
   var KEY2 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796668199 : 0;
+  var built = true ? 1796669047 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -4223,6 +4223,741 @@
     };
   }
 
+  // src/screens/updateBox.js
+  function updateBox() {
+    const status = h("div", { class: "form-msg" });
+    const btns = h("div", { class: "btns" });
+    const box = h(
+      "div",
+      { class: "update-box" },
+      h(
+        "p",
+        { class: "muted small" },
+        "Versi\xF3n de la app: " + fmtVersion(webVersion()) + (isAndroid() ? "  \xB7  Android " + (nativeVersion() || 1) : "")
+      ),
+      h("p", { class: "muted small" }, "Mi Cine busca versiones nuevas sola cada pocas horas y las pone al volver a la pantalla de perfiles. No hace falta reinstalar."),
+      status,
+      btns
+    );
+    const draw = (st3) => {
+      const had = btns.contains(document.activeElement) ? document.activeElement.getAttribute("data-fid") : null;
+      btns.innerHTML = "";
+      status.className = "form-msg";
+      if (st3.checking) status.textContent = "Buscando\u2026";
+      else if (st3.error) {
+        status.textContent = st3.error;
+        status.className = "form-msg err";
+      } else if (st3.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st3.ready.v) + ")" + (st3.ready.notes ? ": " + st3.ready.notes : "");
+      else if (st3.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
+      else status.textContent = "";
+      if (st3.apkMsg) status.textContent += (status.textContent ? "  " : "") + st3.apkMsg;
+      if (st3.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
+      if (st3.apk) btns.appendChild(h("button", { class: "btn" + (st3.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
+        if (!installApk()) toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
+      } }, "Actualizar la app de Android"));
+      btns.appendChild(h("button", { class: "btn", f: "upd-check", onclick: () => check(true).catch(() => {
+      }) }, "Buscar actualizaciones"));
+      if (had) {
+        const t = btns.querySelector('[data-fid="' + had + '"]:not([disabled])') || btns.querySelector("[data-f]:not([disabled])");
+        if (t) focusEl(t);
+      }
+    };
+    draw(getState());
+    const off = onChange((st3) => {
+      if (!document.body.contains(box)) return off();
+      draw(st3);
+    });
+    return box;
+  }
+  function updatesModal() {
+    openModal([
+      h("h2", { class: "modal-title" }, "Actualizaciones"),
+      updateBox(),
+      h("div", { class: "btns" }, h("button", { class: "btn", f: "upd-close", onclick: () => closeModal() }, "Cerrar"))
+    ], { focus: '[data-fid="upd-apply"],[data-fid="upd-apk"],[data-fid="upd-check"]' });
+  }
+
+  // src/screens/langBox.js
+  function langBox(cur, onPick, pre) {
+    pre = pre || "lang";
+    const box = h("div", { class: "lang-box" });
+    const draw = () => {
+      box.innerHTML = "";
+      box.appendChild(h("label", null, "Audio"));
+      box.appendChild(h("div", { class: "chips wrap", role: "radiogroup", "aria-label": "Idioma del audio" }, AUDIO.map(([id, name]) => h("button", { class: "chip" + (cur.audio === id ? " on" : ""), role: "radio", "aria-checked": cur.audio === id ? "true" : "false", f: pre + "-a-" + id, onclick: () => {
+        cur.audio = id;
+        draw();
+        focus(pre + "-a-" + id);
+        onPick(cur);
+      } }, (cur.audio === id ? "\u2713 " : "") + name))));
+      box.appendChild(h("label", null, "Subt\xEDtulos"));
+      box.appendChild(h("div", { class: "chips wrap", role: "radiogroup", "aria-label": "Subt\xEDtulos" }, SUBS.map(([id, name]) => h("button", { class: "chip" + (cur.subs === id ? " on" : ""), role: "radio", "aria-checked": cur.subs === id ? "true" : "false", f: pre + "-s-" + id, onclick: () => {
+        cur.subs = id;
+        draw();
+        focus(pre + "-s-" + id);
+        onPick(cur);
+      } }, (cur.subs === id ? "\u2713 " : "") + name))));
+      box.appendChild(h("p", { class: "muted small" }, SUBS_HINT + ' Si una pel\xEDcula no tiene el idioma elegido, se pone el que tenga. Durante la reproducci\xF3n se puede cambiar con \u25BC o el bot\xF3n "Idioma".'));
+    };
+    const focus = (fid) => setTimeout(() => {
+      const e = box.querySelector('[data-fid="' + fid + '"]');
+      if (e) e.focus();
+    }, 0);
+    draw();
+    return box;
+  }
+
+  // src/playback.js
+  var QUALITY = [
+    ["auto", "Autom\xE1tica", "La mejor posible; si se para, baja sola"],
+    ["max", "Original siempre", "Nunca baja, aunque se pare"],
+    [2e7, "Alta (20 Mbps)", ""],
+    [1e7, "Full HD (10 Mbps)", ""],
+    [6e6, "HD (6 Mbps)", ""],
+    [3e6, "Media (3 Mbps)", ""],
+    [15e5, "Baja (1,5 Mbps)", "Para conexiones muy lentas"]
+  ];
+  var VOICE = [
+    [0, "Normal", "El sonido tal cual"],
+    [1, "Voz clara", "Di\xE1logos m\xE1s claros y menos diferencia entre explosiones y susurros"],
+    [2, "Voz clara + volumen", "Lo mismo y adem\xE1s m\xE1s volumen"]
+  ];
+  function quality() {
+    const q = load("mc.quality", "auto");
+    return QUALITY.some((x) => x[0] === q) ? q : "auto";
+  }
+  function setQuality(q) {
+    save("mc.quality", q);
+    autoCap = 0;
+  }
+  var matchRate = () => load("mc.matchrate", true) !== false;
+  var setMatchRate = (v) => save("mc.matchrate", !!v);
+  var voice = () => {
+    const v = +load("mc.voice", 0);
+    return v === 1 || v === 2 ? v : 0;
+  };
+  var setVoice = (v) => save("mc.voice", v);
+  var BOOST_MAX = 6;
+  var boost = () => {
+    const b = Math.round(+load("mc.boost", 3));
+    return b >= 1 && b <= BOOST_MAX ? b : 3;
+  };
+  var setBoost = (b) => save("mc.boost", Math.max(1, Math.min(BOOST_MAX, Math.round(+b) || 3)));
+  var boostDb = (b) => 3 + 2 * b;
+  var autoCap = 0;
+  var LADDER = [2e7, 1e7, 6e6, 3e6, 15e5];
+  function maxBitrate() {
+    const q = quality();
+    if (q === "auto") return autoCap;
+    if (q === "max") return 0;
+    return q;
+  }
+  var isAuto = () => quality() === "auto";
+  function stepDown(sourceBitrate) {
+    const cur = autoCap || (sourceBitrate || 4e7);
+    const next = LADDER.filter((b) => b < cur * 0.85)[0];
+    if (!next) return false;
+    autoCap = next;
+    return true;
+  }
+  function qualityLabel(b) {
+    const x = QUALITY.filter((q) => q[0] === b)[0];
+    return x ? x[1] : b ? (b / 1e6).toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " Mbps" : "Original";
+  }
+  function streamInfo(r) {
+    const out = [];
+    const v = r && r.video;
+    if (v) {
+      const w = v.Width || 0;
+      const hgt = v.Height || 0;
+      out.push(w >= 3200 || hgt >= 1800 ? "4K" : w >= 1800 || hgt >= 1e3 ? "Full HD" : w >= 1200 || hgt >= 700 ? "HD" : hgt ? hgt + "p" : "");
+      const range = String(v.VideoRange || "") + " " + String(v.VideoRangeType || "") + " " + String(v.DisplayTitle || "");
+      if (/dovi|dolby ?vision/i.test(range)) out.push("Dolby Vision");
+      else if (/hdr10\+/i.test(range)) out.push("HDR10+");
+      else if (/hdr|hlg|pq/i.test(range)) out.push("HDR");
+      if (v.Codec) out.push(String(v.Codec).toUpperCase().replace("H264", "H.264").replace("HEVC", "HEVC (H.265)"));
+    }
+    const a = r && r.audio;
+    if (a) {
+      const t = [a.Codec, a.Profile, a.Title, a.DisplayTitle].filter(Boolean).join(" ");
+      let s = /atmos/i.test(t) ? "Dolby Atmos" : /truehd/i.test(t) ? "Dolby TrueHD" : /dts/i.test(t) ? "DTS" : /eac3/i.test(t) ? "Dolby Digital Plus" : /ac3/i.test(t) ? "Dolby Digital" : a.Codec ? String(a.Codec).toUpperCase() : "";
+      if (a.Channels) s += (s ? " " : "") + (a.Channels >= 8 ? "7.1" : a.Channels >= 6 ? "5.1" : a.Channels === 2 ? "est\xE9reo" : a.Channels + " canales");
+      if (s) out.push(s);
+    }
+    if (r && r.transcoding) out.push("convertido por el servidor" + (r.cap ? " (m\xE1x. " + qualityLabel(r.cap) + ")" : ""));
+    else if (r) out.push("archivo original");
+    return out.filter(Boolean).join(" \xB7 ");
+  }
+
+  // src/screens/deviceBox.js
+  function deviceBox() {
+    const box = h("div", { class: "device-box" });
+    function draw() {
+      box.innerHTML = "";
+      const txt2 = capsText();
+      const a = androidCaps();
+      box.appendChild(h(
+        "p",
+        { class: "muted" },
+        "Admite: " + (txt2 || "lo b\xE1sico") + (a && a.model ? " (" + a.model + ")" : "") + ". ",
+        "Mi Cine pide al servidor el archivo original siempre que este aparato puede con \xE9l; si no, convierte solo lo justo."
+      ));
+      const A2 = window.AndroidApp;
+      if (A2 && A2.resetPlayer && !a) {
+        box.appendChild(h("p", { class: "muted small" }, "En este aparato se usa el reproductor sencillo, porque el nuevo se cerr\xF3 una vez."));
+        box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn", f: "dev-retry", onclick: () => {
+          A2.resetPlayer();
+          toast("Listo: la pr\xF3xima pel\xEDcula se abrir\xE1 con el reproductor nuevo");
+          setTimeout(() => location.reload(), 1200);
+        } }, "Volver a probar el reproductor nuevo")));
+      }
+      const chips = (list, cur, fid, set2) => h("div", { class: "chips wrap" }, list.map(([v, l]) => h("button", {
+        class: "chip" + (cur === v ? " on" : ""),
+        f: fid + "-" + v,
+        onclick: () => {
+          set2(v);
+          draw();
+          const b = box.querySelector('[data-fid="' + fid + "-" + v + '"]');
+          if (b) b.focus();
+        }
+      }, (cur === v ? "\u2713 " : "") + l)));
+      box.appendChild(h("label", null, "Calidad"));
+      box.appendChild(chips(QUALITY.map((q) => [q[0], q[1]]), quality(), "dq", (v) => {
+        setQuality(v);
+        toast("Calidad: " + QUALITY.filter((q) => q[0] === v)[0][1]);
+      }));
+      box.appendChild(h("label", null, "Sonido"));
+      box.appendChild(chips(VOICE.map((v) => [v[0], v[1]]), voice(), "dv", (v) => {
+        setVoice(v);
+        toast("Sonido: " + VOICE[v][1]);
+      }));
+      box.appendChild(h("p", { class: "muted small" }, "Voz clara: di\xE1logos m\xE1s claros y menos diferencia entre explosiones y susurros. Si el sonido va directo a una barra de sonido (Dolby/DTS), usa el modo di\xE1logo de la barra."));
+      if (a && a.tv) {
+        box.appendChild(h("label", null, "Frecuencia de la pantalla"));
+        box.appendChild(chips([[true, "Igual que la pel\xEDcula"], [false, "No cambiarla"]], matchRate(), "dr", (v) => setMatchRate(v)));
+        box.appendChild(h("p", { class: "muted small" }, "La tele se pone a 24 im\xE1genes por segundo con las pel\xEDculas: los movimientos de c\xE1mara van suaves, sin saltitos. Algunas teles se quedan un segundo en negro al cambiar."));
+      }
+    }
+    draw();
+    return box;
+  }
+
+  // src/screens/settings.js
+  function SettingsScreen(focusFid, profile, opts) {
+    opts = opts || {};
+    const limited = !!profile && !S.isAdmin(profile) && !opts.admin;
+    const s = {
+      theme: "adult",
+      focusFirst: focusFid ? '[data-fid="' + focusFid + '"]' : null,
+      rerender: true,
+      render() {
+        if (limited) return renderLimited();
+        const cfg = S.cfg() || {};
+        const tmdb2 = h("input", { f: "tmdb", type: "text", value: cfg.tmdbKey || "", placeholder: "Clave de API de TMDB (opcional)" });
+        const tmdbMsg = h("div", { class: "form-msg" });
+        const traktId = h("input", { f: "trakt-id", type: "text", value: cfg.traktId || "", placeholder: "Client ID de Trakt" });
+        const traktSecret = h("input", { f: "trakt-secret", type: "text", value: cfg.traktSecret || "", placeholder: "Client Secret (solo si tu app lo tiene)" });
+        return h(
+          "div",
+          { class: "screen vscroll" },
+          h(
+            "div",
+            { class: "form" },
+            h("h1", { class: "title" }, "Ajustes"),
+            h("h2", null, "Actualizaciones"),
+            updateBox(),
+            enabled() ? h("h2", null, "Cuenta de familia") : null,
+            familySection((fid) => replace(SettingsScreen(fid, profile, opts)), opts.admin ? null : profile),
+            h("h2", null, profile ? "Tema de " + (S.profile(profile.id) || profile).name : "Tema"),
+            themeBox(),
+            profile ? h("h2", null, "Tema por defecto") : null,
+            profile ? defaultThemeBox() : null,
+            h("h2", null, "PIN del administrador"),
+            h("p", { class: "muted" }, S.pin() ? "Hay un PIN activo. Es el de " + ((S.admin() || {}).name || "el superadministrador") + ", abre cualquier perfil y es el \xFAnico que deja administrar perfiles. Cada adulto puede tener adem\xE1s su propio PIN (Administrar perfiles \u2192 su perfil)." : "Sin PIN, los ni\xF1os podr\xEDan entrar a los perfiles de adultos. Te recomendamos crear uno."),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "pin", onclick: changePin }, S.pin() ? "Cambiar PIN" : "Crear PIN"),
+              S.pin() ? h("button", { class: "btn", f: "pin-off", onclick: () => confirmBox("\xBFQuitar el PIN de padres?", "Quitar", () => {
+                S.setPin("");
+                toast("PIN quitado");
+                replace(SettingsScreen(curFid(), profile, opts));
+              }) }, "Quitar PIN") : null
+            ),
+            profile && S.isAdmin(profile) ? ownPinBox() : null,
+            profile ? h("h2", null, "Idioma de pel\xEDculas y series (" + (S.profile(profile.id) || profile).name + ")") : null,
+            profile ? langBox(prefs(profile), (v) => {
+              setPrefs(profile, v);
+              toast("Idioma guardado");
+            }) : null,
+            profile ? h("p", { class: "muted small" }, "El de cada perfil se cambia en Administrar perfiles \u2192 el perfil.") : null,
+            h("h2", null, "Este aparato: imagen y sonido"),
+            deviceBox(),
+            h("h2", null, "Casas"),
+            groupsBox(),
+            h("h2", null, "Filtro por edad: clave de TMDB (opcional)"),
+            h(
+              "p",
+              { class: "muted" },
+              "Con un servidor Emby no hace falta: Emby ya dice la edad recomendada de cada t\xEDtulo y la app la usa. ",
+              "La clave de TMDB (themoviedb.org, gratis) solo sirve para los t\xEDtulos que no traigan edad, o con servidores que no la den. ",
+              "Sin edad y sin clave, los ni\xF1os ver\xE1n lo que haya en las categor\xEDas que elegiste para ellos."
+            ),
+            tmdb2,
+            tmdbMsg,
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "tmdb-save", onclick: () => __async(null, null, function* () {
+                const v = tmdb2.value.trim();
+                const c = S.cfg();
+                if (!v) {
+                  c.tmdbKey = "";
+                  S.setCfg(c);
+                  tmdbMsg.textContent = "Filtro por edad desactivado";
+                  return;
+                }
+                tmdbMsg.textContent = "Comprobando\u2026";
+                tmdbMsg.className = "form-msg";
+                try {
+                  yield testTmdb(v);
+                  tmdbMsg.textContent = "Clave correcta. El filtro por edad est\xE1 activo.";
+                  tmdbMsg.className = "form-msg ok";
+                } catch (e) {
+                  tmdbMsg.textContent = "La clave no funciona: " + e.message;
+                  tmdbMsg.className = "form-msg err";
+                }
+              }) }, "Guardar clave"),
+              h("button", { class: "btn", f: "meta-clear", onclick: () => {
+                clearMeta();
+                toast("Se volver\xE1n a revisar todos los t\xEDtulos");
+              } }, "Volver a revisar t\xEDtulos")
+            ),
+            h("h2", null, "Trakt: guardar todo lo que se ve"),
+            h(
+              "p",
+              { class: "muted" },
+              "Lo que se vea en la app se apunta solo en Trakt (trakt.tv), y Trakt te recomienda pel\xEDculas y series seg\xFAn lo que ves. ",
+              'Con "Cada perfil la suya", cada persona tiene su historial y sus recomendaciones. Los perfiles de grupo ("Juntos", "Ni\xF1os") guardan solos en la cuenta de cada miembro. ',
+              "Para los ni\xF1os, lo mejor es una cuenta de Trakt aparte (gratis): con\xE9ctala en Marc y en Leo y as\xED sus dibujos no se mezclan con lo tuyo. ",
+              "Primero, una sola vez: entra en developer.trakt.tv (con tu cuenta de Trakt y conectando GitHub), crea una app con cualquier nombre ",
+              'y, si te pide "Redirect URI", escribe urn:ietf:wg:oauth:2.0:oob. Copia aqu\xED el Client ID. ',
+              "Las apps nuevas no tienen Client Secret: deja ese campo vac\xEDo."
+            ),
+            traktId,
+            traktSecret,
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn primary", f: "trakt-save", onclick: () => {
+                const c = S.cfg();
+                c.traktId = traktId.value.trim();
+                c.traktSecret = traktSecret.value.trim();
+                S.setCfg(c);
+                toast(c.traktId ? "Datos de Trakt guardados" : "Trakt desactivado");
+                replace(SettingsScreen(curFid(), profile, opts));
+              } }, "Guardar datos de Trakt")
+            ),
+            traktReady() ? traktBox() : null,
+            h("h2", null, "Cuenta del servicio"),
+            h("p", { class: "muted" }, "Servidor: " + (cfg.server || "") + " \xB7 Usuario: " + (cfg.user || "")),
+            h(
+              "div",
+              { class: "btns" },
+              h("button", { class: "btn", f: "account", onclick: () => push2(LoginScreen(() => restart())) }, "Cambiar datos de acceso")
+            )
+          )
+        );
+      }
+    };
+    const THEMES = [["pastel", "Pastel", "Colores suaves y claros"], ["glass", "Cristal", "Oscuro y elegante, estilo Apple TV"]];
+    function themeBox() {
+      const me = profile && (S.profile(profile.id) || profile);
+      const cur = me ? me.theme || "" : S.defaultTheme();
+      const pick = (id) => {
+        if (me) S.setProfileTheme(me.id, id);
+        else S.setTheme(id);
+        applyTheme();
+        replace(SettingsScreen("theme-" + (id || "def"), profile, opts));
+      };
+      const card2 = (id, name, desc) => h(
+        "button",
+        { class: "theme-card t-" + (id || S.defaultTheme()) + (cur === id ? " on" : ""), f: "theme-" + (id || "def"), onclick: () => pick(id) },
+        h("div", { class: "theme-preview" }, h("i"), h("i"), h("i")),
+        h("div", { class: "theme-name" }, name, cur === id ? "  \u2713" : ""),
+        h("div", { class: "muted small" }, desc)
+      );
+      return h(
+        "div",
+        null,
+        h(
+          "div",
+          { class: "theme-pick" },
+          THEMES.map(([id, name, desc]) => card2(id, name, desc)),
+          me ? card2("", "Como la casa", "Usa el tema por defecto (" + themeName(S.defaultTheme()) + ")") : null
+        ),
+        me ? h("p", { class: "muted small" }, "Cada perfil elige el suyo. Solo cambia este perfil.") : null
+      );
+    }
+    function defaultThemeBox() {
+      return h(
+        "div",
+        null,
+        h("p", { class: "muted small" }, "Se usa en la pantalla de perfiles y en los perfiles que no han elegido uno."),
+        h("div", { class: "chips" }, THEMES.map(([id, name]) => h("button", { class: "chip" + (S.defaultTheme() === id ? " on" : ""), f: "deftheme-" + id, onclick: () => {
+          S.setTheme(id);
+          applyTheme();
+          replace(SettingsScreen("deftheme-" + id, profile, opts));
+        } }, name)))
+      );
+    }
+    const themeName = (id) => (THEMES.filter((x) => x[0] === id)[0] || THEMES[0])[1];
+    function renderLimited() {
+      const me = S.profile(profile.id) || profile;
+      const tr = traktReady() && mode() === "each";
+      const acc = tr ? account(me) : null;
+      return h(
+        "div",
+        { class: "screen vscroll" },
+        h(
+          "div",
+          { class: "form" },
+          h("h1", { class: "title" }, "Ajustes de " + me.name),
+          h("p", { class: "muted" }, "Los ajustes avanzados (servidor, Trakt, perfiles, filtros) solo los puede cambiar " + ((S.admin() || {}).name || "el superadministrador") + "."),
+          h("div", { class: "btns" }, h("button", { class: "btn", f: "adm-settings", onclick: () => guard(() => replace(SettingsScreen(null, profile, { admin: true }))) }, "Ajustes de administrador (pide su PIN)")),
+          familyStatus(),
+          linked() && !me.kids ? h("h2", null, "Aparatos") : null,
+          linked() && !me.kids ? familySection((fid) => replace(SettingsScreen(fid, profile, opts)), me) : null,
+          h("h2", null, "Actualizaciones"),
+          updateBox(),
+          h("h2", null, "Tu tema"),
+          themeBox(),
+          h("h2", null, "Tu PIN"),
+          h("p", { class: "muted" }, me.pin ? "Tienes tu propio PIN para entrar." : S.pin() ? "Ahora entras con el PIN del administrador. Puedes poner uno tuyo." : "Ahora cualquiera puede entrar a tu perfil."),
+          h(
+            "div",
+            { class: "btns" },
+            h("button", { class: "btn primary", f: "my-pin", onclick: () => askPin("Tu PIN nuevo (4 n\xFAmeros)", (a) => {
+              askPin("Repite el PIN", (b) => {
+                if (a !== b) return toast("Los PIN no coinciden");
+                S.setProfilePin(me, a);
+                toast("PIN guardado");
+                replace(SettingsScreen("my-pin", profile, opts));
+              }, { check: false });
+            }, { check: false }) }, me.pin ? "Cambiar mi PIN" : "Poner mi PIN"),
+            me.pin ? h("button", { class: "btn", f: "my-pin-off", onclick: () => confirmBox("\xBFQuitar tu PIN?", "Quitar", () => {
+              S.setProfilePin(me, "");
+              toast("PIN quitado");
+              replace(SettingsScreen("my-pin", profile, opts));
+            }) }, "Quitar mi PIN") : null
+          ),
+          h("h2", null, "Idioma de pel\xEDculas y series"),
+          langBox(prefs(me), (v) => {
+            setPrefs(me, v);
+            toast("Idioma guardado");
+          }),
+          h("h2", null, "Este aparato: imagen y sonido"),
+          deviceBox(),
+          h("h2", null, "A\xF1o de nacimiento"),
+          h("p", { class: "muted" }, me.born ? "Naciste en " + me.born + ". Se usa para la fila de Nostalgia." : "Ponlo para ver la fila de Nostalgia con lo que ve\xEDas de peque\xF1o."),
+          h("div", { class: "btns" }, h("button", { class: "btn", f: "my-born", onclick: () => askBirthYear(me, () => replace(SettingsScreen("my-born", profile, opts))) }, me.born ? "Cambiar (" + me.born + ")" : "Poner a\xF1o")),
+          tr ? h("h2", null, "Tu cuenta de Trakt") : null,
+          tr ? h(
+            "div",
+            { class: "trakt-row" },
+            avatar(me),
+            h("div", { class: "trakt-name" }, me.name, h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")),
+            acc ? h("button", { class: "btn", f: "tr-" + me.id, onclick: () => confirmBox("\xBFDesconectar tu Trakt?", "Desconectar", () => __async(null, null, function* () {
+              yield unlink2(me);
+              replace(SettingsScreen(curFid(), profile, opts));
+            })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + me.id, onclick: () => linkTrakt(me) }, "Conectar mi Trakt")
+          ) : null
+        )
+      );
+    }
+    function curFid() {
+      const a = document.activeElement;
+      return a && a.getAttribute && a.getAttribute("data-fid") || null;
+    }
+    function traktBox() {
+      const shared = mode() === "shared";
+      const acc = account(null);
+      const modeBtns = h(
+        "div",
+        { class: "chips" },
+        h("button", { class: "chip" + (shared ? " on" : ""), f: "tm-shared", onclick: () => switchMode("shared") }, "Una cuenta para todos"),
+        h("button", { class: "chip" + (!shared ? " on" : ""), f: "tm-each", onclick: () => switchMode("each") }, "Cada perfil la suya")
+      );
+      let rows;
+      if (shared) {
+        rows = [
+          h(
+            "div",
+            { class: "trakt-row" },
+            h(
+              "div",
+              { class: "trakt-name" },
+              "Cuenta compartida",
+              h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")
+            ),
+            acc ? h("button", { class: "btn", f: "tr-shared", onclick: () => confirmBox("\xBFDesconectar la cuenta de Trakt?", "Desconectar", () => __async(null, null, function* () {
+              yield unlink2(null);
+              replace(SettingsScreen(curFid(), profile, opts));
+            })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-shared", onclick: () => linkTrakt(null) }, "Conectar")
+          ),
+          acc ? h("p", { class: "muted small trakt-hint" }, "Elige qu\xE9 perfiles guardan lo que ven en esta cuenta:") : null,
+          acc ? S.profiles().map((p) => {
+            const on = !p.traktOff;
+            return h(
+              "div",
+              { class: "trakt-row" },
+              avatar(p),
+              h("div", { class: "trakt-name" }, p.name),
+              h("button", { class: "chip" + (on ? " on" : ""), f: "tro-" + p.id, onclick: () => {
+                setProfileOff(p, on);
+                replace(SettingsScreen(curFid(), profile, opts));
+              } }, on ? "Se guarda" : "No se guarda")
+            );
+          }) : null
+        ];
+      } else {
+        const all = S.profiles();
+        const withOwn = all.filter((x) => account(x));
+        rows = all.map((p) => {
+          const a = account(p);
+          const others = withOwn.filter((x) => x.id !== p.id);
+          const use = p.traktUse || [];
+          return h(
+            "div",
+            { class: "trakt-block" },
+            h(
+              "div",
+              { class: "trakt-row" },
+              avatar(p),
+              h(
+                "div",
+                { class: "trakt-name" },
+                p.name,
+                h("span", { class: "muted small" }, a ? "  \xB7 su cuenta: " + (a.user || "conectada") : "  \xB7 sin cuenta propia")
+              ),
+              a ? h("button", { class: "btn", f: "tr-" + p.id, onclick: () => confirmBox("\xBFDesconectar Trakt de " + p.name + "?", "Desconectar", () => __async(null, null, function* () {
+                yield unlink2(p);
+                replace(SettingsScreen(curFid(), profile, opts));
+              })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + p.id, onclick: () => linkTrakt(p) }, "Conectar su cuenta")
+            ),
+            kidsInAdult(p).length ? h("p", { class: "err small" }, "Ojo: lo que ve " + p.name + " se guarda en la cuenta de " + kidsInAdult(p).map((x) => x.name).join(" y ") + ", as\xED que a " + (kidsInAdult(p).length > 1 ? "ellos" : kidsInAdult(p)[0].name) + " le saldr\xE1n recomendaciones infantiles. Mejor conecta aqu\xED una cuenta de Trakt para los ni\xF1os y quita esa marca.") : null,
+            others.length ? h(
+              "div",
+              { class: "trakt-use" },
+              h("span", { class: "muted small" }, a ? "Guardar tambi\xE9n en la cuenta de:" : "O guardar lo que ve en la cuenta de:"),
+              others.map((o) => {
+                const on = use.indexOf(o.id) >= 0;
+                return h("button", { class: "chip small" + (on ? " on" : ""), f: "tru-" + p.id + "-" + o.id, onclick: () => {
+                  toggleUse(p, o.id);
+                  replace(SettingsScreen(curFid(), profile, opts));
+                } }, on ? "\u2713 " + o.name : o.name);
+              })
+            ) : null
+          );
+        });
+      }
+      return h("div", { class: "trakt-list" }, h("label", null, "\xBFC\xF3mo quieres usar Trakt?"), modeBtns, h("div", { class: "trakt-rows" }, rows));
+    }
+    function switchMode(m) {
+      if (mode() === m) return;
+      setMode(m);
+      toast(m === "shared" ? "Todos los perfiles usar\xE1n la misma cuenta" : "Cada perfil usar\xE1 su propia cuenta");
+      replace(SettingsScreen(curFid(), profile, opts));
+    }
+    function linkTrakt(p) {
+      return __async(this, null, function* () {
+        const body = h("div", { class: "trakt-modal" }, spinner("Pidiendo c\xF3digo a Trakt\u2026"));
+        const node = openModal([body, h("div", { class: "btns center" }, h("button", { class: "btn", f: "tr-cancel", onclick: () => closeModal() }, "Cancelar"))]);
+        const open = () => document.body.contains(node);
+        let d;
+        try {
+          d = yield deviceCode();
+        } catch (e) {
+          body.innerHTML = "";
+          body.appendChild(h("p", { class: "err" }, "Trakt no respondi\xF3 (" + e.message + "). Revisa el Client ID."));
+          return;
+        }
+        body.innerHTML = "";
+        body.appendChild(h("h2", null, p ? "Conectar " + p.name + " con Trakt" : "Conectar la cuenta de Trakt de la familia"));
+        const url = d.verification_url || "https://trakt.tv/activate";
+        body.appendChild(h("p", null, "Con el m\xF3vil o el ordenador entra en"));
+        body.appendChild(h("a", { class: "trakt-url", href: url, target: "_blank", rel: "noopener", onclick: (e) => {
+          e.preventDefault();
+          if (!openLink(url)) toast("Abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil o el ordenador");
+        } }, url.replace(/^https?:\/\//, "")));
+        body.appendChild(h("p", null, "inicia sesi\xF3n (en una ventana de inc\xF3gnito si conectas la cuenta de otra persona) y escribe este c\xF3digo:"));
+        body.appendChild(h("div", { class: "trakt-code", title: "Toca para copiar", onclick: () => copyCode() }, d.user_code));
+        const copyCode = () => copyText(d.user_code).then((ok) => toast(ok ? "C\xF3digo " + d.user_code + " copiado" : "No se pudo copiar: escr\xEDbelo a mano"));
+        body.appendChild(h(
+          "div",
+          { class: "btns center" },
+          h("button", { class: "btn primary", f: "tr-copy", onclick: copyCode }, icon("copy"), "Copiar c\xF3digo"),
+          h("button", { class: "btn", f: "tr-open", onclick: () => {
+            copyText(d.user_code);
+            if (openLink(url)) toast("C\xF3digo copiado: p\xE9galo en la p\xE1gina de Trakt");
+            else toast("Esta tele no tiene navegador: abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil");
+          } }, icon("link"), "Copiar y abrir Trakt")
+        ));
+        const status = h("p", { class: "muted small" }, "Esperando\u2026");
+        body.appendChild(status);
+        const until = Date.now() + (d.expires_in || 600) * 1e3;
+        const every = Math.max(5, d.interval || 5) * 1e3;
+        while (open() && Date.now() < until) {
+          yield new Promise((r) => setTimeout(r, every));
+          if (!open()) return;
+          try {
+            const tok = yield pollToken(d.device_code);
+            if (tok) {
+              yield finishLink(p, tok);
+              closeModal();
+              const fid = p ? "tr-" + p.id : "tr-shared";
+              toast(p ? p.name + " ya est\xE1 conectado a Trakt" : "Cuenta de Trakt conectada");
+              replace(SettingsScreen(fid, profile, opts));
+              return;
+            }
+          } catch (e) {
+            status.textContent = e.message;
+            status.className = "err";
+            return;
+          }
+        }
+        if (open()) {
+          status.textContent = "El c\xF3digo caduc\xF3. Cierra y vuelve a intentarlo.";
+          status.className = "err";
+        }
+      });
+    }
+    function ownPinBox() {
+      const me = S.profile(profile.id) || profile;
+      return h(
+        "div",
+        null,
+        h("h2", null, "PIN de tu perfil (" + me.name + ")"),
+        h("p", { class: "muted" }, me.pin ? "Tu perfil tiene su propio PIN para entrar. El PIN del administrador sigue sirviendo para todo." : "Ahora entras a tu perfil con el PIN del administrador. Puedes poner uno distinto solo para entrar a tu perfil."),
+        h(
+          "div",
+          { class: "btns" },
+          h("button", { class: "btn", f: "own-pin", onclick: () => askPin("PIN nuevo para tu perfil", (a) => {
+            askPin("Repite el PIN", (b) => {
+              if (a !== b) return toast("Los PIN no coinciden");
+              S.setProfilePin(me, a);
+              toast("PIN de tu perfil guardado");
+              replace(SettingsScreen("own-pin", profile, opts));
+            }, { check: false });
+          }, { check: false }) }, me.pin ? "Cambiar PIN de mi perfil" : "Poner PIN propio a mi perfil"),
+          me.pin ? h("button", { class: "btn", f: "own-pin-off", onclick: () => {
+            S.setProfilePin(me, "");
+            toast("Tu perfil vuelve a usar el PIN del administrador");
+            replace(SettingsScreen("own-pin", profile, opts));
+          } }, "Quitar PIN propio") : null
+        )
+      );
+    }
+    function groupsBox() {
+      const gs = S.groups();
+      const dev = S.devGroup();
+      const again = (fid) => replace(SettingsScreen(fid, profile, opts));
+      const box = h(
+        "div",
+        { class: "groups-box" },
+        h(
+          "p",
+          { class: "muted" },
+          "Crea casas (por ejemplo \xABCasa\xBB y \xABAbuelos\xBB) y elige sus perfiles con el bot\xF3n \xABPerfiles\xBB (o en cada perfil, desde Administrar perfiles). ",
+          "Cada tele muestra solo los perfiles de su casa. Un perfil sin casa sale en todas. Los m\xF3viles personales muestran el perfil de su due\xF1o y sus perfiles de grupo."
+        )
+      );
+      gs.forEach((g) => {
+        const n = S.profiles().filter((p) => p.groups && p.groups.indexOf(g.id) >= 0).length;
+        box.appendChild(h(
+          "div",
+          { class: "trakt-row" },
+          h("div", { class: "trakt-name" }, g.name, h("span", { class: "muted small" }, "  \xB7 " + (n === 1 ? "1 perfil" : n + " perfiles"))),
+          h("button", { class: "btn small", f: "gr-pf-" + g.id, onclick: () => casaProfiles(g, () => again("gr-pf-" + g.id)) }, "Perfiles"),
+          h("button", { class: "btn small", f: "gr-ren-" + g.id, onclick: () => askText("Nombre de la casa", g.name, "Guardar", (v) => {
+            S.setGroups(S.groups().map((x) => x.id === g.id ? Object.assign({}, x, { name: v }) : x));
+            again("gr-ren-" + g.id);
+          }, null, { placeholder: "Nombre de la casa" }) }, "Renombrar"),
+          h("button", { class: "btn small", f: "gr-del-" + g.id, onclick: () => confirmBox("\xBFBorrar la casa \xAB" + g.name + "\xBB? Los perfiles no se borran.", "Borrar", () => {
+            S.setGroups(S.groups().filter((x) => x.id !== g.id));
+            S.setProfiles(S.profiles().map((p) => p.groups ? Object.assign({}, p, { groups: p.groups.filter((x) => x !== g.id) }) : p));
+            again("gr-add");
+          }) }, "Borrar")
+        ));
+      });
+      box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn primary", f: "gr-add", onclick: () => askText("Nueva casa", "", "Crear", (v) => {
+        S.setGroups(S.groups().concat([{ id: "g" + uid(), name: v }]));
+        const ng = S.groups().filter((x) => x.name === v).pop();
+        toast("Casa \xAB" + v + "\xBB creada. Elige qu\xE9 perfiles salen en ella.");
+        if (ng) casaProfiles(ng, () => again("gr-pf-" + ng.id));
+        else again("gr-add");
+      }, null, { placeholder: "Por ejemplo: Abuelos" }) }, "Crear casa")));
+      if (gs.length) {
+        box.appendChild(h("label", null, "Este aparato muestra"));
+        box.appendChild(h(
+          "div",
+          { class: "chips wrap" },
+          [{ id: null, name: "Todas las casas" }].concat(gs).map((g) => h("button", { class: "chip" + (dev === g.id ? " on" : ""), f: "gr-dev-" + (g.id || "all"), onclick: () => {
+            S.setDevGroup(g.id);
+            toast(g.id ? "Este aparato mostrar\xE1 la casa \xAB" + g.name + "\xBB" : "Este aparato mostrar\xE1 todos los perfiles");
+            again("gr-dev-" + (g.id || "all"));
+          } }, g.name))
+        ));
+      }
+      return box;
+    }
+    function casaProfiles(g, done2) {
+      const all = S.profiles();
+      const on = {};
+      all.forEach((p) => {
+        on[p.id] = !!(p.groups && p.groups.indexOf(g.id) >= 0);
+      });
+      const chip = (p) => h("button", { class: "chip casa-pf" + (on[p.id] ? " on" : ""), f: "cp-" + p.id, "aria-pressed": on[p.id] ? "true" : "false", onclick: (e) => {
+        on[p.id] = !on[p.id];
+        e.currentTarget.classList.toggle("on", on[p.id]);
+        e.currentTarget.setAttribute("aria-pressed", on[p.id] ? "true" : "false");
+        e.currentTarget.querySelector(".cp-name").textContent = (on[p.id] ? "\u2713 " : "") + p.name;
+      } }, avatar(p), h("span", { class: "cp-name" }, (on[p.id] ? "\u2713 " : "") + p.name));
+      openModal([
+        h("h2", { class: "modal-title" }, "Perfiles de \xAB" + g.name + "\xBB"),
+        h("p", { class: "muted small" }, "Marca los perfiles que salen en las teles de esta casa. Un perfil sin ninguna casa marcada sale en todas."),
+        h("div", { class: "chips wrap" }, all.map(chip)),
+        h(
+          "div",
+          { class: "btns" },
+          h("button", { class: "btn", f: "cp-cancel", onclick: () => closeModal() }, "Cancelar"),
+          h("button", { class: "btn primary", f: "cp-save", onclick: () => {
+            S.setProfiles(S.profiles().map((p) => {
+              const gs = (p.groups || []).filter((x) => x !== g.id);
+              if (on[p.id]) gs.push(g.id);
+              return Object.assign({}, p, { groups: gs });
+            }));
+            closeModal();
+            const n = all.filter((p) => on[p.id]).length;
+            toast("\xAB" + g.name + "\xBB: " + (n === 1 ? "1 perfil" : n + " perfiles"));
+            done2();
+          } }, "Guardar")
+        )
+      ], { focus: '[data-f="cp-save"]' });
+    }
+    function changePin() {
+      askPin("Escribe el nuevo PIN (4 n\xFAmeros)", (first) => {
+        askPin("Repite el nuevo PIN", (second) => {
+          if (first !== second) return toast("Los PIN no coinciden");
+          S.setPin(first);
+          toast("PIN guardado");
+          replace(SettingsScreen(curFid(), profile, opts));
+        }, { check: false });
+      }, { check: false });
+    }
+    return s;
+  }
+
   // src/layout.js
   var SECTIONS = {
     cont: "Seguir viendo",
@@ -4427,36 +5162,6 @@
       draw("lay-on-" + i);
     }
     return s;
-  }
-
-  // src/screens/langBox.js
-  function langBox(cur, onPick, pre) {
-    pre = pre || "lang";
-    const box = h("div", { class: "lang-box" });
-    const draw = () => {
-      box.innerHTML = "";
-      box.appendChild(h("label", null, "Audio"));
-      box.appendChild(h("div", { class: "chips wrap", role: "radiogroup", "aria-label": "Idioma del audio" }, AUDIO.map(([id, name]) => h("button", { class: "chip" + (cur.audio === id ? " on" : ""), role: "radio", "aria-checked": cur.audio === id ? "true" : "false", f: pre + "-a-" + id, onclick: () => {
-        cur.audio = id;
-        draw();
-        focus(pre + "-a-" + id);
-        onPick(cur);
-      } }, (cur.audio === id ? "\u2713 " : "") + name))));
-      box.appendChild(h("label", null, "Subt\xEDtulos"));
-      box.appendChild(h("div", { class: "chips wrap", role: "radiogroup", "aria-label": "Subt\xEDtulos" }, SUBS.map(([id, name]) => h("button", { class: "chip" + (cur.subs === id ? " on" : ""), role: "radio", "aria-checked": cur.subs === id ? "true" : "false", f: pre + "-s-" + id, onclick: () => {
-        cur.subs = id;
-        draw();
-        focus(pre + "-s-" + id);
-        onPick(cur);
-      } }, (cur.subs === id ? "\u2713 " : "") + name))));
-      box.appendChild(h("p", { class: "muted small" }, SUBS_HINT + ' Si una pel\xEDcula no tiene el idioma elegido, se pone el que tenga. Durante la reproducci\xF3n se puede cambiar con \u25BC o el bot\xF3n "Idioma".'));
-    };
-    const focus = (fid) => setTimeout(() => {
-      const e = box.querySelector('[data-fid="' + fid + '"]');
-      if (e) e.focus();
-    }, 0);
-    draw();
-    return box;
   }
 
   // src/screens/profileEdit.js
@@ -4703,60 +5408,6 @@
     };
   }
 
-  // src/screens/updateBox.js
-  function updateBox() {
-    const status = h("div", { class: "form-msg" });
-    const btns = h("div", { class: "btns" });
-    const box = h(
-      "div",
-      { class: "update-box" },
-      h(
-        "p",
-        { class: "muted small" },
-        "Versi\xF3n de la app: " + fmtVersion(webVersion()) + (isAndroid() ? "  \xB7  Android " + (nativeVersion() || 1) : "")
-      ),
-      h("p", { class: "muted small" }, "Mi Cine busca versiones nuevas sola cada pocas horas y las pone al volver a la pantalla de perfiles. No hace falta reinstalar."),
-      status,
-      btns
-    );
-    const draw = (st3) => {
-      const had = btns.contains(document.activeElement) ? document.activeElement.getAttribute("data-fid") : null;
-      btns.innerHTML = "";
-      status.className = "form-msg";
-      if (st3.checking) status.textContent = "Buscando\u2026";
-      else if (st3.error) {
-        status.textContent = st3.error;
-        status.className = "form-msg err";
-      } else if (st3.ready) status.textContent = "Versi\xF3n nueva descargada (" + fmtVersion(st3.ready.v) + ")" + (st3.ready.notes ? ": " + st3.ready.notes : "");
-      else if (st3.remote) status.textContent = "Tienes la \xFAltima versi\xF3n.";
-      else status.textContent = "";
-      if (st3.apkMsg) status.textContent += (status.textContent ? "  " : "") + st3.apkMsg;
-      if (st3.ready) btns.appendChild(h("button", { class: "btn primary", f: "upd-apply", onclick: () => applyNow() }, "Aplicar ahora"));
-      if (st3.apk) btns.appendChild(h("button", { class: "btn" + (st3.ready ? "" : " primary"), f: "upd-apk", onclick: () => {
-        if (!installApk()) toast("Esta versi\xF3n de la app no puede instalarse sola: descarga el APK nuevo");
-      } }, "Actualizar la app de Android"));
-      btns.appendChild(h("button", { class: "btn", f: "upd-check", onclick: () => check(true).catch(() => {
-      }) }, "Buscar actualizaciones"));
-      if (had) {
-        const t = btns.querySelector('[data-fid="' + had + '"]:not([disabled])') || btns.querySelector("[data-f]:not([disabled])");
-        if (t) focusEl(t);
-      }
-    };
-    draw(getState());
-    const off = onChange((st3) => {
-      if (!document.body.contains(box)) return off();
-      draw(st3);
-    });
-    return box;
-  }
-  function updatesModal() {
-    openModal([
-      h("h2", { class: "modal-title" }, "Actualizaciones"),
-      updateBox(),
-      h("div", { class: "btns" }, h("button", { class: "btn", f: "upd-close", onclick: () => closeModal() }, "Cerrar"))
-    ], { focus: '[data-fid="upd-apply"],[data-fid="upd-apk"],[data-fid="upd-check"]' });
-  }
-
   // src/screens/profiles.js
   function ProfilesScreen(opts) {
     let editing = false;
@@ -4805,6 +5456,7 @@
             "div",
             { class: "btns center" },
             h("button", { class: "btn ghost", f: "manage", onclick: toggle2 }, editing ? "Listo" : "Administrar perfiles"),
+            !editing ? h("button", { class: "btn ghost", f: "p-settings", onclick: adminSettings }, icon("gear"), "Ajustes") : null,
             !editing && linked() ? h("button", { class: "btn ghost", f: "p-link", onclick: linkNew }, icon("link"), "Vincular aparato") : null,
             !editing && hasUpdate() ? h("button", { class: "btn primary", f: "p-upd", onclick: updatesModal }, "\u2728 Actualizar Mi Cine") : null
           )
@@ -4842,6 +5494,9 @@
         const w = who(v);
         linkDevice(w.me, w.admin);
       }, { check: (v) => !!who(v), hint: "Para vincular un aparato nuevo" });
+    }
+    function adminSettings() {
+      guard(() => push2(SettingsScreen(null, S.admin() || null)));
     }
     function pick(p) {
       if (editing) return push2(ProfileEditScreen(p));
@@ -5767,88 +6422,6 @@
       });
     }
     return s;
-  }
-
-  // src/playback.js
-  var QUALITY = [
-    ["auto", "Autom\xE1tica", "La mejor posible; si se para, baja sola"],
-    ["max", "Original siempre", "Nunca baja, aunque se pare"],
-    [2e7, "Alta (20 Mbps)", ""],
-    [1e7, "Full HD (10 Mbps)", ""],
-    [6e6, "HD (6 Mbps)", ""],
-    [3e6, "Media (3 Mbps)", ""],
-    [15e5, "Baja (1,5 Mbps)", "Para conexiones muy lentas"]
-  ];
-  var VOICE = [
-    [0, "Normal", "El sonido tal cual"],
-    [1, "Voz clara", "Di\xE1logos m\xE1s claros y menos diferencia entre explosiones y susurros"],
-    [2, "Voz clara + volumen", "Lo mismo y adem\xE1s m\xE1s volumen"]
-  ];
-  function quality() {
-    const q = load("mc.quality", "auto");
-    return QUALITY.some((x) => x[0] === q) ? q : "auto";
-  }
-  function setQuality(q) {
-    save("mc.quality", q);
-    autoCap = 0;
-  }
-  var matchRate = () => load("mc.matchrate", true) !== false;
-  var setMatchRate = (v) => save("mc.matchrate", !!v);
-  var voice = () => {
-    const v = +load("mc.voice", 0);
-    return v === 1 || v === 2 ? v : 0;
-  };
-  var setVoice = (v) => save("mc.voice", v);
-  var BOOST_MAX = 6;
-  var boost = () => {
-    const b = Math.round(+load("mc.boost", 3));
-    return b >= 1 && b <= BOOST_MAX ? b : 3;
-  };
-  var setBoost = (b) => save("mc.boost", Math.max(1, Math.min(BOOST_MAX, Math.round(+b) || 3)));
-  var boostDb = (b) => 3 + 2 * b;
-  var autoCap = 0;
-  var LADDER = [2e7, 1e7, 6e6, 3e6, 15e5];
-  function maxBitrate() {
-    const q = quality();
-    if (q === "auto") return autoCap;
-    if (q === "max") return 0;
-    return q;
-  }
-  var isAuto = () => quality() === "auto";
-  function stepDown(sourceBitrate) {
-    const cur = autoCap || (sourceBitrate || 4e7);
-    const next = LADDER.filter((b) => b < cur * 0.85)[0];
-    if (!next) return false;
-    autoCap = next;
-    return true;
-  }
-  function qualityLabel(b) {
-    const x = QUALITY.filter((q) => q[0] === b)[0];
-    return x ? x[1] : b ? (b / 1e6).toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " Mbps" : "Original";
-  }
-  function streamInfo(r) {
-    const out = [];
-    const v = r && r.video;
-    if (v) {
-      const w = v.Width || 0;
-      const hgt = v.Height || 0;
-      out.push(w >= 3200 || hgt >= 1800 ? "4K" : w >= 1800 || hgt >= 1e3 ? "Full HD" : w >= 1200 || hgt >= 700 ? "HD" : hgt ? hgt + "p" : "");
-      const range = String(v.VideoRange || "") + " " + String(v.VideoRangeType || "") + " " + String(v.DisplayTitle || "");
-      if (/dovi|dolby ?vision/i.test(range)) out.push("Dolby Vision");
-      else if (/hdr10\+/i.test(range)) out.push("HDR10+");
-      else if (/hdr|hlg|pq/i.test(range)) out.push("HDR");
-      if (v.Codec) out.push(String(v.Codec).toUpperCase().replace("H264", "H.264").replace("HEVC", "HEVC (H.265)"));
-    }
-    const a = r && r.audio;
-    if (a) {
-      const t = [a.Codec, a.Profile, a.Title, a.DisplayTitle].filter(Boolean).join(" ");
-      let s = /atmos/i.test(t) ? "Dolby Atmos" : /truehd/i.test(t) ? "Dolby TrueHD" : /dts/i.test(t) ? "DTS" : /eac3/i.test(t) ? "Dolby Digital Plus" : /ac3/i.test(t) ? "Dolby Digital" : a.Codec ? String(a.Codec).toUpperCase() : "";
-      if (a.Channels) s += (s ? " " : "") + (a.Channels >= 8 ? "7.1" : a.Channels >= 6 ? "5.1" : a.Channels === 2 ? "est\xE9reo" : a.Channels + " canales");
-      if (s) out.push(s);
-    }
-    if (r && r.transcoding) out.push("convertido por el servidor" + (r.cap ? " (m\xE1x. " + qualityLabel(r.cap) + ")" : ""));
-    else if (r) out.push("archivo original");
-    return out.filter(Boolean).join(" \xB7 ");
   }
 
   // src/dialog.js
@@ -7277,575 +7850,6 @@
     x = x.replace(/^.*?S\d{1,2}\s*E\d{1,3}\s*[-:]?\s*/i, "");
     if (seriesTitle && x.toLowerCase().indexOf(seriesTitle.toLowerCase()) === 0) x = x.slice(seriesTitle.length).replace(/^\s*[-:]\s*/, "");
     return x || t;
-  }
-
-  // src/screens/deviceBox.js
-  function deviceBox() {
-    const box = h("div", { class: "device-box" });
-    function draw() {
-      box.innerHTML = "";
-      const txt2 = capsText();
-      const a = androidCaps();
-      box.appendChild(h(
-        "p",
-        { class: "muted" },
-        "Admite: " + (txt2 || "lo b\xE1sico") + (a && a.model ? " (" + a.model + ")" : "") + ". ",
-        "Mi Cine pide al servidor el archivo original siempre que este aparato puede con \xE9l; si no, convierte solo lo justo."
-      ));
-      const A2 = window.AndroidApp;
-      if (A2 && A2.resetPlayer && !a) {
-        box.appendChild(h("p", { class: "muted small" }, "En este aparato se usa el reproductor sencillo, porque el nuevo se cerr\xF3 una vez."));
-        box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn", f: "dev-retry", onclick: () => {
-          A2.resetPlayer();
-          toast("Listo: la pr\xF3xima pel\xEDcula se abrir\xE1 con el reproductor nuevo");
-          setTimeout(() => location.reload(), 1200);
-        } }, "Volver a probar el reproductor nuevo")));
-      }
-      const chips = (list, cur, fid, set2) => h("div", { class: "chips wrap" }, list.map(([v, l]) => h("button", {
-        class: "chip" + (cur === v ? " on" : ""),
-        f: fid + "-" + v,
-        onclick: () => {
-          set2(v);
-          draw();
-          const b = box.querySelector('[data-fid="' + fid + "-" + v + '"]');
-          if (b) b.focus();
-        }
-      }, (cur === v ? "\u2713 " : "") + l)));
-      box.appendChild(h("label", null, "Calidad"));
-      box.appendChild(chips(QUALITY.map((q) => [q[0], q[1]]), quality(), "dq", (v) => {
-        setQuality(v);
-        toast("Calidad: " + QUALITY.filter((q) => q[0] === v)[0][1]);
-      }));
-      box.appendChild(h("label", null, "Sonido"));
-      box.appendChild(chips(VOICE.map((v) => [v[0], v[1]]), voice(), "dv", (v) => {
-        setVoice(v);
-        toast("Sonido: " + VOICE[v][1]);
-      }));
-      box.appendChild(h("p", { class: "muted small" }, "Voz clara: di\xE1logos m\xE1s claros y menos diferencia entre explosiones y susurros. Si el sonido va directo a una barra de sonido (Dolby/DTS), usa el modo di\xE1logo de la barra."));
-      if (a && a.tv) {
-        box.appendChild(h("label", null, "Frecuencia de la pantalla"));
-        box.appendChild(chips([[true, "Igual que la pel\xEDcula"], [false, "No cambiarla"]], matchRate(), "dr", (v) => setMatchRate(v)));
-        box.appendChild(h("p", { class: "muted small" }, "La tele se pone a 24 im\xE1genes por segundo con las pel\xEDculas: los movimientos de c\xE1mara van suaves, sin saltitos. Algunas teles se quedan un segundo en negro al cambiar."));
-      }
-    }
-    draw();
-    return box;
-  }
-
-  // src/screens/settings.js
-  function SettingsScreen(focusFid, profile, opts) {
-    opts = opts || {};
-    const limited = !!profile && !S.isAdmin(profile) && !opts.admin;
-    const s = {
-      theme: "adult",
-      focusFirst: focusFid ? '[data-fid="' + focusFid + '"]' : null,
-      rerender: true,
-      render() {
-        if (limited) return renderLimited();
-        const cfg = S.cfg() || {};
-        const tmdb2 = h("input", { f: "tmdb", type: "text", value: cfg.tmdbKey || "", placeholder: "Clave de API de TMDB (opcional)" });
-        const tmdbMsg = h("div", { class: "form-msg" });
-        const traktId = h("input", { f: "trakt-id", type: "text", value: cfg.traktId || "", placeholder: "Client ID de Trakt" });
-        const traktSecret = h("input", { f: "trakt-secret", type: "text", value: cfg.traktSecret || "", placeholder: "Client Secret (solo si tu app lo tiene)" });
-        return h(
-          "div",
-          { class: "screen vscroll" },
-          h(
-            "div",
-            { class: "form" },
-            h("h1", { class: "title" }, "Ajustes"),
-            h("h2", null, "Actualizaciones"),
-            updateBox(),
-            enabled() ? h("h2", null, "Cuenta de familia") : null,
-            familySection((fid) => replace(SettingsScreen(fid, profile, opts)), opts.admin ? null : profile),
-            h("h2", null, profile ? "Tema de " + (S.profile(profile.id) || profile).name : "Tema"),
-            themeBox(),
-            profile ? h("h2", null, "Tema por defecto") : null,
-            profile ? defaultThemeBox() : null,
-            h("h2", null, "PIN del administrador"),
-            h("p", { class: "muted" }, S.pin() ? "Hay un PIN activo. Es el de " + ((S.admin() || {}).name || "el superadministrador") + ", abre cualquier perfil y es el \xFAnico que deja administrar perfiles. Cada adulto puede tener adem\xE1s su propio PIN (Administrar perfiles \u2192 su perfil)." : "Sin PIN, los ni\xF1os podr\xEDan entrar a los perfiles de adultos. Te recomendamos crear uno."),
-            h(
-              "div",
-              { class: "btns" },
-              h("button", { class: "btn primary", f: "pin", onclick: changePin }, S.pin() ? "Cambiar PIN" : "Crear PIN"),
-              S.pin() ? h("button", { class: "btn", f: "pin-off", onclick: () => confirmBox("\xBFQuitar el PIN de padres?", "Quitar", () => {
-                S.setPin("");
-                toast("PIN quitado");
-                replace(SettingsScreen(curFid(), profile, opts));
-              }) }, "Quitar PIN") : null
-            ),
-            profile && S.isAdmin(profile) ? ownPinBox() : null,
-            profile ? h("h2", null, "Idioma de pel\xEDculas y series (" + (S.profile(profile.id) || profile).name + ")") : null,
-            profile ? langBox(prefs(profile), (v) => {
-              setPrefs(profile, v);
-              toast("Idioma guardado");
-            }) : null,
-            profile ? h("p", { class: "muted small" }, "El de cada perfil se cambia en Administrar perfiles \u2192 el perfil.") : null,
-            h("h2", null, "Este aparato: imagen y sonido"),
-            deviceBox(),
-            h("h2", null, "Casas"),
-            groupsBox(),
-            h("h2", null, "Filtro por edad: clave de TMDB (opcional)"),
-            h(
-              "p",
-              { class: "muted" },
-              "Con un servidor Emby no hace falta: Emby ya dice la edad recomendada de cada t\xEDtulo y la app la usa. ",
-              "La clave de TMDB (themoviedb.org, gratis) solo sirve para los t\xEDtulos que no traigan edad, o con servidores que no la den. ",
-              "Sin edad y sin clave, los ni\xF1os ver\xE1n lo que haya en las categor\xEDas que elegiste para ellos."
-            ),
-            tmdb2,
-            tmdbMsg,
-            h(
-              "div",
-              { class: "btns" },
-              h("button", { class: "btn primary", f: "tmdb-save", onclick: () => __async(null, null, function* () {
-                const v = tmdb2.value.trim();
-                const c = S.cfg();
-                if (!v) {
-                  c.tmdbKey = "";
-                  S.setCfg(c);
-                  tmdbMsg.textContent = "Filtro por edad desactivado";
-                  return;
-                }
-                tmdbMsg.textContent = "Comprobando\u2026";
-                tmdbMsg.className = "form-msg";
-                try {
-                  yield testTmdb(v);
-                  tmdbMsg.textContent = "Clave correcta. El filtro por edad est\xE1 activo.";
-                  tmdbMsg.className = "form-msg ok";
-                } catch (e) {
-                  tmdbMsg.textContent = "La clave no funciona: " + e.message;
-                  tmdbMsg.className = "form-msg err";
-                }
-              }) }, "Guardar clave"),
-              h("button", { class: "btn", f: "meta-clear", onclick: () => {
-                clearMeta();
-                toast("Se volver\xE1n a revisar todos los t\xEDtulos");
-              } }, "Volver a revisar t\xEDtulos")
-            ),
-            h("h2", null, "Trakt: guardar todo lo que se ve"),
-            h(
-              "p",
-              { class: "muted" },
-              "Lo que se vea en la app se apunta solo en Trakt (trakt.tv), y Trakt te recomienda pel\xEDculas y series seg\xFAn lo que ves. ",
-              'Con "Cada perfil la suya", cada persona tiene su historial y sus recomendaciones. Los perfiles de grupo ("Juntos", "Ni\xF1os") guardan solos en la cuenta de cada miembro. ',
-              "Para los ni\xF1os, lo mejor es una cuenta de Trakt aparte (gratis): con\xE9ctala en Marc y en Leo y as\xED sus dibujos no se mezclan con lo tuyo. ",
-              "Primero, una sola vez: entra en developer.trakt.tv (con tu cuenta de Trakt y conectando GitHub), crea una app con cualquier nombre ",
-              'y, si te pide "Redirect URI", escribe urn:ietf:wg:oauth:2.0:oob. Copia aqu\xED el Client ID. ',
-              "Las apps nuevas no tienen Client Secret: deja ese campo vac\xEDo."
-            ),
-            traktId,
-            traktSecret,
-            h(
-              "div",
-              { class: "btns" },
-              h("button", { class: "btn primary", f: "trakt-save", onclick: () => {
-                const c = S.cfg();
-                c.traktId = traktId.value.trim();
-                c.traktSecret = traktSecret.value.trim();
-                S.setCfg(c);
-                toast(c.traktId ? "Datos de Trakt guardados" : "Trakt desactivado");
-                replace(SettingsScreen(curFid(), profile, opts));
-              } }, "Guardar datos de Trakt")
-            ),
-            traktReady() ? traktBox() : null,
-            h("h2", null, "Cuenta del servicio"),
-            h("p", { class: "muted" }, "Servidor: " + (cfg.server || "") + " \xB7 Usuario: " + (cfg.user || "")),
-            h(
-              "div",
-              { class: "btns" },
-              h("button", { class: "btn", f: "account", onclick: () => push2(LoginScreen(() => restart())) }, "Cambiar datos de acceso")
-            )
-          )
-        );
-      }
-    };
-    const THEMES = [["pastel", "Pastel", "Colores suaves y claros"], ["glass", "Cristal", "Oscuro y elegante, estilo Apple TV"]];
-    function themeBox() {
-      const me = profile && (S.profile(profile.id) || profile);
-      const cur = me ? me.theme || "" : S.defaultTheme();
-      const pick = (id) => {
-        if (me) S.setProfileTheme(me.id, id);
-        else S.setTheme(id);
-        applyTheme();
-        replace(SettingsScreen("theme-" + (id || "def"), profile, opts));
-      };
-      const card2 = (id, name, desc) => h(
-        "button",
-        { class: "theme-card t-" + (id || S.defaultTheme()) + (cur === id ? " on" : ""), f: "theme-" + (id || "def"), onclick: () => pick(id) },
-        h("div", { class: "theme-preview" }, h("i"), h("i"), h("i")),
-        h("div", { class: "theme-name" }, name, cur === id ? "  \u2713" : ""),
-        h("div", { class: "muted small" }, desc)
-      );
-      return h(
-        "div",
-        null,
-        h(
-          "div",
-          { class: "theme-pick" },
-          THEMES.map(([id, name, desc]) => card2(id, name, desc)),
-          me ? card2("", "Como la casa", "Usa el tema por defecto (" + themeName(S.defaultTheme()) + ")") : null
-        ),
-        me ? h("p", { class: "muted small" }, "Cada perfil elige el suyo. Solo cambia este perfil.") : null
-      );
-    }
-    function defaultThemeBox() {
-      return h(
-        "div",
-        null,
-        h("p", { class: "muted small" }, "Se usa en la pantalla de perfiles y en los perfiles que no han elegido uno."),
-        h("div", { class: "chips" }, THEMES.map(([id, name]) => h("button", { class: "chip" + (S.defaultTheme() === id ? " on" : ""), f: "deftheme-" + id, onclick: () => {
-          S.setTheme(id);
-          applyTheme();
-          replace(SettingsScreen("deftheme-" + id, profile, opts));
-        } }, name)))
-      );
-    }
-    const themeName = (id) => (THEMES.filter((x) => x[0] === id)[0] || THEMES[0])[1];
-    function renderLimited() {
-      const me = S.profile(profile.id) || profile;
-      const tr = traktReady() && mode() === "each";
-      const acc = tr ? account(me) : null;
-      return h(
-        "div",
-        { class: "screen vscroll" },
-        h(
-          "div",
-          { class: "form" },
-          h("h1", { class: "title" }, "Ajustes de " + me.name),
-          h("p", { class: "muted" }, "Los ajustes avanzados (servidor, Trakt, perfiles, filtros) solo los puede cambiar " + ((S.admin() || {}).name || "el superadministrador") + "."),
-          h("div", { class: "btns" }, h("button", { class: "btn", f: "adm-settings", onclick: () => guard(() => replace(SettingsScreen(null, profile, { admin: true }))) }, "Ajustes de administrador (pide su PIN)")),
-          familyStatus(),
-          linked() && !me.kids ? h("h2", null, "Aparatos") : null,
-          linked() && !me.kids ? familySection((fid) => replace(SettingsScreen(fid, profile, opts)), me) : null,
-          h("h2", null, "Actualizaciones"),
-          updateBox(),
-          h("h2", null, "Tu tema"),
-          themeBox(),
-          h("h2", null, "Tu PIN"),
-          h("p", { class: "muted" }, me.pin ? "Tienes tu propio PIN para entrar." : S.pin() ? "Ahora entras con el PIN del administrador. Puedes poner uno tuyo." : "Ahora cualquiera puede entrar a tu perfil."),
-          h(
-            "div",
-            { class: "btns" },
-            h("button", { class: "btn primary", f: "my-pin", onclick: () => askPin("Tu PIN nuevo (4 n\xFAmeros)", (a) => {
-              askPin("Repite el PIN", (b) => {
-                if (a !== b) return toast("Los PIN no coinciden");
-                S.setProfilePin(me, a);
-                toast("PIN guardado");
-                replace(SettingsScreen("my-pin", profile, opts));
-              }, { check: false });
-            }, { check: false }) }, me.pin ? "Cambiar mi PIN" : "Poner mi PIN"),
-            me.pin ? h("button", { class: "btn", f: "my-pin-off", onclick: () => confirmBox("\xBFQuitar tu PIN?", "Quitar", () => {
-              S.setProfilePin(me, "");
-              toast("PIN quitado");
-              replace(SettingsScreen("my-pin", profile, opts));
-            }) }, "Quitar mi PIN") : null
-          ),
-          h("h2", null, "Idioma de pel\xEDculas y series"),
-          langBox(prefs(me), (v) => {
-            setPrefs(me, v);
-            toast("Idioma guardado");
-          }),
-          h("h2", null, "Este aparato: imagen y sonido"),
-          deviceBox(),
-          h("h2", null, "A\xF1o de nacimiento"),
-          h("p", { class: "muted" }, me.born ? "Naciste en " + me.born + ". Se usa para la fila de Nostalgia." : "Ponlo para ver la fila de Nostalgia con lo que ve\xEDas de peque\xF1o."),
-          h("div", { class: "btns" }, h("button", { class: "btn", f: "my-born", onclick: () => askBirthYear(me, () => replace(SettingsScreen("my-born", profile, opts))) }, me.born ? "Cambiar (" + me.born + ")" : "Poner a\xF1o")),
-          tr ? h("h2", null, "Tu cuenta de Trakt") : null,
-          tr ? h(
-            "div",
-            { class: "trakt-row" },
-            avatar(me),
-            h("div", { class: "trakt-name" }, me.name, h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")),
-            acc ? h("button", { class: "btn", f: "tr-" + me.id, onclick: () => confirmBox("\xBFDesconectar tu Trakt?", "Desconectar", () => __async(null, null, function* () {
-              yield unlink2(me);
-              replace(SettingsScreen(curFid(), profile, opts));
-            })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + me.id, onclick: () => linkTrakt(me) }, "Conectar mi Trakt")
-          ) : null
-        )
-      );
-    }
-    function curFid() {
-      const a = document.activeElement;
-      return a && a.getAttribute && a.getAttribute("data-fid") || null;
-    }
-    function traktBox() {
-      const shared = mode() === "shared";
-      const acc = account(null);
-      const modeBtns = h(
-        "div",
-        { class: "chips" },
-        h("button", { class: "chip" + (shared ? " on" : ""), f: "tm-shared", onclick: () => switchMode("shared") }, "Una cuenta para todos"),
-        h("button", { class: "chip" + (!shared ? " on" : ""), f: "tm-each", onclick: () => switchMode("each") }, "Cada perfil la suya")
-      );
-      let rows;
-      if (shared) {
-        rows = [
-          h(
-            "div",
-            { class: "trakt-row" },
-            h(
-              "div",
-              { class: "trakt-name" },
-              "Cuenta compartida",
-              h("span", { class: "muted small" }, acc ? "  \xB7 conectada" + (acc.user ? " como " + acc.user : "") : "  \xB7 sin conectar")
-            ),
-            acc ? h("button", { class: "btn", f: "tr-shared", onclick: () => confirmBox("\xBFDesconectar la cuenta de Trakt?", "Desconectar", () => __async(null, null, function* () {
-              yield unlink2(null);
-              replace(SettingsScreen(curFid(), profile, opts));
-            })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-shared", onclick: () => linkTrakt(null) }, "Conectar")
-          ),
-          acc ? h("p", { class: "muted small trakt-hint" }, "Elige qu\xE9 perfiles guardan lo que ven en esta cuenta:") : null,
-          acc ? S.profiles().map((p) => {
-            const on = !p.traktOff;
-            return h(
-              "div",
-              { class: "trakt-row" },
-              avatar(p),
-              h("div", { class: "trakt-name" }, p.name),
-              h("button", { class: "chip" + (on ? " on" : ""), f: "tro-" + p.id, onclick: () => {
-                setProfileOff(p, on);
-                replace(SettingsScreen(curFid(), profile, opts));
-              } }, on ? "Se guarda" : "No se guarda")
-            );
-          }) : null
-        ];
-      } else {
-        const all = S.profiles();
-        const withOwn = all.filter((x) => account(x));
-        rows = all.map((p) => {
-          const a = account(p);
-          const others = withOwn.filter((x) => x.id !== p.id);
-          const use = p.traktUse || [];
-          return h(
-            "div",
-            { class: "trakt-block" },
-            h(
-              "div",
-              { class: "trakt-row" },
-              avatar(p),
-              h(
-                "div",
-                { class: "trakt-name" },
-                p.name,
-                h("span", { class: "muted small" }, a ? "  \xB7 su cuenta: " + (a.user || "conectada") : "  \xB7 sin cuenta propia")
-              ),
-              a ? h("button", { class: "btn", f: "tr-" + p.id, onclick: () => confirmBox("\xBFDesconectar Trakt de " + p.name + "?", "Desconectar", () => __async(null, null, function* () {
-                yield unlink2(p);
-                replace(SettingsScreen(curFid(), profile, opts));
-              })) }, "Desconectar") : h("button", { class: "btn primary", f: "tr-" + p.id, onclick: () => linkTrakt(p) }, "Conectar su cuenta")
-            ),
-            kidsInAdult(p).length ? h("p", { class: "err small" }, "Ojo: lo que ve " + p.name + " se guarda en la cuenta de " + kidsInAdult(p).map((x) => x.name).join(" y ") + ", as\xED que a " + (kidsInAdult(p).length > 1 ? "ellos" : kidsInAdult(p)[0].name) + " le saldr\xE1n recomendaciones infantiles. Mejor conecta aqu\xED una cuenta de Trakt para los ni\xF1os y quita esa marca.") : null,
-            others.length ? h(
-              "div",
-              { class: "trakt-use" },
-              h("span", { class: "muted small" }, a ? "Guardar tambi\xE9n en la cuenta de:" : "O guardar lo que ve en la cuenta de:"),
-              others.map((o) => {
-                const on = use.indexOf(o.id) >= 0;
-                return h("button", { class: "chip small" + (on ? " on" : ""), f: "tru-" + p.id + "-" + o.id, onclick: () => {
-                  toggleUse(p, o.id);
-                  replace(SettingsScreen(curFid(), profile, opts));
-                } }, on ? "\u2713 " + o.name : o.name);
-              })
-            ) : null
-          );
-        });
-      }
-      return h("div", { class: "trakt-list" }, h("label", null, "\xBFC\xF3mo quieres usar Trakt?"), modeBtns, h("div", { class: "trakt-rows" }, rows));
-    }
-    function switchMode(m) {
-      if (mode() === m) return;
-      setMode(m);
-      toast(m === "shared" ? "Todos los perfiles usar\xE1n la misma cuenta" : "Cada perfil usar\xE1 su propia cuenta");
-      replace(SettingsScreen(curFid(), profile, opts));
-    }
-    function linkTrakt(p) {
-      return __async(this, null, function* () {
-        const body = h("div", { class: "trakt-modal" }, spinner("Pidiendo c\xF3digo a Trakt\u2026"));
-        const node = openModal([body, h("div", { class: "btns center" }, h("button", { class: "btn", f: "tr-cancel", onclick: () => closeModal() }, "Cancelar"))]);
-        const open = () => document.body.contains(node);
-        let d;
-        try {
-          d = yield deviceCode();
-        } catch (e) {
-          body.innerHTML = "";
-          body.appendChild(h("p", { class: "err" }, "Trakt no respondi\xF3 (" + e.message + "). Revisa el Client ID."));
-          return;
-        }
-        body.innerHTML = "";
-        body.appendChild(h("h2", null, p ? "Conectar " + p.name + " con Trakt" : "Conectar la cuenta de Trakt de la familia"));
-        const url = d.verification_url || "https://trakt.tv/activate";
-        body.appendChild(h("p", null, "Con el m\xF3vil o el ordenador entra en"));
-        body.appendChild(h("a", { class: "trakt-url", href: url, target: "_blank", rel: "noopener", onclick: (e) => {
-          e.preventDefault();
-          if (!openLink(url)) toast("Abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil o el ordenador");
-        } }, url.replace(/^https?:\/\//, "")));
-        body.appendChild(h("p", null, "inicia sesi\xF3n (en una ventana de inc\xF3gnito si conectas la cuenta de otra persona) y escribe este c\xF3digo:"));
-        body.appendChild(h("div", { class: "trakt-code", title: "Toca para copiar", onclick: () => copyCode() }, d.user_code));
-        const copyCode = () => copyText(d.user_code).then((ok) => toast(ok ? "C\xF3digo " + d.user_code + " copiado" : "No se pudo copiar: escr\xEDbelo a mano"));
-        body.appendChild(h(
-          "div",
-          { class: "btns center" },
-          h("button", { class: "btn primary", f: "tr-copy", onclick: copyCode }, icon("copy"), "Copiar c\xF3digo"),
-          h("button", { class: "btn", f: "tr-open", onclick: () => {
-            copyText(d.user_code);
-            if (openLink(url)) toast("C\xF3digo copiado: p\xE9galo en la p\xE1gina de Trakt");
-            else toast("Esta tele no tiene navegador: abre " + url.replace(/^https?:\/\//, "") + " en el m\xF3vil");
-          } }, icon("link"), "Copiar y abrir Trakt")
-        ));
-        const status = h("p", { class: "muted small" }, "Esperando\u2026");
-        body.appendChild(status);
-        const until = Date.now() + (d.expires_in || 600) * 1e3;
-        const every = Math.max(5, d.interval || 5) * 1e3;
-        while (open() && Date.now() < until) {
-          yield new Promise((r) => setTimeout(r, every));
-          if (!open()) return;
-          try {
-            const tok = yield pollToken(d.device_code);
-            if (tok) {
-              yield finishLink(p, tok);
-              closeModal();
-              const fid = p ? "tr-" + p.id : "tr-shared";
-              toast(p ? p.name + " ya est\xE1 conectado a Trakt" : "Cuenta de Trakt conectada");
-              replace(SettingsScreen(fid, profile, opts));
-              return;
-            }
-          } catch (e) {
-            status.textContent = e.message;
-            status.className = "err";
-            return;
-          }
-        }
-        if (open()) {
-          status.textContent = "El c\xF3digo caduc\xF3. Cierra y vuelve a intentarlo.";
-          status.className = "err";
-        }
-      });
-    }
-    function ownPinBox() {
-      const me = S.profile(profile.id) || profile;
-      return h(
-        "div",
-        null,
-        h("h2", null, "PIN de tu perfil (" + me.name + ")"),
-        h("p", { class: "muted" }, me.pin ? "Tu perfil tiene su propio PIN para entrar. El PIN del administrador sigue sirviendo para todo." : "Ahora entras a tu perfil con el PIN del administrador. Puedes poner uno distinto solo para entrar a tu perfil."),
-        h(
-          "div",
-          { class: "btns" },
-          h("button", { class: "btn", f: "own-pin", onclick: () => askPin("PIN nuevo para tu perfil", (a) => {
-            askPin("Repite el PIN", (b) => {
-              if (a !== b) return toast("Los PIN no coinciden");
-              S.setProfilePin(me, a);
-              toast("PIN de tu perfil guardado");
-              replace(SettingsScreen("own-pin", profile, opts));
-            }, { check: false });
-          }, { check: false }) }, me.pin ? "Cambiar PIN de mi perfil" : "Poner PIN propio a mi perfil"),
-          me.pin ? h("button", { class: "btn", f: "own-pin-off", onclick: () => {
-            S.setProfilePin(me, "");
-            toast("Tu perfil vuelve a usar el PIN del administrador");
-            replace(SettingsScreen("own-pin", profile, opts));
-          } }, "Quitar PIN propio") : null
-        )
-      );
-    }
-    function groupsBox() {
-      const gs = S.groups();
-      const dev = S.devGroup();
-      const again = (fid) => replace(SettingsScreen(fid, profile, opts));
-      const box = h(
-        "div",
-        { class: "groups-box" },
-        h(
-          "p",
-          { class: "muted" },
-          "Crea casas (por ejemplo \xABCasa\xBB y \xABAbuelos\xBB) y elige sus perfiles con el bot\xF3n \xABPerfiles\xBB (o en cada perfil, desde Administrar perfiles). ",
-          "Cada tele muestra solo los perfiles de su casa. Un perfil sin casa sale en todas. Los m\xF3viles personales muestran el perfil de su due\xF1o y sus perfiles de grupo."
-        )
-      );
-      gs.forEach((g) => {
-        const n = S.profiles().filter((p) => p.groups && p.groups.indexOf(g.id) >= 0).length;
-        box.appendChild(h(
-          "div",
-          { class: "trakt-row" },
-          h("div", { class: "trakt-name" }, g.name, h("span", { class: "muted small" }, "  \xB7 " + (n === 1 ? "1 perfil" : n + " perfiles"))),
-          h("button", { class: "btn small", f: "gr-pf-" + g.id, onclick: () => casaProfiles(g, () => again("gr-pf-" + g.id)) }, "Perfiles"),
-          h("button", { class: "btn small", f: "gr-ren-" + g.id, onclick: () => askText("Nombre de la casa", g.name, "Guardar", (v) => {
-            S.setGroups(S.groups().map((x) => x.id === g.id ? Object.assign({}, x, { name: v }) : x));
-            again("gr-ren-" + g.id);
-          }, null, { placeholder: "Nombre de la casa" }) }, "Renombrar"),
-          h("button", { class: "btn small", f: "gr-del-" + g.id, onclick: () => confirmBox("\xBFBorrar la casa \xAB" + g.name + "\xBB? Los perfiles no se borran.", "Borrar", () => {
-            S.setGroups(S.groups().filter((x) => x.id !== g.id));
-            S.setProfiles(S.profiles().map((p) => p.groups ? Object.assign({}, p, { groups: p.groups.filter((x) => x !== g.id) }) : p));
-            again("gr-add");
-          }) }, "Borrar")
-        ));
-      });
-      box.appendChild(h("div", { class: "btns" }, h("button", { class: "btn primary", f: "gr-add", onclick: () => askText("Nueva casa", "", "Crear", (v) => {
-        S.setGroups(S.groups().concat([{ id: "g" + uid(), name: v }]));
-        const ng = S.groups().filter((x) => x.name === v).pop();
-        toast("Casa \xAB" + v + "\xBB creada. Elige qu\xE9 perfiles salen en ella.");
-        if (ng) casaProfiles(ng, () => again("gr-pf-" + ng.id));
-        else again("gr-add");
-      }, null, { placeholder: "Por ejemplo: Abuelos" }) }, "Crear casa")));
-      if (gs.length) {
-        box.appendChild(h("label", null, "Este aparato muestra"));
-        box.appendChild(h(
-          "div",
-          { class: "chips wrap" },
-          [{ id: null, name: "Todas las casas" }].concat(gs).map((g) => h("button", { class: "chip" + (dev === g.id ? " on" : ""), f: "gr-dev-" + (g.id || "all"), onclick: () => {
-            S.setDevGroup(g.id);
-            toast(g.id ? "Este aparato mostrar\xE1 la casa \xAB" + g.name + "\xBB" : "Este aparato mostrar\xE1 todos los perfiles");
-            again("gr-dev-" + (g.id || "all"));
-          } }, g.name))
-        ));
-      }
-      return box;
-    }
-    function casaProfiles(g, done2) {
-      const all = S.profiles();
-      const on = {};
-      all.forEach((p) => {
-        on[p.id] = !!(p.groups && p.groups.indexOf(g.id) >= 0);
-      });
-      const chip = (p) => h("button", { class: "chip casa-pf" + (on[p.id] ? " on" : ""), f: "cp-" + p.id, "aria-pressed": on[p.id] ? "true" : "false", onclick: (e) => {
-        on[p.id] = !on[p.id];
-        e.currentTarget.classList.toggle("on", on[p.id]);
-        e.currentTarget.setAttribute("aria-pressed", on[p.id] ? "true" : "false");
-        e.currentTarget.querySelector(".cp-name").textContent = (on[p.id] ? "\u2713 " : "") + p.name;
-      } }, avatar(p), h("span", { class: "cp-name" }, (on[p.id] ? "\u2713 " : "") + p.name));
-      openModal([
-        h("h2", { class: "modal-title" }, "Perfiles de \xAB" + g.name + "\xBB"),
-        h("p", { class: "muted small" }, "Marca los perfiles que salen en las teles de esta casa. Un perfil sin ninguna casa marcada sale en todas."),
-        h("div", { class: "chips wrap" }, all.map(chip)),
-        h(
-          "div",
-          { class: "btns" },
-          h("button", { class: "btn", f: "cp-cancel", onclick: () => closeModal() }, "Cancelar"),
-          h("button", { class: "btn primary", f: "cp-save", onclick: () => {
-            S.setProfiles(S.profiles().map((p) => {
-              const gs = (p.groups || []).filter((x) => x !== g.id);
-              if (on[p.id]) gs.push(g.id);
-              return Object.assign({}, p, { groups: gs });
-            }));
-            closeModal();
-            const n = all.filter((p) => on[p.id]).length;
-            toast("\xAB" + g.name + "\xBB: " + (n === 1 ? "1 perfil" : n + " perfiles"));
-            done2();
-          } }, "Guardar")
-        )
-      ], { focus: '[data-f="cp-save"]' });
-    }
-    function changePin() {
-      askPin("Escribe el nuevo PIN (4 n\xFAmeros)", (first) => {
-        askPin("Repite el nuevo PIN", (second) => {
-          if (first !== second) return toast("Los PIN no coinciden");
-          S.setPin(first);
-          toast("PIN guardado");
-          replace(SettingsScreen(curFid(), profile, opts));
-        }, { check: false });
-      }, { check: false });
-    }
-    return s;
   }
 
   // src/smartSearch.js
