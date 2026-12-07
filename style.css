@@ -695,3 +695,16 @@ html.touch .drawer-bg .modal { width: 22rem; padding: 0; }
 .people-row { padding: .4rem 0 .6rem; }
 html.touch .search-line { min-width: 0; width: 100%; }
 html.touch .search.smart .search-top { gap: .4rem; }
+
+/* Búsqueda por voz */
+.search-line.with-mic .search-input { padding-right: 6.6rem; }
+.search-line.with-mic .search-clear { right: 3.3rem; }
+.search-line .search-mic { position: absolute; right: .3rem; padding: .4rem; }
+.voice-box { text-align: center; min-width: 30rem; }
+.voice-mic { width: 7rem; height: 7rem; margin: .4rem auto 1.4rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--accent, #8fd6b8); color: #10201a; animation: voicePulse 1.3s ease-in-out infinite; }
+.voice-mic .ico { width: 3.4rem; height: 3.4rem; }
+.voice-mic.off { animation: none; opacity: .45; }
+.voice-text { font-size: 2rem; font-weight: 700; min-height: 2.6rem; margin-bottom: .6rem; }
+.voice-st { margin-bottom: 1.4rem; }
+@keyframes voicePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(143, 214, 184, .55); } 50% { box-shadow: 0 0 0 1.4rem rgba(143, 214, 184, 0); } }
+html.touch .voice-box { min-width: 0; }

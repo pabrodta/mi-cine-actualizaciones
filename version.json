@@ -1,8 +1,8 @@
 {
-  "web": 1796637549,
-  "android": 2,
+  "web": 1796637846,
+  "android": 3,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Buscador inteligente (entiende géneros, años, actores y faltas de ortografía, con historial), menú lateral con todas las categorías y opción de ocultarlas del inicio. El botón Buscar ya no se corta en el móvil",
-  "date": "2026-12-07T09:59:09.000Z"
+  "notes": "Búsqueda por voz: botón de micrófono en el buscador (Android y navegador) y botón de búsqueda del mando en Google TV y Fire TV",
+  "date": "2026-12-07T10:04:06.000Z"
 }

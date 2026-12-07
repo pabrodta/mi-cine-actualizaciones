@@ -53,6 +53,7 @@
     plus: '<path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/>',
     check: '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/>',
     search: '<path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>',
+    mic: '<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3a5.3 5.3 0 0 1-10.6 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9h-1.7z"/>',
     menu: '<path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>',
     close: '<path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/>',
     clock: '<path d="M13 3a9 9 0 0 0-9 9H1l3.9 3.9.1.1L9 12H6a7 7 0 1 1 2.1 5l-1.4 1.4A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8H12z"/>',
@@ -569,9 +570,9 @@
     return d;
   }
   function deviceName() {
-    const A = window.AndroidApp;
-    if (A && A.isTV && A.isTV()) return "Mi Cine (Android TV)";
-    if (A) return "Mi Cine (Android)";
+    const A2 = window.AndroidApp;
+    if (A2 && A2.isTV && A2.isTV()) return "Mi Cine (Android TV)";
+    if (A2) return "Mi Cine (Android)";
     if (window.webOS || window.PalmSystem) return "Mi Cine (LG)";
     return "Mi Cine (navegador)";
   }
@@ -2339,14 +2340,14 @@
   var LAST = "mc.upd.last";
   var SEEN_APK = "mc.upd.apkseen";
   var CHECK_EVERY = 6 * 3600 * 1e3;
-  var built = true ? 1796637549 : 0;
+  var built = true ? 1796637846 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
   function nativeVersion() {
-    const A = window.AndroidApp;
+    const A2 = window.AndroidApp;
     try {
-      return A && A.nativeVersion ? +A.nativeVersion() : 0;
+      return A2 && A2.nativeVersion ? +A2.nativeVersion() : 0;
     } catch (e) {
       return 0;
     }
@@ -2447,9 +2448,9 @@
   function installApk() {
     const v = state.apk || state.remote;
     if (!isAndroid() || !v) return false;
-    const A = window.AndroidApp;
-    if (!A.installUpdate) return false;
-    A.installUpdate(base2() + (v.apk || "MiCine.apk"));
+    const A2 = window.AndroidApp;
+    if (!A2.installUpdate) return false;
+    A2.installUpdate(base2() + (v.apk || "MiCine.apk"));
     return true;
   }
   function shouldNagApk() {
@@ -5676,7 +5677,7 @@
     [/^(navidad|navidena|navidenas|navideno)$/, /navid|christmas/, "Navidad"]
   ];
   var DECADES = { veinte: 1920, treinta: 1930, cuarenta: 1940, cincuenta: 1950, sesenta: 1960, setenta: 1970, ochenta: 1980, noventa: 1990, dosmil: 2e3 };
-  var STOP = /^(de|del|la|las|el|los|en|y|o|con|para|que|una|un|unas|unos|por|sobre|algo|alguna|algunas|quiero|ver|busca|buscar|me|mas|todas|todos|tipo|estilo|a|al|e)$/;
+  var STOP = /^(de|del|la|las|el|los|en|y|o|con|para|que|una|un|unas|unos|por|sobre|algo|alguna|algunas|quiero|ver|busca|buscar|me|mas|todas|todos|tipo|estilo|a|al|e|pon|ponme|poner|encuentra|encuentrame|muestrame|ensename|dame|buscame|hay|tienes|oye|porfa|favor|gracias|alguna|algun)$/;
   function parse(q) {
     const words = norm5(q).split(" ").filter(Boolean);
     const f = { kind: null, genres: [], from: null, to: null, minRating: 0, sort: null, seen: null, text: [], person: false, labels: [] };
@@ -5941,6 +5942,91 @@
   }
   var clearHistory = (pid) => save(HK(pid), []);
 
+  // src/voice.js
+  var A = () => window.AndroidApp;
+  var SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+  var isLG = () => !!(window.webOS || window.PalmSystem || /Web0S|webOS/i.test(navigator.userAgent));
+  function available() {
+    try {
+      if (A() && A().hasVoice) return !!A().hasVoice();
+    } catch (e) {
+    }
+    if (isLG()) return false;
+    return !!SR();
+  }
+  function listen(cb) {
+    let done2 = false;
+    const finish = () => {
+      if (!done2) {
+        done2 = true;
+        if (cb.onEnd) cb.onEnd();
+      }
+    };
+    if (A() && A().voice) {
+      window.MiCine = window.MiCine || {};
+      window.MiCine.voiceResult = (text, err) => {
+        window.MiCine.voiceResult = null;
+        if (text) cb.onText(String(text), true);
+        else if (err && cb.onError) cb.onError(err === "none" ? "No se entendi\xF3 nada" : err === "missing" ? "Este aparato no tiene reconocimiento de voz" : "No se pudo escuchar");
+        finish();
+      };
+      try {
+        A().voice("es-ES", "\xBFQu\xE9 quieres ver?");
+      } catch (e) {
+        if (cb.onError) cb.onError("No se pudo escuchar");
+        finish();
+      }
+      return { stop() {
+        finish();
+      } };
+    }
+    const R = SR();
+    if (!R) {
+      if (cb.onError) cb.onError("Este aparato no tiene b\xFAsqueda por voz");
+      finish();
+      return { stop() {
+      } };
+    }
+    const r = new R();
+    r.lang = "es-ES";
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+    r.continuous = false;
+    let last = "";
+    let sent = false;
+    r.onresult = (e) => {
+      let txt = "";
+      let fin = false;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        txt += e.results[i][0].transcript;
+        if (e.results[i].isFinal) fin = true;
+      }
+      last = txt;
+      if (fin) sent = true;
+      cb.onText(txt, fin);
+    };
+    r.onerror = (e) => {
+      const m = e.error === "not-allowed" || e.error === "service-not-allowed" ? "Hay que dar permiso para usar el micr\xF3fono" : e.error === "no-speech" ? "No se oy\xF3 nada" : e.error === "network" ? "Sin conexi\xF3n para reconocer la voz" : "No se pudo escuchar";
+      if (cb.onError && e.error !== "aborted") cb.onError(m);
+    };
+    r.onend = () => {
+      if (last && !sent) cb.onText(last, true);
+      finish();
+    };
+    try {
+      r.start();
+    } catch (e) {
+      if (cb.onError) cb.onError("No se pudo escuchar");
+      finish();
+    }
+    return { stop() {
+      try {
+        r.stop();
+      } catch (e) {
+      }
+    } };
+  }
+
   // src/screens/home.js
   var ROW_MAX = 40;
   var CHUNK = 48;
@@ -6058,8 +6144,14 @@
       },
       destroy() {
         if (io) io.disconnect();
+      },
+      // Botón de voz o de búsqueda del mando: abre el buscador escuchando
+      voice() {
+        voiceNext = true;
+        setTab("search");
       }
     };
+    let voiceNext = false;
     function setTab(id, cat) {
       tab = id;
       if (cat !== void 0) browseCat[id] = cat;
@@ -6747,6 +6839,7 @@
         run();
         focusEl(input);
       } }, icon("close"));
+      const mic = available() ? h("button", { class: "tab icon-only search-mic", f: "search-mic", title: "Buscar por voz", onclick: () => listen2() }, icon("mic")) : null;
       const sugg = h("div", { class: "chips search-sugg" });
       const out = h("div", { class: "search-out vscroll" });
       content.appendChild(h(
@@ -6755,7 +6848,7 @@
         h(
           "div",
           { class: "search-top" },
-          h("div", { class: "search-line" }, icon("search", "search-ico"), input, clear),
+          h("div", { class: "search-line" + (mic ? " with-mic" : "") }, icon("search", "search-ico"), input, clear, mic),
           filterBar(profile, filt, () => {
             save("mc.filt." + profile.id, filt);
             run();
@@ -6803,7 +6896,8 @@
             "p",
             { class: "muted small search-help" },
             "Puedes escribir el t\xEDtulo (aunque tenga faltas), un actor o actriz, o mezclar: g\xE9nero (comedia, terror, animaci\xF3n\u2026), ",
-            "d\xE9cada o a\xF1o (a\xF1os 80, 2019), \xABpel\xEDculas\xBB o \xABseries\xBB, \xABmejor valoradas\xBB, \xABsin ver\xBB, \xABnuevas\xBB, \xABcl\xE1sicos\xBB."
+            "d\xE9cada o a\xF1o (a\xF1os 80, 2019), \xABpel\xEDculas\xBB o \xABseries\xBB, \xABmejor valoradas\xBB, \xABsin ver\xBB, \xABnuevas\xBB, \xABcl\xE1sicos\xBB.",
+            available() ? " Tambi\xE9n puedes buscar por voz con el micr\xF3fono \u{1F3A4}." : isLG() ? " Para buscar por voz en la tele LG: entra en la caja de b\xFAsqueda y pulsa el micr\xF3fono del teclado de la tele o del Magic Remote." : ""
           ));
         }, () => {
         });
@@ -6880,6 +6974,53 @@
         fillGrid(grid, res.slice(0, 300), openFromSearch, out);
         if (r.dropped && r.dropped.length) out.insertBefore(h("p", { class: "muted small" }, "No se encontr\xF3 \xAB" + r.dropped.join(" ") + "\xBB; se muestran resultados parecidos."), out.firstChild);
       }), 250);
+      function listen2() {
+        const said = h("div", { class: "voice-text" }, "");
+        const st2 = h("div", { class: "muted voice-st" }, "Te escucho\u2026 di por ejemplo \xABcomedias de los 90\xBB o \xABPok\xE9mon\xBB");
+        let ctl = null;
+        openModal(
+          h(
+            "div",
+            { class: "voice-box" },
+            h("div", { class: "voice-mic" }, icon("mic")),
+            said,
+            st2,
+            h("div", { class: "btns center" }, h("button", { class: "btn", f: "voice-cancel", onclick: () => {
+              if (ctl) ctl.stop();
+              closeModal();
+            } }, "Cancelar"))
+          ),
+          { focus: '[data-fid="voice-cancel"]', onClose: () => {
+            if (ctl) ctl.stop();
+          } }
+        );
+        const box = said.closest(".modal-bg");
+        ctl = listen({
+          onText(t, fin) {
+            said.textContent = t;
+            if (!fin) return;
+            const q = t.trim().replace(/[.¿?¡!]+$/g, "");
+            if (box && document.body.contains(box)) closeModal();
+            input.value = q;
+            remember(profile.id, q);
+            run();
+            setTimeout(() => {
+              const f = out.querySelector(".grid [data-f]");
+              if (f) focusEl(f);
+            }, 700);
+          },
+          onError(m) {
+            if (!box || !document.body.contains(box)) return toast(m);
+            st2.textContent = m;
+            st2.className = "err voice-st";
+            box.querySelector(".voice-mic").classList.add("off");
+          },
+          onEnd() {
+            const m = box && box.querySelector(".voice-mic");
+            if (m) m.classList.add("off");
+          }
+        });
+      }
       input.addEventListener("input", run);
       input.addEventListener("keydown", (e) => {
         if (e.keyCode === 13) {
@@ -6892,6 +7033,10 @@
       });
       run();
       setTimeout(() => focusEl(input), 0);
+      if (voiceNext) {
+        voiceNext = false;
+        if (available()) setTimeout(listen2, 150);
+      }
     }
     return s;
   }
@@ -7199,7 +7344,11 @@
       else if (st2.apk && shouldNagApk()) toast("Hay una actualizaci\xF3n para Android: Ajustes \u2192 Actualizaciones");
     });
   }
-  window.MiCine = { back, key: pressKey, nativeDone, updateMsg: (m) => window.MiCineUpdate && window.MiCineUpdate(m) };
+  function voiceKey() {
+    const scr = current();
+    if (scr && scr.voice) scr.voice();
+  }
+  window.MiCine = Object.assign(window.MiCine || {}, { back, key: pressKey, nativeDone, voiceKey, updateMsg: (m) => window.MiCineUpdate && window.MiCineUpdate(m) });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
