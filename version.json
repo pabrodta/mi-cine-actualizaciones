@@ -1,8 +1,8 @@
 {
-  "web": 1796729530,
+  "web": 1796732610,
   "android": 23,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "La calidad y el sonido que cambias en una película valen solo para esa película; la clave de TMDB ahora también afina los tipos de comedia (app de Android 23)",
-  "date": "2026-12-08T11:32:10.000Z"
+  "notes": "Filtro de edad con número: «Hasta 9 años» y la app explica qué películas entran",
+  "date": "2026-12-08T12:23:30.000Z"
 }
