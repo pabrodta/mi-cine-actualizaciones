@@ -1,8 +1,8 @@
 {
-  "web": 1796680919,
+  "web": 1796717051,
   "android": 20,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Si la tele usa el reproductor antiguo y no puede con la película (p. ej. audio castellano en DTS), el servidor la adapta; y el reproductor nuevo se vuelve a probar a los 3 días de un fallo",
-  "date": "2026-12-07T22:01:59.000Z"
+  "notes": "Filtros nuevos (género combinable, década, nota, visto, dibujos), buscar «parecidas a…», los dibujos se marcan y se ocultan al buscar en adultos, y «Ver todas» al final de las filas de la ficha",
+  "date": "2026-12-08T08:04:11.000Z"
 }

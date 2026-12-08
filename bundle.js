@@ -926,7 +926,7 @@
   // src/log.js
   var KEY2 = "mc.log";
   var MAX = 150;
-  var version = true ? 1796680643 : 0;
+  var version = true ? 1796680919 : 0;
   var uploader = null;
   var upT = null;
   var where = () => "";
@@ -1405,11 +1405,12 @@
       return { info: eInfo(d || {}), seasons };
     }));
   }
-  function similar(item) {
+  function similar(item, limit) {
     return __async(this, null, function* () {
       if (!isE()) return [];
-      return cached("sim" + item.key, () => __async(null, null, function* () {
-        const d = yield eGet("/Items/" + item.id + "/Similar", "UserId=" + enc(C.userId) + "&Limit=16&EnableImageTypes=Primary&EnableUserData=false");
+      const n = limit || 16;
+      return cached("sim" + n + item.key, () => __async(null, null, function* () {
+        const d = yield eGet("/Items/" + item.id + "/Similar", "UserId=" + enc(C.userId) + "&Limit=" + n + "&EnableImageTypes=Primary&EnableUserData=false");
         return (d && d.Items || []).filter((x) => x.Type === "Movie" || x.Type === "Series").map((x) => (x.Type === "Movie" ? "m" : "s") + x.Id);
       }));
     });
@@ -3528,6 +3529,7 @@
   function setSeenCheck(fn) {
     seenFn = fn;
   }
+  var seenNow = (i) => seenFn ? seenFn(i) === true : false;
   function refreshSeenBadges(root3) {
     if (!seenFn) return;
     Array.prototype.forEach.call((root3 || document).querySelectorAll(".card[data-fid]:not(.more)"), (c) => {
@@ -3558,6 +3560,8 @@
     return item.year ? String(item.year) : "";
   }
   var partBadge = (who) => h("div", { class: "part-badge", title: "Lo ha visto " + who }, who);
+  var ANIM_G = /animaci|animation|animad|dibujos|cartoon|anime/i;
+  var isAnimItem = (i) => (i.genres || []).some((g) => ANIM_G.test(String(g).normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
   function card(item, onClick, opts) {
     opts = opts || {};
     const sv = !opts.noSeen && seenFn ? seenFn(item) : false;
@@ -3577,6 +3581,8 @@
       },
       poster(item.poster, item.title),
       seen ? h("div", { class: "seen-badge", title: "Visto" }, icon("seen")) : part ? partBadge(part) : null,
+      // Dibujos animados: marca pequeña en los perfiles de adultos (para distinguir Batman de dibujos del de carne y hueso)
+      isAnimItem(item) ? h("div", { class: "anim-badge" }, "Dibujos") : null,
       opts.progress != null ? h("div", { class: "pbar" }, h("i", { style: { width: Math.round(opts.progress * 100) + "%" } })) : null,
       h("div", { class: "card-title" }, item.title),
       opts.sub ? h("div", { class: "card-sub" }, opts.sub) : opts.noDate || !releaseLabel(item) ? null : h("div", { class: "card-sub card-date" }, releaseLabel(item))
@@ -3926,12 +3932,12 @@
     approve2(me, admin);
   }
   function pickPlace(me, admin, cur, done2) {
-    const gs = S.groups();
+    const gs2 = S.groups();
     const people = admin ? S.profiles().filter((p) => !p.kids && !S.isGroup(p)) : [me];
-    const myCasas = me && me.groups && me.groups.length ? gs.filter((g) => me.groups.indexOf(g.id) >= 0) : gs;
-    const casas = admin ? gs : myCasas;
+    const myCasas = me && me.groups && me.groups.length ? gs2.filter((g) => me.groups.indexOf(g.id) >= 0) : gs2;
+    const casas = admin ? gs2 : myCasas;
     const opts = people.map((p) => ({ place: "o:" + p.id, label: admin && p.id !== me.id ? "Personal de " + p.name : "Solo m\xEDo (" + p.name + ")", hint: "m\xF3vil o tableta" })).concat(casas.map((g) => ({ place: "c:" + g.id, label: "Casa: " + g.name, hint: "tele" })));
-    if (admin || !gs.length) opts.push({ place: "all", label: gs.length ? "Todas las casas" : "De toda la familia", hint: "tele" });
+    if (admin || !gs2.length) opts.push({ place: "all", label: gs2.length ? "Todas las casas" : "De toda la familia", hint: "tele" });
     openModal([
       h("h2", { class: "modal-title" }, "\xBFDe qui\xE9n es este aparato?"),
       h("p", { class: "muted small" }, "Uno personal (tu m\xF3vil) muestra tu perfil y tus perfiles de grupo. Uno de casa (la tele) muestra los perfiles de esa casa."),
@@ -4144,7 +4150,7 @@
   var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796680643 : 0;
+  var built = true ? 1796680919 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -5337,7 +5343,7 @@
       );
     }
     function groupsBox() {
-      const gs = S.groups();
+      const gs2 = S.groups();
       const dev = S.devGroup();
       const again = (fid) => replace(SettingsScreen(fid, profile, opts));
       const box = h(
@@ -5350,7 +5356,7 @@
           "Cada tele muestra solo los perfiles de su casa. Un perfil sin casa sale en todas. Los m\xF3viles personales muestran el perfil de su due\xF1o y sus perfiles de grupo."
         )
       );
-      gs.forEach((g) => {
+      gs2.forEach((g) => {
         const n = S.profiles().filter((p) => p.groups && p.groups.indexOf(g.id) >= 0).length;
         box.appendChild(h(
           "div",
@@ -5375,12 +5381,12 @@
         if (ng) casaProfiles(ng, () => again("gr-pf-" + ng.id));
         else again("gr-add");
       }, null, { placeholder: "Por ejemplo: Abuelos" }) }, "Crear casa")));
-      if (gs.length) {
+      if (gs2.length) {
         box.appendChild(h("label", null, "Este aparato muestra"));
         box.appendChild(h(
           "div",
           { class: "chips wrap" },
-          [{ id: null, name: "Todas las casas" }].concat(gs).map((g) => h("button", { class: "chip" + (dev === g.id ? " on" : ""), f: "gr-dev-" + (g.id || "all"), onclick: () => {
+          [{ id: null, name: "Todas las casas" }].concat(gs2).map((g) => h("button", { class: "chip" + (dev === g.id ? " on" : ""), f: "gr-dev-" + (g.id || "all"), onclick: () => {
             S.setDevGroup(g.id);
             toast(g.id ? "Este aparato mostrar\xE1 la casa \xAB" + g.name + "\xBB" : "Este aparato mostrar\xE1 todos los perfiles");
             again("gr-dev-" + (g.id || "all"));
@@ -5411,9 +5417,9 @@
           h("button", { class: "btn", f: "cp-cancel", onclick: () => closeModal() }, "Cancelar"),
           h("button", { class: "btn primary", f: "cp-save", onclick: () => {
             S.setProfiles(S.profiles().map((p) => {
-              const gs = (p.groups || []).filter((x) => x !== g.id);
-              if (on[p.id]) gs.push(g.id);
-              return Object.assign({}, p, { groups: gs });
+              const gs2 = (p.groups || []).filter((x) => x !== g.id);
+              if (on[p.id]) gs2.push(g.id);
+              return Object.assign({}, p, { groups: gs2 });
             }));
             closeModal();
             const n = all.filter((p) => on[p.id]).length;
@@ -5839,11 +5845,11 @@
         const famBox = h("div");
         function drawFam() {
           famBox.innerHTML = "";
-          const gs = S.groups();
-          if (!gs.length) return;
-          p.groups = (p.groups || []).filter((id) => gs.some((g) => g.id === id));
+          const gs2 = S.groups();
+          if (!gs2.length) return;
+          p.groups = (p.groups || []).filter((id) => gs2.some((g) => g.id === id));
           famBox.appendChild(h("label", null, "Casas", h("span", { class: "muted small" }, "  (sin marcar ninguna, sale en todas)")));
-          famBox.appendChild(h("div", { class: "chips wrap" }, gs.map((g) => h("button", { class: "chip" + (p.groups.indexOf(g.id) >= 0 ? " on" : ""), f: "pg-" + g.id, onclick: (e) => {
+          famBox.appendChild(h("div", { class: "chips wrap" }, gs2.map((g) => h("button", { class: "chip" + (p.groups.indexOf(g.id) >= 0 ? " on" : ""), f: "pg-" + g.id, onclick: (e) => {
             const i = p.groups.indexOf(g.id);
             if (i >= 0) p.groups.splice(i, 1);
             else p.groups.push(g.id);
@@ -6241,10 +6247,80 @@
       if (f.classic && !isClassic(i)) return false;
       if (f.top && !((i.rating || 0) >= TOP_RATING)) return false;
       if (f.calm && !isCalm(i)) return false;
+      if (f.minR && !((i.rating || 0) >= f.minR)) return false;
+      if (f.kind && f.kind !== "all" && i.kind !== f.kind) return false;
+      if (f.anim === "no" && isAnim(i)) return false;
+      if (f.anim === "only" && !isAnim(i)) return false;
+      if (f.dec && !inDecade(i, f.dec)) return false;
+      if (f.genres && f.genres.length && !f.genres.every((g) => hasGenre(i, g))) return false;
+      if (f.seen === "no" && seenNow(i)) return false;
+      if (f.seen === "yes" && !seenNow(i)) return false;
       return true;
     });
   }
-  var isActive = (f) => !!f && (f.op && f.op !== "any" || f.edu || f.calm || f.classic || f.top);
+  var isActive = (f) => !!f && (f.op && f.op !== "any" || f.edu || f.calm || f.classic || f.top || !!f.minR || f.kind && f.kind !== "all" || f.anim && f.anim !== "all" || !!f.dec || !!(f.genres && f.genres.length) || f.seen && f.seen !== "all");
+  var ANIM = /animaci|animation|animad|dibujos|cartoon|anime/;
+  var isAnim = (i) => (i.genres || []).some((g) => ANIM.test(norm3(g)));
+  var gKey = (g) => norm3(g).replace(/[^a-z0-9ñ]+/g, " ").trim();
+  var G_ALIAS = {
+    comedy: "comedia",
+    action: "accion",
+    adventure: "aventura",
+    animation: "animacion",
+    family: "familia",
+    romance: "romance",
+    horror: "terror",
+    "science fiction": "ciencia ficcion",
+    "sci fi": "ciencia ficcion",
+    "sci fi fantasy": "ciencia ficcion",
+    fantasy: "fantasia",
+    thriller: "suspense",
+    mystery: "misterio",
+    crime: "crimen",
+    documentary: "documental",
+    war: "belica",
+    "war politics": "belica",
+    guerra: "belica",
+    history: "historia",
+    music: "musica",
+    musical: "musica",
+    western: "western",
+    "action adventure": "accion",
+    "kids": "infantil",
+    "tv movie": "pelicula de tv",
+    "pelicula de television": "pelicula de tv",
+    sport: "deporte",
+    sports: "deporte"
+  };
+  var gCanon = (g) => {
+    const k = gKey(g);
+    return G_ALIAS[k] || k;
+  };
+  var hasGenre = (i, g) => (i.genres || []).some((x) => gCanon(x) === g);
+  function genresIn(list) {
+    const by = {};
+    (list || []).forEach((i) => {
+      const done2 = {};
+      (i.genres || []).forEach((x) => {
+        const id = gCanon(x);
+        if (!id || done2[id]) return;
+        done2[id] = 1;
+        const e = by[id] || (by[id] = { id, name: x, n: 0, es: 0 });
+        e.n++;
+        if (gKey(x) === id && !e.es) {
+          e.name = x;
+          e.es = 1;
+        }
+      });
+    });
+    return Object.keys(by).map((k) => by[k]).sort((a, b) => b.n - a.n);
+  }
+  var DECS = [["2020", "A\xF1os 2020"], ["2010", "A\xF1os 2010"], ["2000", "A\xF1os 2000"], ["1990", "A\xF1os 90"], ["1980", "A\xF1os 80"], ["old", "Antes de 1980"]];
+  function inDecade(i, d) {
+    if (!i.year) return false;
+    if (d === "old") return i.year < 1980;
+    return i.year >= +d && i.year <= +d + 9;
+  }
   var CLASSIC_YEARS = 25;
   var TOP_RATING = 7.5;
   var isClassic = (i) => !!i.year && i.year <= (/* @__PURE__ */ new Date()).getFullYear() - CLASSIC_YEARS && (i.rating || 0) >= 7;
@@ -6279,23 +6355,84 @@
     return (f.op === "eq" ? "Solo " : f.op === "le" ? "Hasta " : "Desde ") + ageLabel(f.age);
   }
 
+  // src/similar.js
+  var gs = (i) => (i.genres || []).map(gCanon).filter((g) => g && g !== "pelicula de tv");
+  function similarTo(bases, pool, opts) {
+    return __async(this, null, function* () {
+      opts = opts || {};
+      bases = dedupe(bases.filter(Boolean));
+      if (!bases.length) return [];
+      const skip = {};
+      bases.forEach((b) => {
+        skip[b.key] = 1;
+        skip[sameId(b)] = 1;
+      });
+      const byKey = {};
+      pool.forEach((i) => byKey[i.key] = i);
+      const score2 = {};
+      const add2 = (i, v) => {
+        if (!i || skip[i.key] || skip[sameId(i)]) return;
+        score2[i.key] = (score2[i.key] || 0) + v;
+      };
+      const lists = yield Promise.all(bases.slice(0, 4).map((b) => similar(b, opts.server || 40).catch(() => [])));
+      lists.forEach((keys) => keys.forEach((k, n) => add2(byKey[k], 6 + 4 * (1 - n / Math.max(1, keys.length)))));
+      const bg = {};
+      bases.forEach((b) => gs(b).forEach((g) => bg[g] = (bg[g] || 0) + 1));
+      const bgk = Object.keys(bg);
+      const kinds = {};
+      bases.forEach((b) => kinds[b.kind] = 1);
+      const anim = bases.some(isAnim);
+      const years = bases.map((b) => b.year).filter(Boolean);
+      const year = years.length ? years.reduce((a, b) => a + b, 0) / years.length : 0;
+      if (bgk.length) pool.forEach((i) => {
+        const ig = gs(i);
+        if (!ig.length) return;
+        const common = ig.filter((g) => bg[g]).length;
+        if (!common) return;
+        const jac = common / (bgk.length + ig.length - common);
+        let v = jac * 6;
+        if (kinds[i.kind]) v += 1;
+        if (isAnim(i) !== anim) v -= 2.5;
+        if (year && i.year) v -= Math.min(1.5, Math.abs(i.year - year) / 20);
+        v += Math.max(0, (i.rating || 0) - 5) / 4;
+        if (v > 1.2) add2(i, v);
+      });
+      return dedupe(Object.keys(score2).sort((a, b) => score2[b] - score2[a]).map((k) => byKey[k])).slice(0, opts.limit || 60);
+    });
+  }
+
   // src/filterBar.js
   var QUICK = [
-    ["top", "Muy valoradas", "Nota de 7,5 o m\xE1s"],
     ["classic", "Cl\xE1sicos", "De hace 25 a\xF1os o m\xE1s y bien valorados"],
     ["edu", "Educativo", "Para aprender"],
     ["calm", "Ritmo tranquilo", "Dibujos con ritmo pausado y pocos est\xEDmulos"]
   ];
-  function activeCount(state2) {
-    return (state2.op && state2.op !== "any" ? 1 : 0) + QUICK.filter((q) => state2[q[0]]).length;
+  var RATES = [[0, "Cualquiera"], [6, "6 o m\xE1s"], [7, "7 o m\xE1s"], [7.5, "7,5 o m\xE1s"], [8, "8 o m\xE1s"]];
+  var ANIMS = [["all", "Mostrar"], ["no", "Sin dibujos"], ["only", "Solo dibujos"]];
+  var SEENS = [["all", "Todas"], ["no", "Sin ver"], ["yes", "Ya vistas"]];
+  var KINDS = [["all", "Todo"], ["movie", "Pel\xEDculas"], ["series", "Series"]];
+  var lbl = (arr2, v) => (arr2.filter((x) => x[0] === v)[0] || [])[1];
+  var rateLbl = (r) => "Nota " + String(r).replace(".", ",") + "+";
+  function upgrade(state2) {
+    if (state2.top) {
+      state2.minR = Math.max(state2.minR || 0, TOP_RATING);
+      state2.top = false;
+    }
   }
-  function summary(state2) {
+  function parts(state2) {
+    upgrade(state2);
     const out = [];
-    if (state2.op && state2.op !== "any") out.push(describe(state2));
+    if (state2.kind && state2.kind !== "all") out.push(lbl(KINDS, state2.kind));
+    (state2.genres || []).forEach((g) => out.push(state2.gn && state2.gn[g] || g));
+    if (state2.anim && state2.anim !== "all") out.push(state2.anim === "no" ? "Sin dibujos" : "Solo dibujos");
+    if (state2.dec) out.push(lbl(DECS, state2.dec));
+    if (state2.minR) out.push(rateLbl(state2.minR));
+    if (state2.seen && state2.seen !== "all") out.push(lbl(SEENS, state2.seen));
     QUICK.forEach((q) => {
       if (state2[q[0]]) out.push(q[1]);
     });
-    return out.join(" \xB7 ");
+    if (state2.op && state2.op !== "any") out.push(describe(state2));
+    return out;
   }
   function filterBar(profile, state2, onChange2, opts) {
     opts = opts || {};
@@ -6317,15 +6454,15 @@
           h("span", { class: "fb-v" }, sortLabel(so.get(), so.natural, so.naturalLabel))
         ));
       }
-      const n = activeCount(state2);
+      const p = parts(state2);
       bar2.appendChild(h(
         "button",
-        { class: "chip small filt-chip" + (n ? " on" : ""), f: "flt-filters", title: "Edad, muy valoradas, cl\xE1sicos\u2026", onclick: () => filtersModal(profile, state2, () => changed2("flt-filters")) },
+        { class: "chip small filt-chip" + (p.length ? " on" : ""), f: "flt-filters", title: "G\xE9nero, d\xE9cada, nota, dibujos, edad\u2026", onclick: () => filtersModal(profile, state2, opts, () => changed2("flt-filters")) },
         icon("filter"),
         h("span", { class: "fb-k" }, "Filtros"),
-        n ? h("span", { class: "fb-v" }, summary(state2)) : null
+        p.length ? h("span", { class: "fb-v" }, p.join(" \xB7 ")) : null
       ));
-      if (n) bar2.appendChild(h("button", { class: "chip small fb-clear", f: "flt-clear", title: "Quitar filtros", onclick: () => {
+      if (p.length) bar2.appendChild(h("button", { class: "chip small fb-clear", f: "flt-clear", title: "Quitar filtros", onclick: () => {
         clearAll(state2);
         changed2("flt-filters");
       } }, icon("close"), "Quitar"));
@@ -6338,34 +6475,86 @@
       draw(fid);
       onChange2();
     };
+    bar2.redraw = () => draw();
     draw();
     return bar2;
   }
   function clearAll(state2) {
     state2.op = "any";
     QUICK.forEach((q) => state2[q[0]] = false);
+    state2.top = false;
+    state2.minR = 0;
+    state2.kind = "all";
+    state2.anim = "all";
+    state2.dec = null;
+    state2.genres = [];
+    state2.seen = "all";
   }
-  function filtersModal(profile, state2, done2) {
+  function filtersModal(profile, state2, opts, done2) {
+    upgrade(state2);
     const cap = profile.kids ? bucket(profile.age) : 18;
     const ages = AGES.filter((a) => a <= cap);
-    const tmp = { op: state2.op || "any", age: ages.indexOf(state2.age) >= 0 ? state2.age : ages[Math.min(1, ages.length - 1)] };
+    const tmp = {
+      op: state2.op || "any",
+      age: ages.indexOf(state2.age) >= 0 ? state2.age : ages[Math.min(1, ages.length - 1)],
+      minR: state2.minR || 0,
+      kind: state2.kind || "all",
+      anim: state2.anim || "all",
+      dec: state2.dec || null,
+      genres: (state2.genres || []).slice(),
+      gn: Object.assign({}, state2.gn || {}),
+      seen: state2.seen || "all"
+    };
     QUICK.forEach((q) => tmp[q[0]] = !!state2[q[0]]);
-    const quickBox = h("div", { class: "chips" });
-    const opBox = h("div", { class: "chips" });
-    const ageBox = h("div", { class: "chips" });
+    let gl = genresIn(opts.pool ? opts.pool() || [] : []).filter((g) => !/^pelicula de tv$/.test(g.id));
+    tmp.genres.forEach((id) => {
+      if (!gl.some((g) => g.id === id)) gl.push({ id, name: tmp.gn[id] || id, n: 0 });
+    });
+    const MANY = 18;
+    let showAll = false;
+    const boxes = {};
+    const box = (k) => boxes[k] = h("div", { class: "chips" });
+    const one = (k, arr2, fidp) => arr2.forEach(([v, label2]) => boxes[k].appendChild(h("button", { class: "chip" + (tmp[k] === v ? " on" : ""), f: fidp + v, onclick: () => {
+      tmp[k] = v;
+      draw(fidp + v);
+    } }, label2)));
     const draw = (fid) => {
-      quickBox.innerHTML = "";
-      opBox.innerHTML = "";
-      ageBox.innerHTML = "";
-      QUICK.forEach(([k, label2, tip]) => quickBox.appendChild(h("button", { class: "chip" + (tmp[k] ? " on" : ""), f: "q-" + k, title: tip, onclick: () => {
+      Object.keys(boxes).forEach((k) => boxes[k].innerHTML = "");
+      if (boxes.kind) one("kind", KINDS, "k-");
+      const list = showAll ? gl : gl.slice(0, MANY).concat(gl.slice(MANY).filter((g) => tmp.genres.indexOf(g.id) >= 0));
+      list.forEach((g) => {
+        const on = tmp.genres.indexOf(g.id) >= 0;
+        boxes.genre.appendChild(h("button", { class: "chip" + (on ? " on" : ""), f: "g-" + g.id, onclick: () => {
+          if (on) tmp.genres = tmp.genres.filter((x) => x !== g.id);
+          else {
+            tmp.genres.push(g.id);
+            tmp.gn[g.id] = g.name;
+          }
+          draw("g-" + g.id);
+        } }, on ? icon("check") : null, g.name, g.n ? h("span", { class: "chip-n" }, String(g.n)) : null));
+      });
+      if (!showAll && gl.length > MANY) boxes.genre.appendChild(h("button", { class: "chip ghost", f: "g-more", onclick: () => {
+        showAll = true;
+        draw("g-more");
+      } }, "Ver m\xE1s g\xE9neros\u2026"));
+      if (!gl.length) boxes.genre.appendChild(h("span", { class: "muted small" }, "No hay g\xE9neros en esta vista."));
+      if (boxes.anim) one("anim", ANIMS, "an-");
+      boxes.dec.appendChild(h("button", { class: "chip" + (!tmp.dec ? " on" : ""), f: "d-any", onclick: () => {
+        tmp.dec = null;
+        draw("d-any");
+      } }, "Cualquiera"));
+      one("dec", DECS, "d-");
+      one("minR", RATES, "r-");
+      one("seen", SEENS, "sv-");
+      QUICK.forEach(([k, label2, tip]) => boxes.quick.appendChild(h("button", { class: "chip" + (tmp[k] ? " on" : ""), f: "q-" + k, title: tip, onclick: () => {
         tmp[k] = !tmp[k];
         draw("q-" + k);
       } }, tmp[k] ? icon("check") : null, label2)));
-      [["any", "Todas"], ["eq", "Igual a"], ["le", "Hasta"], ["ge", "Desde"]].forEach(([id, label2]) => opBox.appendChild(h("button", { class: "chip" + (tmp.op === id ? " on" : ""), f: "op-" + id, onclick: () => {
+      [["any", "Todas"], ["eq", "Igual a"], ["le", "Hasta"], ["ge", "Desde"]].forEach(([id, label2]) => boxes.op.appendChild(h("button", { class: "chip" + (tmp.op === id ? " on" : ""), f: "op-" + id, onclick: () => {
         tmp.op = id;
         draw("op-" + id);
       } }, label2)));
-      ages.forEach((a) => ageBox.appendChild(h("button", { class: "chip" + (tmp.age === a && tmp.op !== "any" ? " on" : "") + (tmp.op === "any" ? " off" : ""), f: "age-" + a, onclick: () => {
+      ages.forEach((a) => boxes.age.appendChild(h("button", { class: "chip" + (tmp.age === a && tmp.op !== "any" ? " on" : "") + (tmp.op === "any" ? " off" : ""), f: "age-" + a, onclick: () => {
         tmp.age = a;
         if (tmp.op === "any") tmp.op = "le";
         draw("age-" + a);
@@ -6375,18 +6564,27 @@
         if (t) focusEl(t);
       }
     };
-    draw();
-    openModal([
-      h("h2", { class: "modal-title" }, "Filtros"),
-      h("div", { class: "fm-sec" }, "Destacar"),
-      quickBox,
-      h("div", { class: "fm-sec" }, "Edad recomendada"),
-      opBox,
-      ageBox,
+    const sec = (t) => h("div", { class: "fm-sec" }, t);
+    const body = [h("h2", { class: "modal-title" }, "Filtros")];
+    if (opts.kinds) body.push(sec("Qu\xE9"), box("kind"));
+    body.push(sec("G\xE9nero"), h("p", { class: "muted small fm-hint" }, "Elige varios para combinarlos: Comedia + Romance = comedias rom\xE1nticas."), box("genre"));
+    if (!profile.kids) body.push(sec("Dibujos animados"), box("anim"));
+    body.push(
+      sec("D\xE9cada"),
+      box("dec"),
+      sec("Nota"),
+      box("minR"),
+      sec("Visto"),
+      box("seen"),
+      sec("Destacar"),
+      box("quick"),
+      sec("Edad recomendada"),
+      box("op"),
+      box("age"),
       h("p", { class: "muted small" }, profile.kids ? "Nunca salen t\xEDtulos para m\xE1s de " + ageLabel(cap) + "." : "TP = todos los p\xFAblicos. Los t\xEDtulos sin edad conocida no salen al filtrar por edad."),
       h(
         "div",
-        { class: "btns" },
+        { class: "btns fm-btns" },
         h("button", { class: "btn primary", f: "flt-ok", onclick: () => {
           Object.assign(state2, tmp);
           closeModal();
@@ -6399,7 +6597,9 @@
         } }, "Quitar todos"),
         h("button", { class: "btn", f: "flt-cancel", onclick: () => closeModal() }, "Cancelar")
       )
-    ], { cls: "filters-modal", focus: '[data-fid="flt-ok"]' });
+    );
+    draw();
+    openModal(body, { cls: "filters-modal", focus: ".modal .chips .chip.on, .modal .chips [data-f]" });
   }
   function pickToggle(profile, fid) {
     return h(
@@ -8514,17 +8714,20 @@
         const used = Object.assign({ [item.key]: 1, [sameId(item)]: 1 }, sagaKeys);
         const rows = [];
         const row = (kind, who, list) => {
-          const fresh = dedupe(list).filter((i) => !used[i.key] && !used[sameId(i)]);
+          const all = dedupe(list);
+          const fresh = all.filter((i) => !used[i.key] && !used[sameId(i)]);
           if (!fresh.length) return;
           fresh.forEach((i) => {
             used[i.key] = 1;
             used[sameId(i)] = 1;
           });
+          const shown = fresh.slice(0, 20);
+          const tail = all.length > shown.length ? moreCard("more-" + kind + "-end", all.length, () => openAll(kind, who)) : null;
           rows.push(h(
             "section",
             { class: "row" },
             h("h2", { class: "row-title", f: "more-" + kind, tabindex: "0", onclick: () => openAll(kind, who) }, kind === "dir" ? "Dirigido por " + who.name : "M\xE1s de " + who.name, h("span", { class: "muted small" }, "  Ver todo \u203A")),
-            h("div", { class: "hscroll row-items" }, fresh.slice(0, 30).map((i) => card(i, openDetail, { fid: kind + ":" + i.key, sub: (i.kind === "series" ? "Serie" : "Pel\xEDcula") + (i.year ? " \xB7 " + i.year : "") })))
+            h("div", { class: "hscroll row-items" }, shown.map((i) => card(i, openDetail, { fid: kind + ":" + i.key, sub: (i.kind === "series" ? "Serie" : "Pel\xEDcula") + (i.year ? " \xB7 " + i.year : "") })), tail)
           ));
         };
         try {
@@ -8587,31 +8790,43 @@
         ));
       });
     }
+    function simPool() {
+      return __async(this, null, function* () {
+        const [movies, series] = yield Promise.all([items("movie", null), items("series", null)]);
+        return movies.concat(series).filter((i) => isAllowed(profile, i));
+      });
+    }
     function drawSimilar() {
       return __async(this, null, function* () {
         let list = [];
         try {
-          const [movies, series] = yield Promise.all([items("movie", null), items("series", null)]);
-          const byKey = {};
-          movies.concat(series).forEach((i) => byKey[i.key] = i);
-          const keys = yield similar(item);
-          list = keys.map((k) => byKey[k]).filter(Boolean);
-          if (!list.length) {
-            const pool = item.kind === "movie" ? movies : series;
-            list = pool.filter((i) => i.key !== item.key && (i.cat === item.cat || (item.genres || []).some((g) => (i.genres || []).indexOf(g) >= 0))).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 20);
-          }
+          list = yield similarTo([item], yield simPool(), { limit: 40, server: 24 });
         } catch (e) {
           return;
         }
-        list = dedupe(list).filter((i) => i.key !== item.key && sameId(i) !== sameId(item) && !sagaKeys[i.key] && !sagaKeys[sameId(i)] && isAllowed(profile, i));
+        list = list.filter((i) => !sagaKeys[i.key] && !sagaKeys[sameId(i)]);
         if (!list.length || !document.body.contains(simBox)) return;
+        const shown = list.slice(0, 20);
+        const title = item.kind === "movie" ? "Pel\xEDculas similares" : "Series similares";
         simBox.innerHTML = "";
         simBox.appendChild(h(
           "section",
           { class: "row" },
-          h("h2", null, item.kind === "movie" ? "Pel\xEDculas similares" : "Series similares"),
-          h("div", { class: "hscroll row-items" }, list.slice(0, 30).map((i) => card(i, (x) => push2(DetailScreen(profile, x)), { fid: "sim:" + i.key })))
+          h("h2", { class: "row-title", f: "more-sim", tabindex: "0", onclick: openSimilar }, title, h("span", { class: "muted small" }, "  Ver todo \u203A")),
+          h("div", { class: "hscroll row-items" }, shown.map((i) => card(i, openDetail, { fid: "sim:" + i.key })), moreCard("more-sim-end", 0, openSimilar))
         ));
+      });
+    }
+    function openSimilar() {
+      return __async(this, null, function* () {
+        let list;
+        try {
+          list = yield similarTo([item], yield simPool(), { limit: 120, server: 60 });
+        } catch (e) {
+          return toast("No se pudo cargar: " + e.message);
+        }
+        if (!list.length) return toast("No hay m\xE1s parecidas");
+        push2(ListScreen(profile, "Parecidas a " + item.title, list, openDetail, { natural: true, naturalLabel: "M\xE1s parecidas" }));
       });
     }
     function loadEpEs() {
@@ -8916,10 +9131,23 @@
   var STOP2 = /^(de|del|la|las|el|los|en|y|o|con|para|que|una|un|unas|unos|por|sobre|algo|alguna|algunas|quiero|ver|busca|buscar|me|mas|todas|todos|tipo|estilo|a|al|e|pon|ponme|poner|encuentra|encuentrame|muestrame|ensename|dame|buscame|hay|tienes|oye|porfa|favor|gracias|alguna|algun)$/;
   function parse(q) {
     const words2 = norm5(q).split(" ").filter(Boolean);
-    const f = { kind: null, genres: [], from: null, to: null, minRating: 0, sort: null, seen: null, text: [], person: false, labels: [] };
+    const f = { kind: null, genres: [], from: null, to: null, minRating: 0, sort: null, seen: null, text: [], person: false, labels: [], like: null };
     const used = new Array(words2.length).fill(false);
     const take = (i) => used[i] = true;
     for (let i = 0; i < words2.length; i++) {
+      const w = words2[i];
+      const lead = /^(parecidas?|parecidos?|similar|similares|parecido|parecida)$/.test(w) || i > 0 && /^(como|estilo|rollo)$/.test(w);
+      if (!lead) continue;
+      let j = i + 1;
+      while (j < words2.length && /^(a|al|de|del|la|el|los|las|lo|que|estilo)$/.test(words2[j])) j++;
+      if (j >= words2.length) break;
+      f.like = words2.slice(j).join(" ");
+      for (let k = i; k < words2.length; k++) take(k);
+      for (let k = 0; k < i; k++) if (/^(algo|cosas|otras|otros|alguna|algunas)$/.test(words2[k])) take(k);
+      break;
+    }
+    for (let i = 0; i < words2.length; i++) {
+      if (used[i]) continue;
       const w = words2[i];
       const nx = words2[i + 1] || "";
       if (/^(peli|pelis|pelicula|peliculas|film|films|cine|movie|movies)$/.test(w)) {
@@ -9057,6 +9285,7 @@
     f.text = words2.filter((w, i) => !used[i] && !STOP2.test(w));
     if (f.kind) f.labels.unshift(f.kind === "movie" ? "Pel\xEDculas" : "Series");
     f.genres.forEach((g) => f.labels.push(g[2]));
+    if (f.like) f.labels.push("Parecidas a \xAB" + f.like + "\xBB");
     return f;
   }
   function lev(a, b, max) {
@@ -9104,7 +9333,7 @@
     }
     return 20 + total * 10 + (t.indexOf(phrase) >= 0 ? 15 : 0);
   }
-  function search(all, q, seenFn2) {
+  function search(all, q, seenFn2, keep) {
     const f = parse(q);
     const phrase = f.text.join(" ");
     let list = all;
@@ -9123,9 +9352,10 @@
     }
     const rate = (i) => i.rating || 0;
     if (f.text.length) scored.sort((a, b) => b.s - a.s || rate(b.i) - rate(a.i));
-    else if (f.sort === "added") scored.sort((a, b) => (b.i.added || 0) - (a.i.added || 0));
+    else if (keep && !f.sort) {
+    } else if (f.sort === "added") scored.sort((a, b) => (b.i.added || 0) - (a.i.added || 0));
     else scored.sort((a, b) => rate(b.i) - rate(a.i) || (b.i.year || 0) - (a.i.year || 0));
-    return { list: scored.map((x) => x.i), f, dropped, structured: !!(f.kind || f.genres.length || f.from || f.to || f.minRating || f.sort || f.seen != null) };
+    return { list: scored.map((x) => x.i), f, dropped, structured: !!(f.like || f.kind || f.genres.length || f.from || f.to || f.minRating || f.sort || f.seen != null) };
   }
   function didYouMean(all, q) {
     const w = norm5(q);
@@ -9949,12 +10179,14 @@
         const catList = h("div", { class: "cat-list vscroll" }, spinner());
         const grid = h("div", { class: "grid vscroll" });
         const bsortKey = "mc.bsort." + profile.id;
+        let catPool = [];
         const bar2 = filterBar(profile, filt, () => {
           save("mc.filt." + profile.id, filt);
           const id = sel;
           sel = null;
           choose2(id, false);
         }, {
+          pool: () => catPool,
           sort: {
             get: () => load(bsortKey, {})[kind] || "natural",
             set: (m) => {
@@ -10009,6 +10241,7 @@
           grid.appendChild(spinner());
           src.items(kind, id).then((list) => {
             if (my !== token2) return;
+            catPool = list;
             const bmode = load(bsortKey, {})[kind] || "natural";
             list = list.slice().sort((a, b) => b.added - a.added);
             list = applyFilter(bmode === "natural" ? list : sortList(list, bmode), filt, profile);
@@ -10199,6 +10432,12 @@
       const mic = available() ? h("button", { class: "tab icon-only search-mic", f: "search-mic", title: "Buscar por voz", onclick: () => listen2() }, icon("mic")) : null;
       const sugg = h("div", { class: "chips search-sugg" });
       const out = h("div", { class: "search-out vscroll" });
+      const sfilt = load("mc.sfilt." + profile.id, { op: "any", age: 7, anim: profile.kids ? "all" : "no" });
+      let lastList = [];
+      const sbar = filterBar(profile, sfilt, () => {
+        save("mc.sfilt." + profile.id, sfilt);
+        run();
+      }, { pool: () => lastList, kinds: true });
       content.appendChild(h(
         "div",
         { class: "search smart" },
@@ -10206,10 +10445,7 @@
           "div",
           { class: "search-top" },
           h("div", { class: "search-line" + (mic ? " with-mic" : "") }, icon("search", "search-ico"), input, clear2, mic),
-          filterBar(profile, filt, () => {
-            save("mc.filt." + profile.id, filt);
-            run();
-          })
+          sbar
         ),
         sugg,
         out
@@ -10253,7 +10489,7 @@
             "p",
             { class: "muted small search-help" },
             "Puedes escribir el t\xEDtulo (aunque tenga faltas), un actor o actriz, o mezclar: g\xE9nero (comedia, terror, animaci\xF3n\u2026), ",
-            "d\xE9cada o a\xF1o (a\xF1os 80, 2019), \xABpel\xEDculas\xBB o \xABseries\xBB, \xABmejor valoradas\xBB, \xABsin ver\xBB, \xABnuevas\xBB, \xABcl\xE1sicos\xBB.",
+            "d\xE9cada o a\xF1o (a\xF1os 80, 2019), \xABpel\xEDculas\xBB o \xABseries\xBB, \xABmejor valoradas\xBB, \xABsin ver\xBB, \xABnuevas\xBB, \xABcl\xE1sicos\xBB. Y tambi\xE9n \xABparecidas a Batman\xBB o \xABcomedias como Shrek\xBB.",
             available() ? " Tambi\xE9n puedes buscar por voz con el micr\xF3fono \u{1F3A4}." : isLG() ? " Para buscar por voz en la tele LG: entra en la caja de b\xFAsqueda y pulsa el micr\xF3fono del teclado de la tele o del Magic Remote." : ""
           ));
         }, () => {
@@ -10274,7 +10510,12 @@
         }
         if (searchQ !== input.value) return;
         const r = search(all, q, seenFn2);
-        const res = applyFilter(r.list, filt, profile);
+        if (r.f.like) return runLike(all, q, r);
+        const animAsked = r.f.genres.some((g) => /Animación|Anime/.test(g[2]));
+        const fx = animAsked && sfilt.anim === "no" ? Object.assign({}, sfilt, { anim: "all" }) : sfilt;
+        lastList = r.list;
+        const res = applyFilter(r.list, fx, profile);
+        const hiddenAnim = fx.anim === "no" ? applyFilter(r.list, Object.assign({}, fx, { anim: "all" }), profile).length - res.length : 0;
         out.innerHTML = "";
         sugg.innerHTML = "";
         const hq = norm5(q);
@@ -10304,7 +10545,7 @@
               const byKey = {};
               all.forEach((i) => byKey[i.key] = i);
               let theirs = keys.map((k) => byKey[k]).filter((i) => i && src.allowed(i));
-              theirs = applyFilter(search(theirs, r.f.labels.length ? q.replace(new RegExp(r.f.text.map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter(Boolean).join("|") || "^$", "gi"), "") : "", seenFn2).list, filt, profile);
+              theirs = applyFilter(search(theirs, r.f.labels.length ? q.replace(new RegExp(r.f.text.map((w) => w.replace(/[^a-z0-9ñ]/g, "")).filter(Boolean).join("|") || "^$", "gi"), "") : "", seenFn2).list, fx, profile);
               if (!theirs.length) return;
               const none = out.querySelector(".search-none");
               if (none) none.remove();
@@ -10315,12 +10556,13 @@
             });
           }, 300);
         }
+        if (hiddenAnim) out.appendChild(animNote(hiddenAnim));
         if (!res.length) {
           const dym = didYouMean(all.filter(src.allowed), q);
           out.appendChild(h(
             "div",
             { class: "search-none" },
-            h("p", { class: "muted" }, isActive(filt) ? "No hay nada con esta b\xFAsqueda y estos filtros." : "No se encontr\xF3 ning\xFAn t\xEDtulo."),
+            h("p", { class: "muted" }, isActive(fx) ? "No hay nada con esta b\xFAsqueda y estos filtros." : "No se encontr\xF3 ning\xFAn t\xEDtulo."),
             dym ? h("p", null, "\xBFQuisiste decir ", h("button", { class: "chip on", f: "dym", onclick: () => setQ(dym.title) }, dym.title), "?") : null
           ));
           return;
@@ -10332,6 +10574,89 @@
         fillGrid(grid, res.slice(0, 300), openFromSearch, out);
         if (r.dropped && r.dropped.length) out.insertBefore(h("p", { class: "muted small" }, "No se encontr\xF3 \xAB" + r.dropped.join(" ") + "\xBB; se muestran resultados parecidos."), out.firstChild);
       }), 250);
+      function animNote(n) {
+        return h(
+          "p",
+          { class: "muted small anim-note" },
+          (n === 1 ? "Hay 1 de dibujos animados oculta" : "Hay " + n + " de dibujos animados ocultas") + " (filtro \xABSin dibujos\xBB). ",
+          h("button", { class: "chip small", f: "anim-show", onclick: () => {
+            sfilt.anim = "all";
+            save("mc.sfilt." + profile.id, sfilt);
+            sbar.redraw();
+            run();
+          } }, "Mostrarlas tambi\xE9n")
+        );
+      }
+      let likeSel = null;
+      let likeQ = "";
+      function runLike(all, q, r) {
+        return __async(this, null, function* () {
+          const allowed = all.filter(src.allowed);
+          const cands = search(allowed, r.f.like, seenFn2).list.slice(0, 8);
+          out.innerHTML = "";
+          sugg.innerHTML = "";
+          sugg.appendChild(h("span", { class: "muted small understood" }, "Buscando: ", h("b", null, r.f.labels.join(" \xB7 "))));
+          if (!cands.length) {
+            out.appendChild(h("div", { class: "search-none" }, h("p", { class: "muted" }, "No encuentro \xAB" + r.f.like + "\xBB en el servidor para buscar parecidas.")));
+            return;
+          }
+          const words2 = norm5(r.f.like).split(" ");
+          if (likeQ !== q) {
+            likeQ = q;
+            likeSel = null;
+          }
+          let strong = cands.filter((i) => words2.every((w) => norm5(i.title).indexOf(w) >= 0));
+          if (!strong.length) strong = cands.slice(0, 1);
+          const real = strong.filter((i) => !isAnim(i));
+          if (sfilt.anim === "no" && real.length) strong = real;
+          const bases = likeSel ? cands.filter((i) => likeSel.indexOf(i.key) >= 0) : strong.slice(0, 4);
+          const box = h(
+            "div",
+            { class: "chips like-bases" },
+            h("span", { class: "muted small" }, "Seg\xFAn: "),
+            cands.slice(0, 6).map((i) => {
+              const on = bases.indexOf(i) >= 0;
+              return h("button", { class: "chip small" + (on ? " on" : ""), f: "lb-" + i.key, title: on ? "Quitar de la referencia" : "Usar como referencia", onclick: () => {
+                let sel = bases.map((b) => b.key);
+                sel = on ? sel.filter((k) => k !== i.key) : sel.concat(i.key);
+                if (!sel.length) return;
+                likeSel = sel;
+                run();
+                setTimeout(() => {
+                  const t = out.querySelector('[data-fid="lb-' + i.key + '"]');
+                  if (t) focusEl(t);
+                }, 400);
+              } }, on ? icon("check") : null, i.title + (i.year ? " (" + i.year + ")" : ""));
+            })
+          );
+          out.appendChild(box);
+          const wait = spinner("Buscando parecidas\u2026");
+          out.appendChild(wait);
+          let sim;
+          try {
+            sim = yield similarTo(bases, allowed, { limit: 150, server: 40 });
+          } catch (e) {
+            sim = [];
+          }
+          if (searchQ !== input.value) return;
+          wait.remove();
+          const rest = search(sim, q.replace(/\b(parecid[oa]s?|similar(es)?|como|estilo|rollo)\b.*$/i, ""), seenFn2, true).list;
+          const animAsked = r.f.genres.some((g) => /Animación|Anime/.test(g[2])) || bases.length && bases.every(isAnim);
+          const fx = animAsked && sfilt.anim === "no" ? Object.assign({}, sfilt, { anim: "all" }) : sfilt;
+          lastList = rest;
+          const res = applyFilter(rest, fx, profile);
+          const hiddenAnim = fx.anim === "no" ? applyFilter(rest, Object.assign({}, fx, { anim: "all" }), profile).length - res.length : 0;
+          if (hiddenAnim) out.appendChild(animNote(hiddenAnim));
+          if (!res.length) {
+            out.appendChild(h("div", { class: "search-none" }, h("p", { class: "muted" }, "No encuentro parecidas" + (isActive(fx) ? " con estos filtros." : "."))));
+            return;
+          }
+          const grid = h("div", { class: "grid search-grid" });
+          out.appendChild(section("Parecidas a " + bases.map((b) => b.title).join(", ") + " (" + res.length + ")", grid));
+          s.pickAll = () => res;
+          fillGrid(grid, res, openFromSearch, out);
+        });
+      }
       function listen2() {
         const said = h("div", { class: "voice-text" }, "");
         const st3 = h("div", { class: "muted voice-st" }, "Te escucho\u2026 di por ejemplo \xABcomedias de los 90\xBB o \xABPok\xE9mon\xBB");
@@ -10403,7 +10728,7 @@
       "div",
       { class: "card more", f: "more:" + id, onclick: onClick },
       h("div", { class: "poster" }, h("div", { class: "ph" }, icon("plus", "big"), h("span", null, count > 1 ? "Ver las " + count : "Ver m\xE1s"))),
-      h("div", { class: "card-title" }, "Ver m\xE1s")
+      h("div", { class: "card-title" }, count > 1 ? "Ver todas" : "Ver m\xE1s")
     );
   }
   function ListScreen(profile, title, list, onClick, o) {
@@ -10431,7 +10756,10 @@
       render() {
         grid = h("div", { class: "grid vscroll" });
         count = h("span", { class: "muted small" });
-        const bar2 = filterBar(profile, state2, refresh, o.sort === null ? {} : {
+        const mixed = list.some((i) => i.kind === "movie") && list.some((i) => i.kind === "series");
+        const bar2 = filterBar(profile, state2, refresh, o.sort === null ? { pool: () => list, kinds: mixed } : {
+          pool: () => list,
+          kinds: mixed,
           sort: { get: () => mode2, set: (m) => {
             mode2 = m;
             if (o.onSort) o.onSort(m);
