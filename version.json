@@ -1,8 +1,8 @@
 {
-  "web": 1796736090,
-  "android": 23,
+  "web": 1796754802,
+  "android": 24,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "App para iPhone y iPad: la misma Mi Cine, con vídeo en formatos de Apple, AirPlay e imagen en pequeño",
-  "date": "2026-12-08T13:21:30.000Z"
+  "notes": "«Saltar intro» se elige con el mando: sale ya marcado y OK lo pulsa; ◀ lo deja y ▶ vuelve a él sin adelantar (app de Android 24)",
+  "date": "2026-12-08T18:33:22.000Z"
 }
