@@ -1,8 +1,8 @@
 {
-  "web": 1796726456,
-  "android": 22,
+  "web": 1796729530,
+  "android": 23,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El buscador aprende lo que le gusta a cada perfil: botones Me gusta / No es para mí, favoritos y lo que termina de ver; enseña «Como …» en las más parecidas",
-  "date": "2026-12-08T10:40:56.000Z"
+  "notes": "La calidad y el sonido que cambias en una película valen solo para esa película; la clave de TMDB ahora también afina los tipos de comedia (app de Android 23)",
+  "date": "2026-12-08T11:32:10.000Z"
 }
