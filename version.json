@@ -1,8 +1,8 @@
 {
-  "web": 1796755149,
+  "web": 1796755850,
   "android": 24,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El audio en castellano se reconoce mejor: una pista latina sin título ya no sale como «Español (España)»",
-  "date": "2026-12-08T18:39:09.000Z"
+  "notes": "En el inicio cada carátula dice si es película o serie y las carátulas cargan antes; en los perfiles de niños se entra al momento y las edades se revisan en segundo plano",
+  "date": "2026-12-08T18:50:50.000Z"
 }
