@@ -1,8 +1,8 @@
 {
-  "web": 1796717393,
-  "android": 21,
+  "web": 1796718410,
+  "android": 22,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En el buscador, las películas y las series salen separadas; en Android, el OK del mando y tocar la pantalla pausan la película",
-  "date": "2026-12-08T08:09:53.000Z"
+  "notes": "Las sagas salen completas (los Minions con Gru, aunque la colección se llame distinto), la app carga mucho más rápido y la calidad automática ya no se queda baja para siempre",
+  "date": "2026-12-08T08:26:50.000Z"
 }
