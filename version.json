@@ -1,8 +1,8 @@
 {
-  "web": 1796718410,
+  "web": 1796718680,
   "android": 22,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Las sagas salen completas (los Minions con Gru, aunque la colección se llame distinto), la app carga mucho más rápido y la calidad automática ya no se queda baja para siempre",
-  "date": "2026-12-08T08:26:50.000Z"
+  "notes": "Las sagas se ordenan de la más antigua a la más nueva y se buscan carátulas de respaldo para las películas y series que no la tienen",
+  "date": "2026-12-08T08:31:20.000Z"
 }
