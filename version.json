@@ -1,8 +1,8 @@
 {
-  "web": 1796717051,
-  "android": 20,
+  "web": 1796717393,
+  "android": 21,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Filtros nuevos (género combinable, década, nota, visto, dibujos), buscar «parecidas a…», los dibujos se marcan y se ocultan al buscar en adultos, y «Ver todas» al final de las filas de la ficha",
-  "date": "2026-12-08T08:04:11.000Z"
+  "notes": "En el buscador, las películas y las series salen separadas; en Android, el OK del mando y tocar la pantalla pausan la película",
+  "date": "2026-12-08T08:09:53.000Z"
 }

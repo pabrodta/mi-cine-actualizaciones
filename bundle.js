@@ -926,7 +926,7 @@
   // src/log.js
   var KEY2 = "mc.log";
   var MAX = 150;
-  var version = true ? 1796680919 : 0;
+  var version = true ? 1796717051 : 0;
   var uploader = null;
   var upT = null;
   var where = () => "";
@@ -4150,7 +4150,7 @@
   var KEY4 = "mc.upd";
   var LAST = "mc.upd.last";
   var CHECK_EVERY = 3600 * 1e3;
-  var built = true ? 1796680919 : 0;
+  var built = true ? 1796717051 : 0;
   function webVersion() {
     return window.MICINE_RUNNING_WEB || built || 0;
   }
@@ -10567,13 +10567,69 @@
           ));
           return;
         }
-        const title = (r.structured && !r.f.text.length ? r.f.labels.join(" \xB7 ") : "Resultados") + " (" + res.length + ")";
-        const grid = h("div", { class: "grid search-grid" });
-        out.appendChild(section(title, grid));
         s.pickAll = () => res.slice(0, 300);
-        fillGrid(grid, res.slice(0, 300), openFromSearch, out);
+        showResults(res.slice(0, 300), r.structured && !r.f.text.length ? r.f.labels.join(" \xB7 ") : "");
         if (r.dropped && r.dropped.length) out.insertBefore(h("p", { class: "muted small" }, "No se encontr\xF3 \xAB" + r.dropped.join(" ") + "\xBB; se muestran resultados parecidos."), out.firstChild);
       }), 250);
+      let kindSel = "all";
+      let kindQ = "";
+      function showResults(res, label2) {
+        if (kindQ !== input.value) {
+          kindQ = input.value;
+          kindSel = "all";
+        }
+        const box = h("div", { class: "search-results" });
+        out.appendChild(box);
+        const by = { movie: res.filter((i) => i.kind === "movie"), series: res.filter((i) => i.kind === "series") };
+        const name = { movie: "Pel\xEDculas", series: "Series" };
+        const head = (t) => (label2 ? label2 + " \xB7 " : "") + t;
+        const draw = (fid) => {
+          box.innerHTML = "";
+          if (!by.movie.length || !by.series.length) {
+            const k = by.movie.length ? "movie" : "series";
+            const g = h("div", { class: "grid search-grid" });
+            box.appendChild(section(head(name[k]) + " (" + res.length + ")", g));
+            fillGrid(g, res, openFromSearch, out);
+            return;
+          }
+          const tab2 = (k, t, n) => h(
+            "button",
+            { class: "chip kind-tab" + (kindSel === k ? " on" : ""), f: "kt-" + k, onclick: () => {
+              kindSel = k;
+              draw("kt-" + k);
+            } },
+            t,
+            h("span", { class: "chip-n" }, String(n))
+          );
+          box.appendChild(h("div", { class: "chips kind-tabs" }, tab2("all", "Todo", res.length), tab2("movie", "Pel\xEDculas", by.movie.length), tab2("series", "Series", by.series.length)));
+          if (kindSel !== "all") {
+            const g = h("div", { class: "grid search-grid" });
+            box.appendChild(section(head(name[kindSel]) + " (" + by[kindSel].length + ")", g));
+            fillGrid(g, by[kindSel], openFromSearch, out);
+          } else {
+            const order = res[0].kind === "series" ? ["series", "movie"] : ["movie", "series"];
+            const peek2 = document.documentElement.classList.contains("touch") ? 8 : 15;
+            order.forEach((k) => {
+              const g = h("div", { class: "grid search-grid" });
+              box.appendChild(section(head(name[k]) + " (" + by[k].length + ")", g));
+              fillGrid(g, by[k].slice(0, peek2), openFromSearch, out);
+              if (by[k].length > peek2) {
+                const inner = g.querySelector(".grid-inner") || g;
+                inner.appendChild(moreCard("kind-" + k, by[k].length, () => {
+                  kindSel = k;
+                  draw("kt-" + k);
+                  out.scrollTop = 0;
+                }));
+              }
+            });
+          }
+          if (fid) {
+            const t = box.querySelector('[data-fid="' + fid + '"]');
+            if (t) focusEl(t);
+          }
+        };
+        draw();
+      }
       function animNote(n) {
         return h(
           "p",
@@ -10651,10 +10707,8 @@
             out.appendChild(h("div", { class: "search-none" }, h("p", { class: "muted" }, "No encuentro parecidas" + (isActive(fx) ? " con estos filtros." : "."))));
             return;
           }
-          const grid = h("div", { class: "grid search-grid" });
-          out.appendChild(section("Parecidas a " + bases.map((b) => b.title).join(", ") + " (" + res.length + ")", grid));
           s.pickAll = () => res;
-          fillGrid(grid, res, openFromSearch, out);
+          showResults(res, "Parecidas a " + bases.map((b) => b.title).join(", "));
         });
       }
       function listen2() {

@@ -1156,3 +1156,6 @@ html.touch .filters-modal .fm-btns { position: sticky; bottom: -1.8rem; margin: 
   background: rgba(7, 13, 20, .78); color: #FDE68A; border: 1px solid rgba(253, 230, 138, .35); pointer-events: none; }
 body.kids .anim-badge { display: none; }
 .search-input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+/* Buscador: pestañas Todo · Películas · Series */
+.kind-tabs { margin: .4rem 0 .2rem; }
+.kind-tab.on .chip-n { opacity: .85; }
