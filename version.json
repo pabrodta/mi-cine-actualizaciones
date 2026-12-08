@@ -1,8 +1,8 @@
 {
-  "web": 1796718940,
+  "web": 1796720483,
   "android": 22,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Al abrir la app, si hay una versión nueva se pone sola sin preguntar (y la app de Android nueva se ofrece directamente)",
-  "date": "2026-12-08T08:35:40.000Z"
+  "notes": "Buscar por país: «comedia española», «pelis coreanas»… y filtro de país en los catálogos",
+  "date": "2026-12-08T09:01:23.000Z"
 }
