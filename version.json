@@ -1,8 +1,8 @@
 {
-  "web": 1796754802,
+  "web": 1796755149,
   "android": 24,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "«Saltar intro» se elige con el mando: sale ya marcado y OK lo pulsa; ◀ lo deja y ▶ vuelve a él sin adelantar (app de Android 24)",
-  "date": "2026-12-08T18:33:22.000Z"
+  "notes": "El audio en castellano se reconoce mejor: una pista latina sin título ya no sale como «Español (España)»",
+  "date": "2026-12-08T18:39:09.000Z"
 }
