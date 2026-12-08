@@ -1,8 +1,8 @@
 {
-  "web": 1796763802,
-  "android": 24,
+  "web": 1796764178,
+  "android": 25,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En la ficha de cada película se ve el audio y se puede marcar si el español es de España o latino (también se deduce del nombre del archivo)",
-  "date": "2026-12-08T21:03:22.000Z"
+  "notes": "Al tocar la pantalla o pulsar OK mientras se ve la película, la primera vez solo salen los controles (para rebobinar sin pausar) y la segunda pausa",
+  "date": "2026-12-08T21:09:38.000Z"
 }
