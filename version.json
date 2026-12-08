@@ -1,8 +1,8 @@
 {
-  "web": 1796724268,
+  "web": 1796725907,
   "android": 22,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El buscador contrasta géneros y países con Wikidata para encontrar mejor comedias españolas y similares",
-  "date": "2026-12-08T10:04:28.000Z"
+  "notes": "Buscador y filtros más listos: tipos de comedia (para reír, románticas, familiares…), dudosas aparte, corregir géneros desde la ficha y resultados según tus gustos",
+  "date": "2026-12-08T10:31:47.000Z"
 }
