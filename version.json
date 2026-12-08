@@ -1,8 +1,8 @@
 {
-  "web": 1796755850,
+  "web": 1796760690,
   "android": 24,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En el inicio cada carátula dice si es película o serie y las carátulas cargan antes; en los perfiles de niños se entra al momento y las edades se revisan en segundo plano",
-  "date": "2026-12-08T18:50:50.000Z"
+  "notes": "Si una película está repetida en el servidor (o tiene varias versiones), se pone la que tenga el audio en castellano de España",
+  "date": "2026-12-08T20:11:30.000Z"
 }
