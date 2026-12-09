@@ -1,8 +1,8 @@
 {
-  "web": 1796843018,
-  "android": 28,
+  "web": 1796844186,
+  "android": 29,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Las etiquetas Película, Serie y Dibujos van debajo de la carátula y se leen mejor; los niños vuelven a tener el botón de actualizaciones arriba",
-  "date": "2026-12-09T19:03:38.000Z"
+  "notes": "Ver lo descargado en la tele sin internet: el móvil se la pasa a las teles con Mi Cine («Recibir del móvil») o a otras teles por DLNA",
+  "date": "2026-12-09T19:23:06.000Z"
 }
