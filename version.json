@@ -1,8 +1,8 @@
 {
-  "web": 1796848333,
+  "web": 1796848606,
   "android": 32,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Quitado el acceso a otras apps del aparato",
-  "date": "2026-12-09T20:32:13.000Z"
+  "notes": "En el móvil la barra de arriba cabe en una línea (el perfil ya no baja) y en las tarjetas solo sale el año, o «Nuevo» si se acaba de estrenar",
+  "date": "2026-12-09T20:36:46.000Z"
 }
