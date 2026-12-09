@@ -1,8 +1,8 @@
 {
-  "web": 1796764178,
+  "web": 1796800919,
   "android": 25,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Al tocar la pantalla o pulsar OK mientras se ve la película, la primera vez solo salen los controles (para rebobinar sin pausar) y la segunda pausa",
-  "date": "2026-12-08T21:09:38.000Z"
+  "notes": "En la ficha, debajo del reparto, salen las voces del doblaje de España (sacadas de la Wikipedia en español)",
+  "date": "2026-12-09T07:21:59.000Z"
 }
