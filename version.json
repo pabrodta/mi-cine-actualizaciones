@@ -1,8 +1,8 @@
 {
-  "web": 1796853306,
-  "android": 32,
+  "web": 1796854468,
+  "android": 33,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "La pestaña elegida de los niños se ve limpia en el móvil, la etiqueta Película tiene color y el año se ve más",
-  "date": "2026-12-09T21:55:06.000Z"
+  "notes": "Descargar varias películas a la vez desde «Elegir varias», arreglado que la app se cerrara en algunos botones de las descargas y fuera los morados",
+  "date": "2026-12-09T22:14:28.000Z"
 }
