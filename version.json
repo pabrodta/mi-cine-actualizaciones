@@ -1,8 +1,8 @@
 {
-  "web": 1796847910,
-  "android": 31,
+  "web": 1796848333,
+  "android": 32,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Puedes abrir otras apps del aparato (por ejemplo la del fútbol) desde Mi Cine en Android: el administrador las elige en Ajustes y salen arriba en los perfiles de adultos que quiera",
-  "date": "2026-12-09T20:25:10.000Z"
+  "notes": "Quitado el acceso a otras apps del aparato",
+  "date": "2026-12-09T20:32:13.000Z"
 }
