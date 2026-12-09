@@ -1,8 +1,8 @@
 {
-  "web": 1796842522,
+  "web": 1796843018,
   "android": 28,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En los niños, lo nuevo se pone una sola vez al terminar de revisar todo, cuando nadie está tocando la pantalla",
-  "date": "2026-12-09T18:55:22.000Z"
+  "notes": "Las etiquetas Película, Serie y Dibujos van debajo de la carátula y se leen mejor; los niños vuelven a tener el botón de actualizaciones arriba",
+  "date": "2026-12-09T19:03:38.000Z"
 }
