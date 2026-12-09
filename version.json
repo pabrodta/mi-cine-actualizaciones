@@ -1,1 +1,8 @@
-{"web": 1796845950, "android": 30, "minAndroid": 2, "apk": "MiCine.apk", "notes": "Con internet también puedes enviar una película o serie a teles sin Mi Cine (DLNA) desde «En la tele» en el móvil Android. Y se guarda mejor por dónde vas: aunque cierres la app sin salir del vídeo, al volver aparece en Seguir viendo en el punto exacto", "date": "2026-12-09T19:52:30.000Z"}
+{
+  "web": 1796847910,
+  "android": 31,
+  "minAndroid": 2,
+  "apk": "MiCine.apk",
+  "notes": "Puedes abrir otras apps del aparato (por ejemplo la del fútbol) desde Mi Cine en Android: el administrador las elige en Ajustes y salen arriba en los perfiles de adultos que quiera",
+  "date": "2026-12-09T20:25:10.000Z"
+}
