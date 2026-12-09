@@ -1,8 +1,8 @@
 {
-  "web": 1796848606,
+  "web": 1796848899,
   "android": 32,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En el móvil la barra de arriba cabe en una línea (el perfil ya no baja) y en las tarjetas solo sale el año, o «Nuevo» si se acaba de estrenar",
-  "date": "2026-12-09T20:36:46.000Z"
+  "notes": "En el móvil y la tableta, para elegir varias basta con mantener pulsada una carátula (ya no hace falta el botón)",
+  "date": "2026-12-09T20:41:39.000Z"
 }
