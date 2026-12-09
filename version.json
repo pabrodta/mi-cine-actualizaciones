@@ -1,8 +1,8 @@
 {
-  "web": 1796831332,
-  "android": 27,
+  "web": 1796832286,
+  "android": 28,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Aparatos vinculados más claros (agrupados por dueño), los perfiles se pueden ordenar en cada casa, y en Android se puede guardar por delante para ver sin conexión",
-  "date": "2026-12-09T15:48:52.000Z"
+  "notes": "Descargas para ver sin conexión en Android (avión, AVE…): eliges película o episodios, te dice lo que pesa y si cabe, la reduce al mínimo, solo con wifi y se borra al terminar de verla",
+  "date": "2026-12-09T16:04:46.000Z"
 }
