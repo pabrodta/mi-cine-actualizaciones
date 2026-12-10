@@ -1,8 +1,8 @@
 {
-  "web": 1796945823,
+  "web": 1796945933,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Lo que marcas como «No me gusta» ya no sale en recomendaciones ni en las demás filas del inicio (sí en tus listas)",
-  "date": "2026-12-10T23:37:03.000Z"
+  "notes": "Si te gusta una película de una saga, te gusta la saga: las que te faltan salen primero en Recomendado y el buscador lo tiene en cuenta",
+  "date": "2026-12-10T23:38:53.000Z"
 }
