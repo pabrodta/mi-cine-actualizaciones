@@ -1,8 +1,8 @@
 {
-  "web": 1796923306,
-  "android": 33,
+  "web": 1796941461,
+  "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Nuevo botón «Con Esther» en la ficha y al elegir varias: Juntos recomienda según lo que veis juntos",
-  "date": "2026-12-10T17:21:46.000Z"
+  "notes": "Arreglado que a veces volviera la versión antigua (con la ficha vieja) al cerrar la app nada más abrirla",
+  "date": "2026-12-10T22:24:21.000Z"
 }
