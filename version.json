@@ -1,8 +1,8 @@
 {
-  "web": 1796907906,
+  "web": 1796908112,
   "android": 33,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "«Me gusta» y «No es para mí» se quedan marcados en la ficha (verde o rojo, y se quitan pulsando otra vez) y las carátulas llevan el pulgar",
-  "date": "2026-12-10T13:05:06.000Z"
+  "notes": "La ficha más ordenada: el botón de ver grande, por dónde vas y una fila de iconos con su nombre (tele, vista, me gusta, no me gusta, favoritos, listas, descargar)",
+  "date": "2026-12-10T13:08:32.000Z"
 }
