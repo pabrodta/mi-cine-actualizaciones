@@ -1,8 +1,8 @@
 {
-  "web": 1796941461,
+  "web": 1796943540,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Arreglado que a veces volviera la versión antigua (con la ficha vieja) al cerrar la app nada más abrirla",
-  "date": "2026-12-10T22:24:21.000Z"
+  "notes": "Lista compartida «Para ver juntos»: sale en Juntos y en el perfil de los dos; las listas de cada uno siguen siendo solo suyas",
+  "date": "2026-12-10T22:59:00.000Z"
 }
