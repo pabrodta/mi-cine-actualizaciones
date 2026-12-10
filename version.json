@@ -1,8 +1,8 @@
 {
-  "web": 1796943540,
+  "web": 1796943747,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Lista compartida «Para ver juntos»: sale en Juntos y en el perfil de los dos; las listas de cada uno siguen siendo solo suyas",
-  "date": "2026-12-10T22:59:00.000Z"
+  "notes": "Listas de varios perfiles: al crear una lista eliges para quién es, y nuevo «Editar listas» para cambiar nombre, perfiles o borrarlas",
+  "date": "2026-12-10T23:02:27.000Z"
 }
