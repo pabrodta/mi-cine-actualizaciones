@@ -1,8 +1,8 @@
 {
-  "web": 1796943747,
+  "web": 1796944000,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Listas de varios perfiles: al crear una lista eliges para quién es, y nuevo «Editar listas» para cambiar nombre, perfiles o borrarlas",
-  "date": "2026-12-10T23:02:27.000Z"
+  "notes": "Películas de Navidad: fuera las de acción o terror que solo tienen una escena navideña, y desde la ficha (Géneros → Corregir) se puede quitar o poner una",
+  "date": "2026-12-10T23:06:40.000Z"
 }
