@@ -1,8 +1,8 @@
 {
-  "web": 1796907738,
+  "web": 1796907808,
   "android": 33,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Nueva sección «Ya vistas» en Mis listas con todo lo visto, y aviso de las sagas a medias para marcarlas enteras de una vez",
-  "date": "2026-12-10T13:02:18.000Z"
+  "notes": "Al marcar varias como vistas puedes decir si te gustaron o no, y en «Ya vistas» se ve con un pulgar",
+  "date": "2026-12-10T13:03:28.000Z"
 }
