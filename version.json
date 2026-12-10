@@ -1,8 +1,8 @@
 {
-  "web": 1796945386,
+  "web": 1796945823,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Películas de Navidad sin las ya vistas ni las empezadas; lo que empiezas se quita de todas las listas menos Favoritos, y se marca como vista también al llegar a los créditos",
-  "date": "2026-12-10T23:29:46.000Z"
+  "notes": "Lo que marcas como «No me gusta» ya no sale en recomendaciones ni en las demás filas del inicio (sí en tus listas)",
+  "date": "2026-12-10T23:37:03.000Z"
 }
