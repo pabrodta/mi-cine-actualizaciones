@@ -1,8 +1,8 @@
 {
-  "web": 1796945181,
+  "web": 1796945386,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Lo que empiezas a ver se quita solo de las listas de «para ver» (se puede elegir en Editar listas)",
-  "date": "2026-12-10T23:26:21.000Z"
+  "notes": "Películas de Navidad sin las ya vistas ni las empezadas; lo que empiezas se quita de todas las listas menos Favoritos, y se marca como vista también al llegar a los créditos",
+  "date": "2026-12-10T23:29:46.000Z"
 }
