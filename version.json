@@ -1,8 +1,8 @@
 {
-  "web": 1796945077,
+  "web": 1796945181,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Lo que ya estás viendo sale solo en «Seguir viendo», no repetido en las filas de tus listas",
-  "date": "2026-12-10T23:24:37.000Z"
+  "notes": "Lo que empiezas a ver se quita solo de las listas de «para ver» (se puede elegir en Editar listas)",
+  "date": "2026-12-10T23:26:21.000Z"
 }
