@@ -1,8 +1,8 @@
 {
-  "web": 1796947608,
+  "web": 1796947773,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Selección múltiple: nuevo botón «Para ver» para guardar varias películas y series de una vez",
-  "date": "2026-12-11T00:06:48.000Z"
+  "notes": "Fichas: botones en nuevo orden (Para ver, Listas, Vista, Me gusta…) y se pueden ordenar en «Ordenar el inicio y la ficha»",
+  "date": "2026-12-11T00:09:33.000Z"
 }
