@@ -1,8 +1,8 @@
 {
-  "web": 1796947421,
+  "web": 1796947538,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Nuevo botón «Para ver» en las fichas: guarda la película o la serie en tu lista para ver de un toque. Estrenos ya no muestra lo guardado",
-  "date": "2026-12-11T00:03:41.000Z"
+  "notes": "Botón «Para ver» con icono de marcador: usa tus listas de películas y series para ver, sin crear otras",
+  "date": "2026-12-11T00:05:38.000Z"
 }
