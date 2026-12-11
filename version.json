@@ -1,8 +1,8 @@
 {
-  "web": 1796973164,
+  "web": 1796973935,
   "android": 35,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Arreglado que la app se cerrara al descargar una película y al cambiar de opción en Descargas",
-  "date": "2026-12-11T07:12:44.000Z"
+  "notes": "El botón «Salir» de elegir varias ahora se ve bien: rojo con letra blanca",
+  "date": "2026-12-11T07:25:35.000Z"
 }
