@@ -1,8 +1,8 @@
 {
-  "web": 1796947207,
+  "web": 1796947421,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Lo que guardas en una lista para ver deja de salir en Recomendado, Navidad, Nostalgia y demás filas para descubrir",
-  "date": "2026-12-11T00:00:07.000Z"
+  "notes": "Nuevo botón «Para ver» en las fichas: guarda la película o la serie en tu lista para ver de un toque. Estrenos ya no muestra lo guardado",
+  "date": "2026-12-11T00:03:41.000Z"
 }
