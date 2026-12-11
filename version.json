@@ -1,8 +1,8 @@
 {
-  "web": 1796947773,
+  "web": 1796948158,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Fichas: botones en nuevo orden (Para ver, Listas, Vista, Me gusta…) y se pueden ordenar en «Ordenar el inicio y la ficha»",
-  "date": "2026-12-11T00:09:33.000Z"
+  "notes": "Fichas: mantén pulsado un botón (Para ver, Listas, Vista…) para ordenarlos arrastrando",
+  "date": "2026-12-11T00:15:58.000Z"
 }
