@@ -1,8 +1,8 @@
 {
-  "web": 1796976699,
+  "web": 1796976955,
   "android": 35,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El buscador entiende los números en cifra o en letra: «3 bodas de más» encuentra «Tres bodas de más»",
-  "date": "2026-12-11T08:11:39.000Z"
+  "notes": "Las sagas ya no mezclan películas de colecciones hechas a mano (como Toc Toc) y no se recomiendan otra vez las ya vistas si están dos veces en el servidor",
+  "date": "2026-12-11T08:15:55.000Z"
 }
