@@ -1,8 +1,8 @@
 {
-  "web": 1796969513,
+  "web": 1796972623,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Ficha: imagen grande arriba también en series sin fondo (miniatura o primer capítulo) y sin hueco encima de los botones",
-  "date": "2026-12-11T06:11:53.000Z"
+  "notes": "Arreglada la ficha de lo que ya se ha empezado a ver: Continuar a todo el ancho y ↺ para verla desde el principio",
+  "date": "2026-12-11T07:03:43.000Z"
 }
