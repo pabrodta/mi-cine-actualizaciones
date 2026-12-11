@@ -1,8 +1,8 @@
 {
-  "web": 1796947538,
+  "web": 1796947608,
   "android": 34,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Botón «Para ver» con icono de marcador: usa tus listas de películas y series para ver, sin crear otras",
-  "date": "2026-12-11T00:05:38.000Z"
+  "notes": "Selección múltiple: nuevo botón «Para ver» para guardar varias películas y series de una vez",
+  "date": "2026-12-11T00:06:48.000Z"
 }
