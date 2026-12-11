@@ -1,8 +1,8 @@
 {
-  "web": 1796973935,
+  "web": 1796976699,
   "android": 35,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El botón «Salir» de elegir varias ahora se ve bien: rojo con letra blanca",
-  "date": "2026-12-11T07:25:35.000Z"
+  "notes": "El buscador entiende los números en cifra o en letra: «3 bodas de más» encuentra «Tres bodas de más»",
+  "date": "2026-12-11T08:11:39.000Z"
 }
