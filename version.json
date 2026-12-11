@@ -1,8 +1,8 @@
 {
-  "web": 1797021841,
-  "android": 35,
+  "web": 1797022090,
+  "android": 36,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Lo descargado guarda por dónde te quedaste (aunque el reproductor no sepa la duración) y en Descargas pone dónde la dejaste, con «Seguir»",
-  "date": "2026-12-11T20:44:01.000Z"
+  "notes": "Por dónde vas se guarda al segundo al salir del reproductor, también si Android cierra la app mientras ves algo",
+  "date": "2026-12-11T20:48:10.000Z"
 }
