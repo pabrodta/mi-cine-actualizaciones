@@ -1,8 +1,8 @@
 {
-  "web": 1797062691,
-  "android": 37,
+  "web": 1797066151,
+  "android": 38,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Arreglado que en la tablet no se oyera nada con cascos Bluetooth: en móviles y tabletas el sonido 5.1 se pasa a estéreo",
-  "date": "2026-12-12T08:04:51.000Z"
+  "notes": "Arreglado que en algunas tabletas no se oyera nada: si el aparato no puede con el sonido de la película, se pide convertido (y en Ajustes se puede elegir «Siempre convertido»)",
+  "date": "2026-12-12T09:02:31.000Z"
 }
