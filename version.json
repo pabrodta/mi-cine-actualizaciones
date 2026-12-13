@@ -1,8 +1,8 @@
 {
-  "web": 1797202806,
-  "android": 39,
+  "web": 1797203049,
+  "android": 40,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Aviso de 4K, HDR, Dolby Vision y Atmos al empezar una película; búsquedas «4k», «hdr» y «atmos»",
-  "date": "2026-12-13T23:00:06.000Z"
+  "notes": "Siguiente episodio o película: botón pequeño que pasa solo tras unos segundos y que ya se puede usar con el mando",
+  "date": "2026-12-13T23:04:09.000Z"
 }
