@@ -1,8 +1,8 @@
 {
-  "web": 1797066151,
+  "web": 1797168205,
   "android": 38,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Arreglado que en algunas tabletas no se oyera nada: si el aparato no puede con el sonido de la película, se pide convertido (y en Ajustes se puede elegir «Siempre convertido»)",
-  "date": "2026-12-12T09:02:31.000Z"
+  "notes": "Arreglado que en algunas películas (como la de la Patrulla Canina) la ficha se quedara «revisando la edad» sin enseñar los niños ni dejar guardarla en listas",
+  "date": "2026-12-13T13:23:25.000Z"
 }
