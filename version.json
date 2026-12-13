@@ -1,8 +1,8 @@
 {
-  "web": 1797168205,
+  "web": 1797169177,
   "android": 38,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Arreglado que en algunas películas (como la de la Patrulla Canina) la ficha se quedara «revisando la edad» sin enseñar los niños ni dejar guardarla en listas",
-  "date": "2026-12-13T13:23:25.000Z"
+  "notes": "Tele: el buscador ya no abre el teclado al pasar por él y Atrás lleva a la barra de elegir varias",
+  "date": "2026-12-13T13:39:37.000Z"
 }
