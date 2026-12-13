@@ -1,8 +1,8 @@
 {
-  "web": 1797187715,
-  "android": 38,
+  "web": 1797202806,
+  "android": 39,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Menú lateral: ya baja hasta el final con el mando; mostrar u ocultar categorías, solo en «Ordenar el inicio»",
-  "date": "2026-12-13T18:48:35.000Z"
+  "notes": "Aviso de 4K, HDR, Dolby Vision y Atmos al empezar una película; búsquedas «4k», «hdr» y «atmos»",
+  "date": "2026-12-13T23:00:06.000Z"
 }
