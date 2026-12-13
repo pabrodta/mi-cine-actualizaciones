@@ -1,8 +1,8 @@
 {
-  "web": 1797169177,
+  "web": 1797171720,
   "android": 38,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Tele: el buscador ya no abre el teclado al pasar por él y Atrás lleva a la barra de elegir varias",
-  "date": "2026-12-13T13:39:37.000Z"
+  "notes": "Navegación con el mando más rápida: Atrás siempre lleva arriba, luego al Inicio y luego a los perfiles",
+  "date": "2026-12-13T14:22:00.000Z"
 }
