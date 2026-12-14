@@ -1,8 +1,8 @@
 {
-  "web": 1797279391,
+  "web": 1797279905,
   "android": 40,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Fichas equivocadas: la app las corrige sola cuando está segura y, si Emby no deja, guarda la corrección para toda la familia",
-  "date": "2026-12-14T20:16:31.000Z"
+  "notes": "Fichas corregidas: reparto, dirección y parecidas sacados de internet; revisión completa una vez y luego solo lo nuevo",
+  "date": "2026-12-14T20:25:05.000Z"
 }
