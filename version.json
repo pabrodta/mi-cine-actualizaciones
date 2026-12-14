@@ -1,8 +1,8 @@
 {
-  "web": 1797282087,
-  "android": 40,
+  "web": 1797282726,
+  "android": 41,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Fichas corregidas: sin imágenes de la otra película y sin saga equivocada",
-  "date": "2026-12-14T21:01:27.000Z"
+  "notes": "Ventana pequeña en móviles y tabletas: el vídeo sigue mientras usas otras apps o con la pantalla partida",
+  "date": "2026-12-14T21:12:06.000Z"
 }
