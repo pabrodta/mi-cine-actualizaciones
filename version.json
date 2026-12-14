@@ -1,8 +1,8 @@
 {
-  "web": 1797282726,
+  "web": 1797283033,
   "android": 41,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Ventana pequeña en móviles y tabletas: el vídeo sigue mientras usas otras apps o con la pantalla partida",
-  "date": "2026-12-14T21:12:06.000Z"
+  "notes": "Fichas corregidas también en Seguir viendo, descargas, listas y el resto del inicio",
+  "date": "2026-12-14T21:17:13.000Z"
 }
