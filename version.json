@@ -1,8 +1,8 @@
 {
-  "web": 1797283033,
-  "android": 41,
+  "web": 1797521403,
+  "android": 42,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Fichas corregidas también en Seguir viendo, descargas, listas y el resto del inicio",
-  "date": "2026-12-14T21:17:13.000Z"
+  "notes": "Menos batería: la pantalla del móvil ya se apaga sola, en pausa también, y sin conexiones en segundo plano",
+  "date": "2026-12-17T15:30:03.000Z"
 }
