@@ -1,8 +1,8 @@
 {
-  "web": 1797524495,
-  "android": 44,
+  "web": 1797533195,
+  "android": 45,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Reproductor en el móvil: dos toques pausan o siguen, un toque enseña los controles",
-  "date": "2026-12-17T16:21:35.000Z"
+  "notes": "Reproductor en el móvil: los botones de abajo ya no quedan tapados por la barra de Android",
+  "date": "2026-12-17T18:46:35.000Z"
 }
