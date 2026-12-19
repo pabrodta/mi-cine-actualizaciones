@@ -1,8 +1,8 @@
 {
-  "web": 1797669976,
+  "web": 1797671234,
   "android": 46,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Teles LG: el inicio va fluido y las carátulas salen (antes iba a tirones, sobre todo en los perfiles de niños)",
-  "date": "2026-12-19T08:46:16.000Z"
+  "notes": "Teles LG: entrar en un perfil cuesta mucho menos y las filas de categorías ya se cargan al bajar",
+  "date": "2026-12-19T09:07:14.000Z"
 }
