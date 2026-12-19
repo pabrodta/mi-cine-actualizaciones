@@ -1,8 +1,8 @@
 {
-  "web": 1797671234,
+  "web": 1797693202,
   "android": 46,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Teles LG: entrar en un perfil cuesta mucho menos y las filas de categorías ya se cargan al bajar",
-  "date": "2026-12-19T09:07:14.000Z"
+  "notes": "Aparatos: la casa elegida para un aparato ya se guarda (antes volvía a la casa de antes al abrir la app) y al vincular salen las casas recién creadas",
+  "date": "2026-12-19T15:13:22.000Z"
 }
