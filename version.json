@@ -1,8 +1,8 @@
 {
-  "web": 1798044862,
+  "web": 1798047907,
   "android": 46,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Teles LG: arreglado el atasco al entrar en un perfil, que dejaba la pantalla y el mando bloqueados; todos los aparatos abren los perfiles más rápido",
-  "date": "2026-12-23T16:54:22.000Z"
+  "notes": "Las carátulas ya no esperan a que cargue todo el catálogo: salen enseguida al entrar en un perfil, y si una biblioteca del servidor falla se reintenta solo esa",
+  "date": "2026-12-23T17:45:07.000Z"
 }
