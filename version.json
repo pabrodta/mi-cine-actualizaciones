@@ -1,8 +1,8 @@
 {
-  "web": 1798049327,
+  "web": 1798050996,
   "android": 46,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En las teles, el inicio se dibuja fila a fila para que el mando responda mientras carga, y mantener pulsado OK al poner el PIN ya no lo dibuja varias veces",
-  "date": "2026-12-23T18:08:47.000Z"
+  "notes": "En las teles, el catálogo se queda guardado y la próxima vez el inicio sale mucho antes; y ya no se transparenta el título debajo de las carátulas vistas",
+  "date": "2026-12-23T18:36:36.000Z"
 }
