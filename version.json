@@ -1,8 +1,8 @@
 {
-  "web": 1798050996,
-  "android": 46,
+  "web": 1798051726,
+  "android": 47,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En las teles, el catálogo se queda guardado y la próxima vez el inicio sale mucho antes; y ya no se transparenta el título debajo de las carátulas vistas",
-  "date": "2026-12-23T18:36:36.000Z"
+  "notes": "Lo que ves sin conexión ya se junta con lo demás al volver a tener internet, y las descargas que se cortan siguen solas por donde iban",
+  "date": "2026-12-23T18:48:46.000Z"
 }
