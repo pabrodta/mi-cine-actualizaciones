@@ -1,8 +1,8 @@
 {
-  "web": 1798053609,
-  "android": 47,
+  "web": 1798057399,
+  "android": 48,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En las teles LG, el catálogo ya cabe guardado y las películas en castellano empiezan antes, sin que el servidor tenga que convertirlas",
-  "date": "2026-12-23T19:20:09.000Z"
+  "notes": "En las teles, las películas empiezan antes aunque acabes de entrar, y en el móvil la app ya no se queda parada al abrirla si tienes descargas",
+  "date": "2026-12-23T20:23:19.000Z"
 }
