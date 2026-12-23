@@ -1,8 +1,8 @@
 {
-  "web": 1798047907,
+  "web": 1798049327,
   "android": 46,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Las carátulas ya no esperan a que cargue todo el catálogo: salen enseguida al entrar en un perfil, y si una biblioteca del servidor falla se reintenta solo esa",
-  "date": "2026-12-23T17:45:07.000Z"
+  "notes": "En las teles, el inicio se dibuja fila a fila para que el mando responda mientras carga, y mantener pulsado OK al poner el PIN ya no lo dibuja varias veces",
+  "date": "2026-12-23T18:08:47.000Z"
 }
