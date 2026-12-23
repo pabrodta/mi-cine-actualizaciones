@@ -1,8 +1,8 @@
 {
-  "web": 1797803574,
+  "web": 1798044862,
   "android": 46,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Listas con orden propio: pulsa «Ordenar» en una lista para ponerla en el orden en que quieres verla (ideal para una saga), con su número en cada carátula y la siguiente que toca",
-  "date": "2026-12-20T21:52:54.000Z"
+  "notes": "Teles LG: arreglado el atasco al entrar en un perfil, que dejaba la pantalla y el mando bloqueados; todos los aparatos abren los perfiles más rápido",
+  "date": "2026-12-23T16:54:22.000Z"
 }
