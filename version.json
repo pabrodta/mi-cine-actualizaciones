@@ -1,8 +1,8 @@
 {
-  "web": 1798411773,
-  "android": 49,
+  "web": 1798412552,
+  "android": 50,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "En la tele, con la flecha de arriba se llega al título de cada fila para ver la categoría entera",
-  "date": "2026-12-27T22:49:33.000Z"
+  "notes": "Buscar por voz: la app escucha ella misma, enseña lo que entiende y, si el aparato no la deja, lo dice y abre el teclado",
+  "date": "2026-12-27T23:02:32.000Z"
 }
