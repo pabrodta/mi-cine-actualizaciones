@@ -1,8 +1,8 @@
 {
-  "web": 1798451151,
+  "web": 1798467458,
   "android": 50,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "El punto por el que ibas en una película o serie ya no se pierde ni vuelve atrás, aunque la veas en varios aparatos",
-  "date": "2026-12-28T09:45:51.000Z"
+  "notes": "Con descargas a las que les falta un trozo ya no se vuelve a un punto anterior, y las descargas vistas se borran solas",
+  "date": "2026-12-28T14:17:38.000Z"
 }
