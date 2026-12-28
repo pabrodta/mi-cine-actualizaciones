@@ -1,8 +1,8 @@
 {
-  "web": 1798467458,
+  "web": 1798467796,
   "android": 50,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Con descargas a las que les falta un trozo ya no se vuelve a un punto anterior, y las descargas vistas se borran solas",
-  "date": "2026-12-28T14:17:38.000Z"
+  "notes": "Al borrarse una descarga, su carátula se quita del Inicio al momento",
+  "date": "2026-12-28T14:23:16.000Z"
 }
