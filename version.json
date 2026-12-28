@@ -1,8 +1,8 @@
 {
-  "web": 1798467796,
-  "android": 50,
+  "web": 1798486295,
+  "android": 51,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Al borrarse una descarga, su carátula se quita del Inicio al momento",
-  "date": "2026-12-28T14:23:16.000Z"
+  "notes": "Si se corta la conexión viendo algo, se vuelve a conectar solo y sigue en el mismo punto",
+  "date": "2026-12-28T19:31:35.000Z"
 }
