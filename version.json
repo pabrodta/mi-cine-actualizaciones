@@ -1,8 +1,8 @@
 {
-  "web": 1798628362,
-  "android": 52,
+  "web": 1798660653,
+  "android": 53,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Por dónde vas se guarda y se sube al momento al pausar o salir, y hay un diario para ver qué hace cada aparato",
-  "date": "2026-12-30T10:59:22.000Z"
+  "notes": "Por dónde vas llega a los demás aparatos mientras ves el vídeo, sin tener que salir de él",
+  "date": "2026-12-30T19:57:33.000Z"
 }
