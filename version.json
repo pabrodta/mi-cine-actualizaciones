@@ -1,8 +1,8 @@
 {
-  "web": 1798734302,
+  "web": 1798735943,
   "android": 54,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "La app revisa sola los permisos de los niños: si tienen una película de una saga, les añade las que faltaban y las nuevas que vayan llegando",
-  "date": "2026-12-31T16:25:02.000Z"
+  "notes": "Cambiar de perfil es más rápido: botón azul del mando estando en Inicio, y tu inicial siempre arriba en las fichas y las listas. Y las sagas de los niños se completan también con las que ya les salían solas, como Zootrópolis",
+  "date": "2026-12-31T16:52:23.000Z"
 }
