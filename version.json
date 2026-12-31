@@ -1,8 +1,8 @@
 {
-  "web": 1798733681,
+  "web": 1798734302,
   "android": 54,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "Al dar permiso a un niño para una película, se le da también a todas las relacionadas: películas, series y cortos",
-  "date": "2026-12-31T16:14:41.000Z"
+  "notes": "La app revisa sola los permisos de los niños: si tienen una película de una saga, les añade las que faltaban y las nuevas que vayan llegando",
+  "date": "2026-12-31T16:25:02.000Z"
 }
