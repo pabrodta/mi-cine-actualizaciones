@@ -1,8 +1,8 @@
 {
-  "web": 1798738162,
+  "web": 1798741808,
   "android": 54,
   "minAndroid": 2,
   "apk": "MiCine.apk",
-  "notes": "La ficha dice la calidad de imagen y sonido (4K, HDR, Dolby Atmos…). Y en «La saga» solo va lo que sigue la misma historia: Aviones, El gato con botas, Los pingüinos de Madagascar o Lightyear pasan a «Mismo universo»",
-  "date": "2026-12-31T17:29:22.000Z"
+  "notes": "Si el servidor confunde dos películas distintas (El libro de la selva de dibujos y la de personajes reales), se abre la de la ficha",
+  "date": "2026-12-31T18:30:08.000Z"
 }
